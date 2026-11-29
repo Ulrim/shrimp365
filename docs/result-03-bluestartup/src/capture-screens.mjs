@@ -31,10 +31,12 @@ import { readFileSync, readdirSync, mkdirSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright-core"
+import { WebSocketServer } from "ws"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, "..", "..", "..")
-const OUT = path.resolve(HERE, "..", "assets")
+// OUT_DIR · FRAME_JPG · FRAME_COUNT 로 다른 사진을 넣어 다른 곳에 찍을 수 있다(카탈로그용 등).
+const OUT = process.env.OUT_DIR ? path.resolve(process.env.OUT_DIR) : path.resolve(HERE, "..", "assets")
 mkdirSync(OUT, { recursive: true })
 
 function findChromium() {
@@ -56,7 +58,7 @@ const TANK_ID = "33333333-3333-3333-3333-333333333333"
 const FARM_ID = "44444444-4444-4444-4444-444444444444"
 
 const FRAME_BYTES = readFileSync(
-  path.join(ROOT, "scripts/fixtures/vision-frame-640x360.jpg")
+  process.env.FRAME_JPG || path.join(ROOT, "scripts/fixtures/vision-frame-640x360.jpg")
 )
 
 const tank = {
@@ -76,6 +78,8 @@ const camera = {
 // 하루 리듬을 준다. 새우는 야행성이라 밤에 바닥에서 올라와 더 많이 잡힌다 —
 // 평평한 난수를 쓰면 그래프가 잡음 띠로 보여 화면 설명에 쓸 수 없다.
 const NOW = Date.now()
+// BASE_COUNT 를 주면 곡선 전체를 그 수준으로 줄인다(급이대 사진처럼 수십 마리인 경우).
+const K = process.env.BASE_COUNT ? Number(process.env.BASE_COUNT) / 1240 : 1
 
 /** 자리마다 늘 같은 값이 나오는 잡음(-1~1). 돌릴 때마다 그림이 달라지면
  *  보고서에 붙인 이미지와 다시 뜬 이미지가 어긋난다. */
@@ -88,7 +92,7 @@ function countAt(ms) {
   const hour = new Date(ms).getUTCHours() + 9            // 한국 시각
   const night = Math.cos(((hour - 3) / 24) * 2 * Math.PI) // 새벽 3시 최대
   const wave = Math.sin(ms / 3.1e6) * 18                  // 느린 흔들림
-  return Math.round(1240 + night * 190 + wave + jitter(ms, 1) * 34)
+  return Math.round((1240 + night * 190 + wave + jitter(ms, 1) * 34) * K)
 }
 
 /** 이력 탭 원본 기록 — 24시간, 10분 간격. */
@@ -117,8 +121,8 @@ function countBuckets(hours, bucketSeconds) {
     rows.push({
       bucket: new Date(t).toISOString(),
       avg_count: base,
-      max_count: base + 34,
-      min_count: base - 29,
+      max_count: base + Math.round(34 * K),
+      min_count: base - Math.round(29 * K),
       confidence_avg: Number((0.80 + Math.sin(t / 7e6) * 0.04).toFixed(3)),
       sample_count: Math.round(bucketSeconds / 10),
     })
@@ -219,6 +223,23 @@ if (!process.env.SKIP_BUILD) {
 }
 
 stub.listen(STUB_PORT)
+
+// LINKED=1 — 장비가 붙어 세고 있는 상태를 흉내 낸다. 화면은 장비가 보내는
+// count_update 를 받아야 "분석 중"으로 바뀌므로, 같은 모양의 신호를 1초마다 준다.
+const LINKED = process.env.LINKED === "1"
+const WS_PORT = 54332
+const live = LINKED ? new WebSocketServer({ port: WS_PORT }) : null
+live?.on("connection", (socket) => {
+  const send = () => socket.send(JSON.stringify({
+    type: "count_update", camera_id: CAMERA_ID, tank_id: TANK_ID,
+    count: Number(process.env.FRAME_COUNT || 1247), confidence_avg: 0.69,
+    timestamp: new Date().toISOString(), bboxes: [],
+    frame_width: 960, frame_height: 720, inference_ms: 161,
+  }))
+  send()
+  const timer = setInterval(send, 1000)
+  socket.on("close", () => clearInterval(timer))
+})
 await once(stub, "listening")
 
 const server = spawn("npx", ["next", "start", "--port", String(APP_PORT)], {
@@ -274,15 +295,22 @@ try {
           }),
         })
       }
+      // .maybeSingle() 은 한 줄(객체)을 기대한다. 배열을 주면 "마지막 측정값"이
+      // 비어 개요 탭이 0마리로 찍힌다.
+      const wantsOne = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object")
+      const body = answer(url.pathname)
       route.fulfill({
         status: 200, contentType: "application/json",
-        body: JSON.stringify(answer(url.pathname)),
+        body: JSON.stringify(wantsOne && Array.isArray(body) ? (body.at(-1) ?? null) : body),
       })
     })
     await page.route("**/api/vision/session", (r) => r.fulfill({
       status: 200, contentType: "application/json",
-      body: JSON.stringify({ enabled: true, cameraIds: [CAMERA_ID], token: null,
-                             mode: "direct", streamBase: null, hosts: [] }),
+      body: JSON.stringify(LINKED
+        ? { enabled: true, cameraIds: [CAMERA_ID], token: "capture", mode: "direct",
+            streamBase: null, hosts: [{ wsUrl: `ws://127.0.0.1:${WS_PORT}`, cameraIds: [CAMERA_ID] }] }
+        : { enabled: true, cameraIds: [CAMERA_ID], token: null,
+            mode: "direct", streamBase: null, hosts: [] }),
     }))
     await page.route("**/api/vision/cameras", (r) => r.fulfill({
       status: 200, contentType: "application/json", body: JSON.stringify([camera]),
@@ -290,8 +318,11 @@ try {
     await page.route("**/api/vision/alert-configs", (r) => r.fulfill({
       status: 200, contentType: "application/json",
       body: JSON.stringify([{
-        id: "cfg-1", camera_id: CAMERA_ID, min_count: 900, max_count: 1800,
-        drop_percent: 15, window_minutes: 30, is_enabled: true,
+        // 화면(components/vision/camera-settings.tsx)이 읽는 이름으로 준다 —
+        // 다른 이름으로 주면 "undefined% 변화"가 그대로 찍힌다.
+        id: "cfg-1", camera_id: CAMERA_ID, alert_type: "count_drop",
+        threshold_pct: 15, threshold_value: null, window_minutes: 30,
+        notify_email: null, is_enabled: true,
       }]),
     }))
     // 영상은 실패시킨다 — 농장 공유기 뒤의 장비가 실제로 이 상태이고,
@@ -304,7 +335,7 @@ try {
       status: 200, contentType: "image/jpeg",
       headers: {
         "X-Frame-At": new Date(Date.now() - 9_000).toISOString(),
-        "X-Frame-Count": "1247",
+        "X-Frame-Count": process.env.FRAME_COUNT || "1247",
         "X-Frame-Length-Cm": "10.8",
         "Cache-Control": "no-store",
       },
@@ -355,6 +386,7 @@ try {
   if (browser) await browser.close()
   try { process.kill(-server.pid, "SIGTERM") } catch { server.kill("SIGTERM") }
   stub.close()
+  live?.close()
 }
 
 console.log(`\n${shots.length}장을 ${path.relative(ROOT, OUT)} 에 넣었습니다.`)
