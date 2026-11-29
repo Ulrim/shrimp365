@@ -28,3 +28,9 @@
 
 - 원본: `src/web.html?s=…`, `src/hmi-all.html?s=…` (화면 이름은 `src/render-screens.mjs` 의 목록)
 - 다시 굽기: `node docs/amp/coprecip-proposal/src/render-screens.mjs`
+
+## 제안서 PPT
+
+- `제안서/공침반응기-제안서.pptx` (27장, 발표자 노트에 장별 설명) · `제안서/공침반응기-제안서-미리보기.pdf`
+- 만드는 법: `out/` 의 PNG 를 키 이름(00·W1·H01 …) JPG 로 줄여 한 폴더에 두고 크기를 `meta.json` 에 적은 뒤
+  `node src/build-deck.js <이미지 폴더> <meta.json> <내보낼.pptx> [apply_theme.js]` (pptxgenjs 필요)
