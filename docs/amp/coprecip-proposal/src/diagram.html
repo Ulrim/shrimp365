@@ -1,0 +1,59 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>시스템 구성도</title>
+<link rel="stylesheet" href="common.css">
+<style>
+html,body{width:1600px;height:900px;overflow:hidden;background:#F2F5FA;color:#0B1A33}
+h1{position:absolute;left:40px;top:26px;margin:0;font-size:30px;font-weight:800;letter-spacing:-.02em}
+h1 small{display:block;font-size:16px;font-weight:500;color:#42526B;margin-top:4px;letter-spacing:0}
+.col{position:absolute;top:120px;height:716px;border-radius:18px;padding:18px}
+.col>h2{margin:0 0 4px;font-size:19px;font-weight:800}.col>p{margin:0 0 14px;font-size:14px;color:#42526B}
+.c1{left:40px;width:430px;background:#fff;border:1.5px solid #D5DDEA}
+.c2{left:560px;width:460px;background:#0A1324;color:#EAF0FA;border:2px solid #22C3E6}
+.c2>p{color:#A9B6CC}
+.c3{left:1110px;width:450px;background:#fff;border:1.5px solid #D5DDEA}
+.it{display:flex;gap:12px;align-items:center;border:1.5px solid #D5DDEA;border-radius:12px;padding:11px 13px;margin-bottom:10px;background:#F8FAFD}
+.it .ic{flex:none;width:46px;height:46px;border-radius:10px;background:#0F3B7812;display:grid;place-items:center}
+.it .ic svg{width:28px;height:28px;stroke:#0F3B78;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.it b{display:block;font-size:16px}.it span{font-size:13.5px;color:#42526B}
+.it .tg{margin-left:auto;flex:none;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;background:#E8EDF5;color:#42526B}
+.it .tg.n{background:#22C3E6;color:#03222B}
+.c2 .it{background:#111D33;border-color:#26375A}.c2 .it span{color:#A9B6CC}.c2 .it .ic{background:#22C3E61F}.c2 .it .ic svg{stroke:#22C3E6}
+.sec{font-size:12.5px;font-weight:700;color:#6B7A91;margin:14px 0 7px;letter-spacing:.04em}
+.c2 .sec{color:#7D8BA3}
+.arrow{position:absolute;width:90px;text-align:center;font-size:13px;font-weight:700;color:#0A5F86;line-height:1.3}
+.arrow svg{display:block;width:90px;height:26px}
+.foot{position:absolute;left:40px;right:40px;bottom:22px;display:flex;justify-content:space-between;font-size:13.5px;color:#6B7A91}
+.foot b{color:#03222B;background:#22C3E6;border-radius:5px;padding:1px 7px;margin-right:6px}
+</style></head><body>
+<h1>전구체 공침반응기 이상상황 감지·제어 시스템 구성도<small>현장 설비의 값을 모듈이 모으고 판단해, 터치 화면과 웹으로 보여 주고 펌프를 보정·정지합니다</small></h1>
+<div class="col c1"><h2>① 현장 설비 (공침반응기)</h2><p>지금 쓰시는 설비는 그대로 둡니다</p>
+  <div class="sec">읽어 오는 값</div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v11M9 14h6v4a3 3 0 0 1-6 0z"/></svg></div><div><b>pH · 온도</b><span>반응기 전극 / 기존 pH 컨트롤러</span></div><span class="tg">기존</span></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg></div><div><b>약품 펌프 3대</b><span>금속염 · NaOH · 암모니아 — 운전상태·투입량</span></div><span class="tg">기존</span></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v14M7 17h10M8 13h8"/><rect x="9" y="2" width="6" height="4" rx="1"/></svg></div><div><b>교반기</b><span>운전상태 · 회전수</span></div><span class="tg">기존</span></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div><div><b>약품 투입 제어반</b><span>릴레이 접점 · 단자대(TB)</span></div><span class="tg">기존</span></div>
+  <div class="sec">추가되는 것</div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 12h4l2-5 4 10 2-5h4"/></svg></div><div><b>신호 인출 배선 · 보조 센서</b><span>통신·배선 자재, 필요 시 유량·온도 센서</span></div><span class="tg n">신규</span></div>
+</div>
+<div class="arrow" style="left:470px;top:300px"><svg viewBox="0 0 90 26"><path d="M4 13h76M70 5l10 8-10 8" fill="none" stroke="#22A5C4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>측정값<br>운전상태</div>
+<div class="arrow" style="left:470px;top:520px"><svg viewBox="0 0 90 26"><path d="M86 13H10M20 5L10 13l10 8" fill="none" stroke="#C42B2B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span style="color:#C42B2B">보정 · 정지<br>(인터록)</span></div>
+<div class="col c2"><h2>② 제어·데이터 수집 모듈 <span style="font-size:12px;background:#22C3E6;color:#03222B;border-radius:6px;padding:2px 8px;vertical-align:middle">신규 H/W</span></h2><p>반응기 옆에 다는 함 하나 — 인터넷이 끊겨도 혼자 돕니다</p>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4v4H7zM14 9h3M14 12h3M7 16h10"/></svg></div><div><b>라즈베리파이 (산업용 소형 컴퓨터)</b><span>데이터 수집 · 판정 · 제어 프로그램 구동</span></div></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6M12 17v4"/></svg></div><div><b>7인치 터치 HMI</b><span>현재 값 · 알람 · 레시피 선택 · 정지</span></div></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16M8 4v16M16 4v16"/></svg></div><div><b>신호 입력부</b><span>RS-485(MODBUS) · 아날로그 4–20 mA · 접점</span></div></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M5 12h5l4-5M14 12h5"/><circle cx="5" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></div><div><b>릴레이 출력부</b><span>펌프 보정 · 투입 정지 인터록</span></div></div>
+  <div class="sec">제어 프로그램 (신규 S/W)</div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3.6 21.4 20H2.6ZM12 9.8v4.4M12 17.2v.01"/></svg></div><div><b>이상 감지 → 알람 → 보정 → 정지</b><span>pH 범위 · 투입량 허용오차 · 펌프/센서 이상</span></div></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/></svg></div><div><b>레시피 관리 · 배치 기록</b><span>목표 pH · 투입량 · 교반 범위를 레시피로 저장</span></div></div>
+</div>
+<div class="arrow" style="left:1020px;top:400px"><svg viewBox="0 0 90 26"><path d="M4 13h76M70 5l10 8-10 8M20 5L10 13l10 8" fill="none" stroke="#22A5C4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>유선 LAN<br>Wi-Fi</div>
+<div class="col c3"><h2>③ 웹 화면 · 보고</h2><p>사무실 PC와 휴대폰에서 같은 화면을 봅니다</p>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20M7 12l3-3 3 2 4-4"/></svg></div><div><b>반응기 상태 대시보드</b><span>pH · 온도 · 교반 · 투입량 실시간</span></div></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 18l5-6 4 3 4-7 5 6"/><path d="M3 21h18"/></svg></div><div><b>실시간 트렌드</b><span>배치 전체 pH · 투입량 곡선</span></div></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg></div><div><b>이상상황 알림</b><span>화면 · 문자 · 알람·조치 이력 저장</span></div></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 17v-4M12 17v-6M15 17v-2"/></svg></div><div><b>배치 리포트 · KPI</b><span>운전조건 · 사용량 · 이상 및 조치 내역 자동 생성</span></div></div>
+  <div class="it"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 7h7v10H4zM13 7h7v10h-7zM11 12h2"/></svg></div><div><b>폐수처리 모니터링 연계</b><span>기존 폐수처리 데이터와 함께 보기</span></div></div>
+  <div class="sec">향후 확장</div>
+  <div class="it" style="border-style:dashed"><div class="ic"><svg viewBox="0 0 24 24"><path d="M11 3.5l1.7 4.8 4.8 1.7-4.8 1.7L11 16.5l-1.7-4.8L4.5 10l4.8-1.7Z"/></svg></div><div><b>AI 품질예측 · Digital Twin</b><span>쌓인 배치 데이터로 연계 가능한 구조</span></div></div>
+</div>
+<div class="foot"><span><b>신규</b>이번에 공급하는 범위 · 그 밖은 기존 설비</span><span>※ 신호 연계 방식(통신/아날로그/접점)은 현장 실사 후 확정합니다.</span></div>
+</body></html>

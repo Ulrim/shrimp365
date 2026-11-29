@@ -1,0 +1,62 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>AMP 공침반응기 — 터치 화면</title>
+<link rel="stylesheet" href="common.css">
+<style>
+html,body{width:800px;height:480px;overflow:hidden;background:var(--navy)}
+#app{width:800px;height:480px;color:var(--txt-d);display:grid;grid-template-rows:48px 1fr 104px 60px;grid-template-columns:minmax(0,1fr);gap:8px;padding:0 10px 10px}
+.top{display:flex;align-items:center;gap:10px;margin:0 -10px;padding:0 12px;background:var(--navy2);border-bottom:1px solid var(--line-d)}
+.top svg{width:26px;height:26px}
+.top .wm{font-weight:800;font-size:17px;letter-spacing:.04em}.top .wm span{font-weight:500;color:var(--cyan);letter-spacing:0;margin-left:5px}
+.top .meta{margin-left:10px;font-size:13.5px;color:var(--txt-d2)}
+.top .run{margin-left:auto;display:flex;align-items:center;gap:6px;background:#3DD68C1A;border:1px solid #3DD68C66;color:var(--ok);font-weight:700;font-size:14px;border-radius:999px;padding:4px 12px}
+.top .run i{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.top .clock{font-size:14px;color:var(--txt-d2);margin-right:4px}
+.tiles{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:8px}
+.tile,.pump{min-width:0}
+.tile{background:var(--navy2);border:1px solid var(--line-d);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column}
+.tile h2{margin:0;font-size:14.5px;font-weight:600;color:var(--txt-d2);display:flex;justify-content:space-between}
+.tile h2 em{font-style:normal;color:var(--ok);font-size:13px}
+.tile .v{font-size:50px;font-weight:800;line-height:1.05;margin-top:auto;letter-spacing:-.02em}
+.tile .v small{font-size:19px;font-weight:600;color:var(--txt-d2);margin-left:5px;letter-spacing:0}
+.tile .sub{font-size:13.5px;color:var(--txt-d3);margin-top:4px}
+.tile.main{border-color:#22C3E688;background:linear-gradient(180deg,#22C3E614,transparent 60%),var(--navy2)}
+.tile.main .v{font-size:70px}
+.gauge{height:10px;border-radius:5px;background:var(--navy3);position:relative;margin-top:8px}
+.gauge b{position:absolute;left:40%;width:20%;top:0;bottom:0;background:#3DD68C55;border-radius:5px}
+.gauge i{position:absolute;left:52%;top:-4px;width:4px;height:18px;border-radius:2px;background:#fff}
+.pumps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pump{background:var(--navy2);border:1px solid var(--line-d);border-radius:12px;padding:9px 13px;display:grid;grid-template-columns:1fr auto;row-gap:2px;align-items:baseline}
+.pump h3{margin:0;font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+.pump h3 i{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.pump .st{font-size:12.5px;color:var(--ok);font-weight:700}
+.pump .q{font-size:27px;font-weight:800;grid-column:1}.pump .q small{font-size:13px;color:var(--txt-d2);font-weight:600;margin-left:3px}
+.pump .acc{font-size:12.5px;color:var(--txt-d3);text-align:right}
+.pump .bar{grid-column:1/-1;height:5px;border-radius:3px;background:var(--navy3);overflow:hidden}.pump .bar b{display:block;height:100%;background:var(--cyan)}
+.bot{display:grid;grid-template-columns:1fr auto auto auto auto;gap:8px}
+.msg{background:#3DD68C14;border:1px solid #3DD68C55;border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:15px;font-weight:600}
+.msg svg{width:22px;height:22px;flex:none;stroke:var(--ok);fill:none;stroke-width:2.2}
+.msg small{display:block;font-size:12.5px;font-weight:500;color:var(--txt-d2)}
+.btn{min-width:84px;border-radius:12px;background:var(--navy3);border:1px solid var(--line-d);color:var(--txt-d);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center}
+.btn.stop{background:#B3261E;border-color:#ff8a80;min-width:104px}
+</style></head><body><div id="app">
+<div class="top">
+  <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1E4FA8"/><path d="M7 24 16 8 25 24" fill="none" stroke="#fff" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.8 18.6q2.6-2.2 5.2 0t5.2 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="8" r="2.6" fill="#22C3E6"/></svg>
+  <div class="wm">AMP<span>공침반응기</span></div>
+  <div class="meta">R-01 · 5 L · 배치 B-0712-02 · 레시피 NCM811-A</div>
+  <div class="run"><i></i>운전 중</div><div class="clock">14:32</div>
+</div>
+<div class="tiles">
+  <div class="tile main"><h2>pH <em>✓ 정상</em></h2><div class="v">11.02</div><div class="gauge"><b></b><i></i></div><div class="sub">목표 11.00 ± 0.10 · 자동 보정</div></div>
+  <div class="tile"><h2>온도 <em>✓</em></h2><div class="v">52.3<small>℃</small></div><div class="sub">목표 52.0 ± 1.0</div></div>
+  <div class="tile"><h2>교반 <em>✓</em></h2><div class="v">800<small>rpm</small></div><div class="sub">설정 800 · 부하 정상</div></div>
+  <div class="tile"><h2>경과 시간</h2><div class="v">06:42</div><div class="sub">전체 20:00 · 34 %</div></div>
+</div>
+<div class="pumps">
+  <div class="pump"><h3><i></i>금속염 펌프</h3><span class="st">운전</span><div class="q">5.00<small>mL/min</small></div><div class="acc">누적 2,010 mL<br>오차 +0.4 %</div><div class="bar"><b style="width:34%"></b></div></div>
+  <div class="pump"><h3><i></i>NaOH 펌프</h3><span class="st">운전 · pH 연동</span><div class="q">4.21<small>mL/min</small></div><div class="acc">누적 1,694 mL<br>오차 −0.8 %</div><div class="bar"><b style="width:33%"></b></div></div>
+  <div class="pump"><h3><i></i>암모니아 펌프</h3><span class="st">운전</span><div class="q">1.10<small>mL/min</small></div><div class="acc">누적 442 mL<br>오차 +0.2 %</div><div class="bar"><b style="width:34%"></b></div></div>
+</div>
+<div class="bot">
+  <div class="msg"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8 5.4-5.7"/></svg><div>정상 운전 — 모든 값이 레시피 범위 안에 있습니다<small>최근 이상: 10:14 pH 10.86 → NaOH 자동 보정 후 2분 만에 복귀</small></div></div>
+  <div class="btn">레시피</div><div class="btn">트렌드</div><div class="btn">알람</div><div class="btn stop">정지</div>
+</div>
+</div></body></html>

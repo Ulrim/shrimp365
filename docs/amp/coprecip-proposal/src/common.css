@@ -1,0 +1,42 @@
+@font-face{font-family:"Pretendard";src:url("../../../../public/fonts/PretendardVariable.woff2") format("woff2-variations");font-weight:100 900;font-display:block}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"Pretendard",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+:root{
+  --navy:#0A1324;--navy2:#111D33;--navy3:#18263F;--line-d:#26375A;--cyan:#22C3E6;--blue:#1E4FA8;
+  --ok:#3DD68C;--warn:#FFB020;--crit:#FF6B6B;--txt-d:#EAF0FA;--txt-d2:#A9B6CC;--txt-d3:#7D8BA3;
+}
+/* ── 제어·데이터 수집 모듈(외함) — 합성·제품 그림 공용. 폭은 --w 하나로 정한다 ── */
+.ampbox{--w:220px;position:relative;width:var(--w);height:calc(var(--w)*.92);border-radius:calc(var(--w)*.04);
+  background:linear-gradient(160deg,#F1F3F5 0%,#DADFE4 55%,#C3C9D0 100%);
+  box-shadow:0 calc(var(--w)*.05) calc(var(--w)*.12) rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.7),inset 0 0 0 calc(var(--w)*.012) #B4BBC3}
+.ampbox i.sc{position:absolute;width:calc(var(--w)*.035);height:calc(var(--w)*.035);border-radius:50%;background:radial-gradient(#8a929b,#5d646c)}
+.ampbox i.sc:nth-of-type(1){left:3%;top:3%}.ampbox i.sc:nth-of-type(2){right:3%;top:3%}
+.ampbox i.sc:nth-of-type(3){left:3%;bottom:3%}.ampbox i.sc:nth-of-type(4){right:3%;bottom:3%}
+.ampbox .bezel{position:absolute;left:8%;top:9%;width:84%;height:calc(var(--w)*.84*.6 + var(--w)*.03);background:#0b0d10;border-radius:calc(var(--w)*.02);padding:calc(var(--w)*.015);overflow:hidden}
+.ampbox .bezel iframe{width:800px;height:480px;border:0;transform-origin:0 0;transform:scale(calc(var(--k)));display:block}
+.ampbox .plate{position:absolute;left:8%;right:8%;bottom:7%;height:19%;display:flex;align-items:center;justify-content:space-between;gap:4%}
+.ampbox .name{font-weight:800;font-size:calc(var(--w)*.052);color:#1b2a44;letter-spacing:-.01em;line-height:1.15}
+.ampbox .name small{display:block;font-weight:600;font-size:.72em;color:#566579}
+.ampbox .leds{display:flex;gap:calc(var(--w)*.03)}
+.ampbox .leds b{display:block;width:calc(var(--w)*.045);height:calc(var(--w)*.045);border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.ampbox .leds b:nth-child(1){background:#3DD68C;box-shadow:0 0 calc(var(--w)*.03) #3DD68C}
+.ampbox .leds b:nth-child(2){background:#22C3E6;box-shadow:0 0 calc(var(--w)*.03) #22C3E6}
+.ampbox .leds b:nth-child(3){background:#7a2f2f}
+.ampbox .glands{position:absolute;left:14%;right:14%;top:100%;display:flex;justify-content:space-between}
+.ampbox .glands u{display:block;width:calc(var(--w)*.07);height:calc(var(--w)*.06);background:linear-gradient(90deg,#3a3f45,#70777f,#3a3f45);border-radius:0 0 30% 30%}
+/* ── 합성 사진 공용 ── */
+.shot{position:relative;overflow:hidden;background:#000}
+.shot>img{display:block;width:100%;height:100%}
+.shot svg.wires{position:absolute;inset:0;width:100%;height:100%}
+.tag{position:absolute;transform:translate(-50%,-50%);background:rgba(10,19,36,.92);color:#fff;border:1.5px solid var(--cyan);border-radius:10px;padding:7px 12px;font-size:17px;font-weight:700;line-height:1.3;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.tag small{display:block;font-weight:500;font-size:13.5px;color:#BFE9F5}
+.tag.new{background:var(--cyan);color:#03222B;border-color:#fff}
+.tag.new small{color:#0b4252}
+.banner{position:absolute;left:0;top:0;right:0;display:flex;align-items:center;gap:14px;padding:14px 20px;background:linear-gradient(180deg,rgba(10,19,36,.92),rgba(10,19,36,.0));color:#fff}
+.banner .chip{background:var(--cyan);color:#03222B;font-weight:800;font-size:16px;padding:5px 12px;border-radius:999px}
+.banner h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em}
+.note{position:absolute;right:14px;bottom:12px;background:rgba(10,19,36,.82);color:#D5DEEC;font-size:13.5px;padding:6px 11px;border-radius:8px}
+.legend{position:absolute;left:14px;bottom:12px;display:flex;gap:14px;background:rgba(10,19,36,.82);color:#fff;font-size:13.5px;font-weight:600;padding:6px 12px;border-radius:8px}
+.legend span::before{content:"";display:inline-block;width:22px;height:0;border-top:3px dashed var(--cyan);vertical-align:middle;margin-right:6px}
+.legend span.nw::before{border:0;width:12px;height:12px;border-radius:3px;background:var(--cyan)}
