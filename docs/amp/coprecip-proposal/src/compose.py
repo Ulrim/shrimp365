@@ -16,6 +16,10 @@ def box_front():
     glare = box.crop(SCREEN).filter(ImageFilter.GaussianBlur(14))
     hmi = ImageChops.screen(ImageEnhance.Brightness(hmi).enhance(.92), ImageEnhance.Brightness(glare).enhance(.22))
     box.paste(hmi, (x0,y0))
+    lab = Image.open(H/"label.png").convert("RGB").resize((514,160), Image.LANCZOS).filter(ImageFilter.GaussianBlur(.6))
+    lab = lab.rotate(-.6, Image.BICUBIC, expand=True, fillcolor=None)
+    lm = Image.new("L",(514,160),255).rotate(-.6, Image.BICUBIC, expand=True)
+    box.paste(ImageEnhance.Brightness(lab).enhance(.97), (161,742), lm)
     m = Image.new("L",(W*2,Hh*2),0)
     ImageDraw.Draw(m).rounded_rectangle((6,6,W*2-7,Hh*2-7), radius=58, fill=255)
     box.putalpha(m.resize((W,Hh), Image.LANCZOS))
@@ -35,6 +39,13 @@ def place(photo, out, xy, w, cables, tone=(.90,.97,1.0,.96), S=2):
     # 케이블(함 뒤로 들어가게 먼저 그린다)
     lay = Image.new("RGBA", bg.size, (0,0,0,0)); d = ImageDraw.Draw(lay)
     for pts,wd in cables:
+        if pts == "duct":
+            a0,b0,a1,b1 = [v*S for v in wd]
+            d.rectangle((a0+4,b0+3,a1+6,b1+3), fill=(0,0,0,60))
+            d.rectangle((a0,b0,a1,b1), fill=(214,212,203,255))
+            d.line((a0+2,b0,a0+2,b1), fill=(240,239,232,255), width=2)
+            d.line((a1-2,b0,a1-2,b1), fill=(168,166,158,255), width=2)
+            continue
         line = [(px*S,py*S) for px,py in bez(*pts)]
         d.line([(px+3,py+4) for px,py in line], fill=(0,0,0,70), width=wd*S+2, joint="curve")
         d.line(line, fill=(24,24,27,255), width=wd*S, joint="curve")
@@ -51,8 +62,35 @@ def place(photo, out, xy, w, cables, tone=(.90,.97,1.0,.96), S=2):
 if __name__ == "__main__":
     box_front().save(H/"box-front.png")
     place("site-2.webp", H/"bg-site2.png", (262,148), 186, [
-        (((300,400),(292,520),(306,628)),3), (((328,400),(338,500),(330,628)),3),
-        (((356,400),(350,540),(372,628)),3), (((384,400),(410,500),(404,628)),3)])
+        ("duct",(338,402,354,628)),                                   # 전원·통신 몰딩(아래로)
+        (((372,402),(380,470),(478,486)),3),                          # 약품 제어반·pH 컨트롤러 쪽 — 보드 뒤로
+        (((384,402),(400,440),(478,452)),3),
+        (((300,402),(250,560),(96,612)),3),                           # 반응기 pH·온도 센서 케이블
+        (((312,402),(290,600),(120,630)),2)])
     place("site-1.webp", H/"bg-site1.png", (1090,62), 172, [
-        (((1115,300),(1100,350),(1088,392)),3), (((1140,300),(1130,360),(1100,392)),3),
-        (((1200,300),(1205,330),(1180,345)),3)], tone=(.86,.99,1.0,.97))
+        ("duct",(1150,296,1163,338)),
+        (((1118,296),(1100,350),(1090,395)),3),                       # 교반기
+        (((1132,296),(1150,470),(1108,558)),3),                       # 반응기 센서
+        (((1205,296),(1262,470),(1250,632)),3)], tone=(.86,.99,1.0,.97))  # 투입 펌프
+
+def interior():
+    """내부 사진(box-9)에 릴레이 출력부를 얹는다 — 릴레이는 고객 제어반 사진(site-3)에서 잘라 온 실물."""
+    S = 2
+    bg = Image.open(P/"box-9.webp").convert("RGB"); bg = bg.resize((bg.width*S,bg.height*S), Image.LANCZOS)
+    rel = warp(Image.open(P/"site-3.webp").convert("RGB"), [(338,588),(522,588),(522,690),(338,690)], (184,102))
+    rel = ImageEnhance.Brightness(rel.resize((128*S,71*S), Image.LANCZOS)).enhance(1.08)
+    lay = Image.new("RGBA", bg.size, (0,0,0,0)); d = ImageDraw.Draw(lay)
+    for k,(col,pts) in enumerate([((205,170,45),((640,738),(636,800),(622,880))), ((205,170,45),((662,738),(650,810),(628,882))),
+                                  ((30,30,32),((690,738),(676,820),(634,884))), ((190,40,40),((612,700),(600,712),(588,716)))]):
+        line = [(x*S,y*S) for x,y in bez(*pts)]
+        d.line([(x+2,y+3) for x,y in line], fill=(0,0,0,70), width=5, joint="curve")
+        d.line(line, fill=col+(255,), width=4, joint="curve")
+    w = lay.filter(ImageFilter.GaussianBlur(.8)); bg.paste(w,(0,0),w)
+    x,y = 602*S, 668*S
+    sh = Image.new("L", bg.size, 0); ImageDraw.Draw(sh).rectangle((x+6,y+8,x+rel.width+6,y+rel.height+8), fill=120)
+    bg.paste((10,10,10),(0,0),sh.filter(ImageFilter.GaussianBlur(8)))
+    bg.paste(rel.filter(ImageFilter.GaussianBlur(.6)), (x,y))
+    bg.save(H/"bg-inside.png"); print("✓ bg-inside.png")
+
+if __name__ == "__main__":
+    interior()
