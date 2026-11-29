@@ -489,6 +489,65 @@ function runStart(points: Point[], sign: number, maxSpanMs: number): number {
   return i
 }
 
+/** 이 판정이 받는 기록의 모양. 시각과 센서를 가진 측정 한 줄. */
+export type TrendReading = Partial<Record<ThresholdKey, number>> & {
+  recorded_at?: string | number | Date
+  device_id?: string | null
+}
+
+/** 센서별로 가른다. 수동 입력(device_id = null)은 한 묶음으로 본다.
+ *  섞인 채로 이웃을 비교하면 두 센서의 캘리브레이션 차이가 영원히 "급변"으로 잡힌다. */
+function trendGroupsByDevice(readings: TrendReading[]): Map<string, TrendReading[]> {
+  const groups = new Map<string, TrendReading[]>()
+  readings.forEach(r => {
+    const key = r.device_id ?? "__manual__"
+    const arr = groups.get(key)
+    if (arr) arr.push(r); else groups.set(key, [r])
+  })
+  return groups
+}
+
+/** 한 센서(묶음)의 한 항목을 시각순 측정점으로. 0 은 "안 쟀다"라 빠진다.
+ *  시각이 없는 기록(구형 데이터·목데이터)은 배열 순서를 시간순으로 믿고 1시간 간격을
+ *  가정한다 — 그래야 시각 없는 입력에서도 판정이 돌아간다. */
+function trendPoints(rows: TrendReading[], key: ThresholdKey): Point[] {
+  const pts: Point[] = []
+  rows.forEach((r, i) => {
+    const v = r[key]
+    if (typeof v !== "number" || v === 0) return
+    const raw = r.recorded_at
+    const t = raw === undefined ? i * H : new Date(raw).getTime()
+    if (Number.isFinite(t)) pts.push({ t, v })
+  })
+  pts.sort((a, b) => a.t - b.t)
+  return pts
+}
+
+/** 판정에 실제로 쓸 수 있는 항목 수.
+ *
+ *  **기록 수(readings.length)로는 이것을 알 수 없다.** 판정은 센서별로 나눈 뒤
+ *  각 계열에서 최소 표본을 요구하므로, "센서 2대 × 3건 = 6건" 은 4건을 넘겼지만
+ *  판정 가능한 계열이 하나도 없다. 그 상태에서 화면이 `readings.length` 로
+ *  분기하면 "이상 없음" 이라고 말한다 — 아무것도 판정하지 않았는데.
+ *  (농업 쪽 analyzable 과 같은 문제였고, 같은 모양으로 답한다.)
+ *
+ *  **판정 로직은 건드리지 않는다** — detectTrendAnomalies 와 같은 그룹핑·같은
+ *  측정점 추출·같은 상수를 재사용한 집계일 뿐이다. 그래서 둘이 어긋날 수 없다.
+ *
+ *  @returns 계열 하나라도 TREND_MIN_SAMPLES 를 넘긴 항목의 가지수. 0 이면
+ *           "이상 없음"이 아니라 "아직 분석할 값이 없음"이다. */
+export function trendAnalyzableCount(readings: TrendReading[]): number {
+  if (readings.length < TREND_MIN_SAMPLES) return 0
+  const groups = trendGroupsByDevice(readings)
+  let n = 0
+  for (const key of Object.keys(TREND_RULES) as ThresholdKey[]) {
+    for (const rows of groups.values()) {
+      if (trendPoints(rows, key).length >= TREND_MIN_SAMPLES) { n++; break }
+    }
+  }
+  return n
+}
+
 /**
  * 측정 기록에서 이상징후를 뽑는다.
  *
@@ -501,22 +560,10 @@ function runStart(points: Point[], sign: number, maxSpanMs: number): number {
  * 0 은 "안 쟀다"로 본다 — DB 기본값이 0 이라 미측정과 구분되지 않는다.
  * 이 관례는 checkThresholds 와 같다.
  */
-export function detectTrendAnomalies(
-  readings: (Partial<Record<ThresholdKey, number>> & {
-    recorded_at?: string | number | Date
-    device_id?: string | null
-  })[],
-): TrendAnomaly[] {
+export function detectTrendAnomalies(readings: TrendReading[]): TrendAnomaly[] {
   if (readings.length < TREND_MIN_SAMPLES) return []
 
-  // 센서별로 가른다. 시각이 없는 기록(구형 데이터·목데이터)은 배열 순서를 시간순으로
-  // 믿고 1시간 간격을 가정한다 — 그래야 시각 없는 입력에서도 판정이 돌아간다.
-  const groups = new Map<string, (typeof readings)[number][]>()
-  readings.forEach(r => {
-    const key = r.device_id ?? "__manual__"
-    const arr = groups.get(key)
-    if (arr) arr.push(r); else groups.set(key, [r])
-  })
+  const groups = trendGroupsByDevice(readings)
 
   const best = new Map<string, TrendAnomaly>()
   const keep = (a: TrendAnomaly) => {
@@ -530,15 +577,7 @@ export function detectTrendAnomalies(
       const label = PARAM_LABELS[key] ?? key
       const fmt = (n: number) => n.toFixed(rule.digits)
 
-      const pts: Point[] = []
-      rows.forEach((r, i) => {
-        const v = r[key]
-        if (typeof v !== "number" || v === 0) return
-        const raw = r.recorded_at
-        const t = raw === undefined ? i * H : new Date(raw).getTime()
-        if (Number.isFinite(t)) pts.push({ t, v })
-      })
-      pts.sort((a, b) => a.t - b.t)
+      const pts = trendPoints(rows, key)
       if (pts.length < TREND_MIN_SAMPLES) continue
 
       const last = pts[pts.length - 1]
