@@ -223,22 +223,25 @@ function judge(key: AgriParamKey, rule: Rule, pts: Point[]): AgriAnomaly | null 
   return null
 }
 
-/** 판정에 실제로 쓸 수 있는 항목 수 — 센서별로 나눈 뒤 최소 표본을 넘긴 항목의 가지수.
- *  0 이면 "이상 없음"이 아니라 "아직 분석할 값이 없음"이다. 기록 수(readings.length)로는
- *  이것을 알 수 없다 — 환경 측정만 20건 쌓인 베드도 EC·유량 판정은 0 건이다. */
-export function agriAnalyzableCount(readings: WaterQualityReading[]): number {
-  if (readings.length < AGRI_ANOMALY_MIN_SAMPLES) return 0
-  let n = 0
-  for (const key of Object.keys(RULES) as AgriParamKey[]) {
-    if (seriesByDevice(readings, key).length > 0) n++
-  }
-  return n
+/** 판정 결과 한 벌.
+ *
+ *  **두 값을 함께 돌려주는 이유**: 전에는 `detectAgriAnomalies` 와
+ *  `agriAnalyzableCount` 가 각각 센서별 분리(seriesByDevice)를 6회씩 돌렸다.
+ *  성능은 무해하지만 둘이 **어긋날 여지**가 문제였다 — 한쪽의 표본 조건만
+ *  고치면 "분석 가능 0개"인데 이상 징후가 떠 있는 상태가 만들어진다.
+ *  같은 한 번의 분리에서 둘을 함께 내면 그 조합이 구조적으로 불가능해진다. */
+export interface AgriAnomalyResult {
+  /** 항목당 최대 하나. 센서가 여럿이면 그 항목에서 가장 심한 것만. */
+  anomalies: AgriAnomaly[]
+  /** 판정에 실제로 쓸 수 있는 항목 수 — 센서별로 나눈 뒤 최소 표본을 넘긴 항목의 가지수.
+   *  0 이면 "이상 없음"이 아니라 "아직 분석할 값이 없음"이다. 기록 수(readings.length)로는
+   *  이것을 알 수 없다 — 환경 측정만 20건 쌓인 베드도 EC·유량 판정은 0 건이다. */
+  analyzable: number
 }
 
-/** 한 베드의 측정 기록(순서·센서 무관)에서 항목당 최대 하나의 이상 징후를 뽑는다.
- *  센서가 여럿이면 그 항목에서 가장 심한 것만 남긴다. */
-export function detectAgriAnomalies(readings: WaterQualityReading[]): AgriAnomaly[] {
-  if (readings.length < AGRI_ANOMALY_MIN_SAMPLES) return []
+/** 한 베드의 측정 기록(순서·센서 무관)에서 이상 징후와 분석 가능 항목 수를 함께 뽑는다. */
+export function detectAgriAnomalies(readings: WaterQualityReading[]): AgriAnomalyResult {
+  if (readings.length < AGRI_ANOMALY_MIN_SAMPLES) return { anomalies: [], analyzable: 0 }
 
   const best = new Map<AgriParamKey, AgriAnomaly>()
   const keep = (a: AgriAnomaly) => {
@@ -246,9 +249,13 @@ export function detectAgriAnomalies(readings: WaterQualityReading[]): AgriAnomal
     if (!cur || (cur.type !== "danger" && a.type === "danger")) best.set(a.parameter, a)
   }
 
+  let analyzable = 0
   for (const key of Object.keys(RULES) as AgriParamKey[]) {
     const rule = RULES[key]
-    for (const pts of seriesByDevice(readings, key)) {
+    // 센서별 분리는 항목마다 **한 번**이다. 그 결과로 판정과 집계를 같이 한다.
+    const series = seriesByDevice(readings, key)
+    if (series.length > 0) analyzable++
+    for (const pts of series) {
       const found = judge(key, rule, pts)
       if (found) keep(found)
     }
@@ -256,6 +263,7 @@ export function detectAgriAnomalies(readings: WaterQualityReading[]): AgriAnomal
 
   // 위험을 먼저, 그다음 급변 → 연속 악화 → 범위 이탈 순으로 읽히게 한다.
   const kindOrder = { surge: 0, drift: 1, deviation: 2 }
-  return [...best.values()].sort((a, b) =>
+  const anomalies = [...best.values()].sort((a, b) =>
     (a.type === b.type ? 0 : a.type === "danger" ? -1 : 1) || kindOrder[a.kind] - kindOrder[b.kind])
+  return { anomalies, analyzable }
 }
