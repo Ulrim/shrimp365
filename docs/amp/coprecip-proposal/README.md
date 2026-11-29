@@ -10,8 +10,10 @@
 | 02-터치화면-HMI | 모듈 앞면 7인치 터치 화면 시안 (800×480) |
 | 03-시스템-구성도 | 현장 설비 · 모듈 · 웹 구성 |
 | 04-제어-데이터수집-모듈 | 라즈베리파이 기반 모듈 앞모습 · 내부 구성 예 |
-| 05~07-설치예상도 | 고객 현장 사진(`photos/`)에 합성 |
+| 05~07-설치예상도 | 고객 현장 사진(`photos/site-*`)에 실물 분전함 사진(`photos/box-*`)을 합성 + 라벨 |
+| 08~09-설치모습(라벨없음) | 같은 합성, 라벨 없이 |
 
+- 합성 배경 다시 만들기: `node …/render.mjs hmi` 뒤에 `python3 docs/amp/coprecip-proposal/src/compose.py` (분전함을 펴서 화면만 공침반응기 시안으로 바꿔 얹는다)
 - 다시 굽기: `node docs/amp/coprecip-proposal/src/render.mjs [hmi|dashboard|diagram|module|site1|site2|site3|overview]`
   (`overview` 는 다른 PNG 를 불러 쓰므로 마지막에 굽는다)
 - **화면 속 수치는 모두 예시 값이고, 화면은 시안이다. 실제 프로그램은 아직 만들지 않았다.**
