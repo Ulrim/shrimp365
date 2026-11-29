@@ -2,18 +2,23 @@
 
 // AI 이상감지 카드 — 기준값을 넘기 전에 "평소와 다른 움직임"(급변·연속 악화·평소 범위 이탈)을 보여준다.
 // 판정은 lib/agri-anomaly.ts. 알림을 만들지 않는 **표시용**이다(알림은 기존 임계값·레시피 판정이 맡는다).
-// 측정이 4회 미만이면 추세를 말하지 않는다 — 없는 판정이 틀린 판정보다 낫다.
+//
+// "이상 없음"은 **실제로 판정한 항목이 있을 때만** 말한다 — 기록 수(readings.length)로는
+// 판정 가능 여부를 알 수 없다. 센서별로 나누면 계열마다 4건을 못 넘길 수 있고, 환경 측정만
+// 20건 쌓인 베드는 EC·유량 판정이 0 건이다. 그때 "이상 징후가 없습니다"는 틀린 판정이다
+// (없는 판정이 틀린 판정보다 낫다). 그래서 agriAnalyzableCount 로 묻는다.
 import { useMemo } from "react"
 import { BrainCircuit } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useAgriT } from "@/lib/i18n-context"
-import { detectAgriAnomalies, AGRI_ANOMALY_MIN_SAMPLES } from "@/lib/agri-anomaly"
+import { detectAgriAnomalies, agriAnalyzableCount } from "@/lib/agri-anomaly"
 import { cn } from "@/lib/utils"
 import type { WaterQualityReading } from "@/types"
 
 export function AnomalyCard({ readings }: { readings: WaterQualityReading[] }) {
   const { advisor } = useAgriT()
   const anomalies = useMemo(() => detectAgriAnomalies(readings), [readings])
+  const analyzable = useMemo(() => agriAnalyzableCount(readings), [readings])
   const kindLabel = {
     surge: advisor.kindSurge,
     drift: advisor.kindDrift,
@@ -30,7 +35,7 @@ export function AnomalyCard({ readings }: { readings: WaterQualityReading[] }) {
         <p className="text-xs text-muted-foreground">{advisor.anomalySubtitle}</p>
       </CardHeader>
       <CardContent className="space-y-2 p-4 pt-0">
-        {readings.length < AGRI_ANOMALY_MIN_SAMPLES ? (
+        {analyzable === 0 ? (
           <p className="text-xs text-muted-foreground" role="status">{advisor.anomalyNeedData}</p>
         ) : anomalies.length === 0 ? (
           <p className="text-xs text-emerald-700 dark:text-emerald-400" role="status">{advisor.anomalyNone}</p>

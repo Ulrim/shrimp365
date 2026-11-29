@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth-context"
 import { useT, useAgriT } from "@/lib/i18n-context"
 import { getFarms, getAllTanks, getAlerts, getLatestWaterQuality, getWaterQuality, getSensorDevices, getSensorDevicesForTanks, getFieldRiskLatest, resolveAlert } from "@/lib/db"
 import { sensorsOnFrom, metricOn, featureOn, type SensorsOn } from "@/lib/sensors-on"
+import { AGRI_PARAMS } from "@/lib/agri-params"
 import { isTestAccount } from "@/lib/mock-data"
 import { cn } from "@/lib/utils"
 import { useAutoRefresh } from "@/lib/use-auto-refresh"
@@ -268,6 +269,9 @@ export function AgriDashboardView() {
   const on = sensorsOnFrom(visibleDevices)
   const nutrientOn = featureOn("nutrient", on)
   const dpOn = metricOn("diff_pressure", on)
+  // AI 이상감지가 볼 수 있는 수질 항목이 하나라도 켜져 있나 — 다른 카드와 같은 근거(sensors_on).
+  // env·power 만 재는 장비가 달린 베드에서는 이 카드도 그려지지 않는다.
+  const anomalyOn = AGRI_PARAMS.some(prm => metricOn(prm.key, on))
   const hasNutrient = nutrientOn && visibleDevices.some(dv => dv.active && typeof dv.last_payload?.nut_percent === "number")
   const hasDp = dpOn && visibleWq.some(r => typeof r.diff_pressure === "number")
   // 노지 재해위험 알림은 parameter 가 키("field:frost")라 alertDisplayLabel 이 모른다. 목록에 넘기기
@@ -376,8 +380,10 @@ export function AgriDashboardView() {
         />
       )}
 
-      {/* AI 이상감지 — 선택한 베드의 최근 24시간 측정에서 평소와 다른 움직임을 찾는다 */}
-      {selectedTank && <AnomalyCard readings={visibleWq} />}
+      {/* AI 이상감지 — 선택한 베드의 최근 24시간 측정에서 평소와 다른 움직임을 찾는다.
+          시연 계정(mock)은 측정 기록을 불러오지 않으므로 그리지 않는다 — 그대로 두면
+          "측정이 쌓이면 분석합니다"만 영구히 보이고, 없는 추세를 지어내는 것은 더 나쁘다. */}
+      {selectedTank && !mock && anomalyOn && <AnomalyCard readings={visibleWq} />}
 
       {/* 센서별 마지막 수신값 — 기기 raw 그대로(수정 없이 import). 센서가 있을 때만 보인다 */}
       <DeviceCurrentValues devices={visibleDevices} />

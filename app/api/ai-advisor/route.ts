@@ -166,7 +166,8 @@ const SYSTEM_PROMPT = `당신은 흰다리새우(Litopenaeus vannamei) 양식 �
 - 탁도: 10 NTU 미만`
 
 // 스마트팜(쪽파 NFT 수경재배) 전용 프롬프트. 수치는 lib/thresholds.ts 의 AGRI_THRESHOLDS 와 맞춘다
-// (수온 16~26°C · pH 5.5~6.5 · DO 4 ppm 이상). EC 는 전역 기준이 아니라 베드별 레시피 목표±0.1 mS/cm 이다.
+// (수온 16~26°C · pH 5.5~6.5 · DO 4 ppm 이상). EC 는 전역 기준이 아니라 베드별 레시피 목표±0.1 mS/cm 이고,
+// pH 도 target_ph 가 설정된 베드에서는 전역 범위 대신 목표±허용오차로 판정한다(checkRecipe).
 const AGRI_SYSTEM_PROMPT = `당신은 쪽파 NFT 수경재배(스마트팜) 전문가 AI 어시스턴트입니다.
 양액(EC·pH) 관리, 양액 온도·용존산소, 유량·차압(UV 살균기·필터 막힘), 근권부 냉방, 병해 예방 등 수경재배 운영에 대한 전문적이고 실용적인 조언을 제공합니다.
 답변은 반드시 한국어로 작성하고, 마크다운 형식을 사용하며, 구체적이고 실행 가능한 내용을 포함해야 합니다.
@@ -175,7 +176,7 @@ const AGRI_SYSTEM_PROMPT = `당신은 쪽파 NFT 수경재배(스마트팜) 전�
 
 관리 기준값 (이 서비스의 알림 기준):
 - EC: 베드별 레시피 목표값 ±0.1 mS/cm 이내 (단위는 mS/cm, 1 mS/cm = 1,000 µS/cm)
-- pH: 5.5~6.5 (5.0 미만 또는 7.0 초과는 위험)
+- pH: 5.5~6.5 (5.0 미만 또는 7.0 초과는 위험). 단 **목표 pH 가 설정된 베드는 목표±허용오차(기본 ±0.5)가 우선**이며 이 전역 범위는 쓰이지 않습니다
 - 양액 온도: 16~26°C (12°C 미만 또는 30°C 초과는 위험)
 - 용존산소(DO): 4 ppm 이상 (2 ppm 미만은 위험)
 - 유량 0은 펌프 정지 신호이므로 가장 먼저 확인
@@ -604,6 +605,9 @@ function buildAgriAnswer(question: string, context: string): string {
 더 구체적인 질문(EC·pH·뿌리 상태 등)을 입력하시면 상세 분석을 제공해드립니다.`
 }
 
+// 모든 수는 컨텍스트 문자열에서 뽑는다 — 현황 스위치를 끄거나 조회가 실패하면 컨텍스트가
+// 비어 전부 0 이 된다. 그때 "위험 베드는 없습니다"라고 쓰면 **데이터 없이 안전을 보증**하는
+// 셈이다. 그래서 0 인 줄은 아예 쓰지 않는다(새우 buildSummaryResponse 와 같은 방식).
 function agriSummary(ctx: string, bedCount: number, alertCount: number): string {
   const date = new Date().toLocaleDateString("ko-KR")
   const dangerMatch = ctx.match(/위험\s*(\d+)개/)
@@ -611,14 +615,21 @@ function agriSummary(ctx: string, bedCount: number, alertCount: number): string 
   const danger = dangerMatch ? parseInt(dangerMatch[1]) : 0
   const warning = warningMatch ? parseInt(warningMatch[1]) : 0
   const beds = ctx.split("베드별 최신 측정:")[1]?.trim() ?? ""
+
+  const lines: string[] = []
+  if (bedCount > 0) {
+    const grade = [danger > 0 ? `위험 ${danger}개` : "", warning > 0 ? `주의 ${warning}개` : ""]
+      .filter(Boolean).join(" · ")
+    lines.push(`- 운영 베드 ${bedCount}개${grade ? ` — ${grade}` : ""}`)
+  }
+  if (alertCount > 0) lines.push(`- 활성 알림 ${alertCount}건`)
+
   return `**베드 현황 요약 (${date})**
 
-- 운영 베드 ${bedCount}개 — 위험 ${danger}개 · 주의 ${warning}개
-- 활성 알림 ${alertCount}건
+${lines.length ? lines.join("\n") : "운영 현황을 읽지 못했습니다 — 대시보드에서 베드 데이터를 불러온 뒤 다시 물어봐 주세요."}
 
 ${beds ? `**베드별 최신 측정**\n${beds}` : "최신 측정값이 없습니다. 측정값을 입력해 주세요."}
-
-${danger > 0 ? "⚠️ 위험 베드를 먼저 점검하세요." : "✅ 위험 베드는 없습니다."}`
+${danger > 0 ? "\n⚠️ 위험 베드를 먼저 점검하세요." : ""}`
 }
 
 function agriEcAnswer(): string {
@@ -641,6 +652,7 @@ function agriPhAnswer(): string {
 - pH가 계속 오르면: 원수 알칼리도, 양분 흡수 불균형, 순환 중 탄산 손실이 원인일 수 있습니다. 산(pH Down)을 **소량씩** 넣고 순환 후 재측정하세요.
 - pH가 계속 내리면: 암모늄 질소 비중이 높거나 뿌리 활력이 떨어졌을 수 있습니다. 양액 조성을 점검하세요.
 - 5.0 미만 또는 7.0 초과는 위험 구간입니다. 즉시 조정하고 뿌리 상태를 확인하세요.
+- **목표 pH 가 설정된 베드는 목표±허용오차(기본 ±0.5)가 우선**입니다 — 이 5.5~6.5 는 목표가 없는 베드의 기준입니다.
 - EC와 pH를 **같이** 봐야 합니다. 한쪽만 맞추면 다른 쪽이 어긋날 수 있습니다.`
 }
 
@@ -686,5 +698,7 @@ function agriStandardAnswer(): string {
 | 양액 온도 | 16~26°C | <12°C 또는 >30°C |
 | DO | 4 ppm 이상 | <2 ppm |
 | 유량 | 0이면 펌프 정지 | — |
-| 차압 | 베드별 평소값 대비 상승 감시 | — |`
+| 차압 | 베드별 평소값 대비 상승 감시 | — |
+
+목표 pH 가 설정된 베드는 위 전역 범위 대신 **목표±허용오차(기본 ±0.5)** 로 판정합니다.`
 }
