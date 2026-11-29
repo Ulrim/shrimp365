@@ -34,3 +34,9 @@
 - `제안서/공침반응기-제안서.pptx` (27장, 발표자 노트에 장별 설명) · `제안서/공침반응기-제안서-미리보기.pdf`
 - 만드는 법: `out/` 의 PNG 를 키 이름(00·W1·H01 …) JPG 로 줄여 한 폴더에 두고 크기를 `meta.json` 에 적은 뒤
   `node src/build-deck.js <이미지 폴더> <meta.json> <내보낼.pptx> [apply_theme.js]` (pptxgenjs 필요)
+
+## 눌러 보는 화면 데모
+
+- `demo/index.html` — 웹 9개 · 터치 13개 화면을 한 페이지에서 메뉴·버튼으로 오가는 시안(장비 연결 없음, 수치는 예시).
+  문서 뼈대(`<html>`·`<body>`) 없이 내용만 든 파일이라 아티팩트로 게시하거나 뼈대를 씌워서 연다.
+- 다시 만들기: `python3 docs/amp/coprecip-proposal/src/build-demo.py` (`src/web.html`·`dashboard.html`·`hmi-all.html` 을 그대로 가져온다)
