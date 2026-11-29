@@ -102,25 +102,38 @@ PRINT_DATA=1 node docs/delivery-daumlabs/src/capture-agri-screens.mjs
 `.tar.gz` 한 덩이로 따로 전달합니다. **저장소에는 넣지 않습니다** — 소스에서 만든 묶음을
 다시 소스에 넣으면 커밋마다 수십 MB 가 쌓입니다.
 
+`shrimp365-daumlabs-src-<커밋>.tar.gz` · **22.5 MB** · 파일 1,481개 (기준 커밋 `9d46b4f`)
+
 만드는 명령(저장소 뿌리에서):
 
 ```bash
 git ls-files -z \
-  | grep -zv '^public/cardnews/' | grep -zv '^public/updates/' \
-  | tar --null -T - -czf /tmp/shrimp365-daumlabs-src.tar.gz
+  | grep -zv '^public/cardnews/' \
+  | grep -zv '^public/updates/' \
+  | grep -zv '^vision/ai/models/.*\.onnx$' \
+  | grep -zv '^mrv-platform/docs/.*\.pdf$' \
+  | grep -zv '^docs/result-03-bluestartup/.*\.pdf$' \
+  | grep -zv '^openfield/reports/.*\.docx$' \
+  | tar --null -T - -czf shrimp365-daumlabs-src.tar.gz
 ```
 
 `git ls-files` 로 **추적 중인 파일만** 묶습니다 — 그래서 `.gitignore` 가 막는 것들
 (`.env`, `*.pem`, `raspberry-pi/secrets/`, 빌드 산출물)은 애초에 들어갈 수 없습니다.
 
-| 뺀 것 | 왜 |
-|---|---|
-| `node_modules/` | 의존성. `npm ci` 로 받습니다(`package-lock.json` 은 들어 있습니다) |
-| `.next/` | 빌드 산출물. `npm run build` 로 다시 만듭니다 |
-| `.git/` | 이력. 소스를 읽는 데 필요 없고 용량이 큽니다 |
-| `public/cardnews/` (약 40 MB) | SNS 카드뉴스 PNG. 스마트팜과 무관한 마케팅 이미지입니다 |
-| `public/updates/` (약 4.7 MB) | 장비 업데이트 tarball. 소스가 아니라 배포 산출물입니다 |
-| `.env*` (`.env.example` 제외) | 실제 키. `.gitignore` 가 막고 있어 추적 대상이 아닙니다 |
+| 뺀 것 | 크기 | 왜 |
+|---|---|---|
+| `node_modules/` | — | 의존성. `npm ci` 로 받습니다(`package-lock.json` 은 들어 있습니다) |
+| `.next/` | — | 빌드 산출물. `npm run build` 로 다시 만듭니다 |
+| `.git/` | — | 이력. 소스를 읽는 데 필요 없고 용량이 큽니다 |
+| `.env*` (`.env.example` 제외) | — | 실제 키. `.gitignore` 가 막고 있어 추적 대상이 아닙니다 |
+| `public/cardnews/` | 약 40 MB | SNS 카드뉴스 PNG. 스마트팜과 무관한 마케팅 이미지입니다 |
+| `public/updates/` | 약 4.7 MB | 장비 업데이트 tarball. 소스가 아니라 배포 산출물입니다 |
+| `vision/ai/models/*.onnx` | 11.6 MB | 새우 개체수 카메라의 **학습된 가중치**. 소스가 아닌 이진 blob 이고 스마트팜과 무관합니다 |
+| `mrv-platform/docs/*.pdf`, `docs/result-03-bluestartup/*.pdf`, `openfield/reports/**/*.docx` | 약 16 MB | **다른 과제의 제출 문서**(탄소 MRV·블루스타트업·노지). 코드가 아닙니다 |
+
+뒤의 두 줄은 "소스"가 아니라 용량만 큰 첨부물이라 뺐습니다 — 대화창으로 보낼 수 있는
+크기(45 MB → 22.5 MB)로 줄이기 위해서입니다. 전부 포함한 묶음이 필요하면 위 명령에서
+해당 `grep` 줄만 지우고 다시 돌리면 됩니다. **스마트팜 관련 소스는 한 줄도 빠지지 않았습니다.**
 
 ### 비밀 점검 결과
 
