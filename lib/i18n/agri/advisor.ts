@@ -26,6 +26,9 @@ export interface AgriAdvisorDict {
   kindSurge: string
   kindDrift: string
   kindDeviation: string
+  /** 차압 판정에 붙는 맥락 — 같은 시간대에 유량이 0 에서 올라왔을 때.
+   *  판정을 바꾸지 않고 "재가동 직후일 수 있다"는 읽는 법만 덧붙인다. */
+  contextPumpRestart: string
 }
 
 export const agriAdvisor: Record<Locale, AgriAdvisorDict> = {
@@ -48,6 +51,7 @@ export const agriAdvisor: Record<Locale, AgriAdvisorDict> = {
     kindSurge: "급변",
     kindDrift: "연속 악화",
     kindDeviation: "평소 범위 이탈",
+    contextPumpRestart: "같은 시간대에 유량이 0 에서 올라왔습니다 — 펌프 재가동 직후일 수 있습니다.",
   },
   en: {
     nav: "AI advisor",
@@ -68,6 +72,7 @@ export const agriAdvisor: Record<Locale, AgriAdvisorDict> = {
     kindSurge: "Sudden change",
     kindDrift: "Steady decline",
     kindDeviation: "Outside usual range",
+    contextPumpRestart: "Flow rose from zero in the same period — this may be just after the pump restarted.",
   },
   vi: {
     nav: "Cố vấn AI",
@@ -88,6 +93,7 @@ export const agriAdvisor: Record<Locale, AgriAdvisorDict> = {
     kindSurge: "Thay đổi đột ngột",
     kindDrift: "Xấu đi liên tục",
     kindDeviation: "Ngoài phạm vi thường",
+    contextPumpRestart: "Lưu lượng đã tăng từ 0 trong cùng khoảng thời gian — có thể ngay sau khi bơm khởi động lại.",
   },
   id: {
     nav: "Penasihat AI",
@@ -108,5 +114,6 @@ export const agriAdvisor: Record<Locale, AgriAdvisorDict> = {
     kindSurge: "Perubahan mendadak",
     kindDrift: "Memburuk terus-menerus",
     kindDeviation: "Di luar rentang biasa",
+    contextPumpRestart: "Aliran naik dari nol pada periode yang sama — mungkin tepat setelah pompa menyala kembali.",
   },
 }

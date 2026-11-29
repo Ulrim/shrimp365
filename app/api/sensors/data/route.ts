@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase-server"
-import { checkThresholds, checkRecipe, hasRecipe, resolvableParameters, parseTrendAlerts, TREND_ALERT_PARAMETERS, MISSING_INPUT_PARAMETER, type TankRecipe, type FarmProfile } from "@/lib/thresholds"
+import { checkThresholds, checkRecipe, hasRecipe, resolvableParameters, checkAgriStops, resolvableAgriStops, parseTrendAlerts, TREND_ALERT_PARAMETERS, MISSING_INPUT_PARAMETER, type TankRecipe, type FarmProfile } from "@/lib/thresholds"
 import { sendAlertPush } from "@/lib/push-server"
 import { ENV_PARAMS, ENV_KEYS, ENV_LATER_KEYS, parseEnvEach, type EnvParamKey } from "@/lib/env-params"
 import { parsePowerPayload, breakerAlerts } from "@/lib/power"
@@ -415,9 +415,15 @@ export async function POST(req: NextRequest) {
   // 수조 색(초록·주황·빨강)을 정하는 것은 **지금 값의 판정**뿐이다. 추세 경고까지
   // 섞으면 기준 안에서 멀쩡히 도는 수조가 "위험" 으로 보여 진짜 이탈과 구분되지
   // 않는다. 그래서 둘을 나눠 두고, 알림 수명(중복 억제·복귀·푸시)만 함께 태운다.
+  // "정지" 사실(유량 0 = 펌프 정지)도 **지금 값의 판정**이라 수조 색에 함께 넣는다 —
+  // 화면(getAgriStatus)이 그 값을 위험으로 칠하는데 수조 색만 초록이면 또 어긋난다.
+  // 새우 프로필에서는 checkAgriStops 가 언제나 빈 배열이다.
+  // globalValues 가 아니라 values 를 넘긴다 — 저쪽에서 뺀 것은 레시피와 다투는
+  // 염도·pH 뿐이고, 유량은 레시피와 아무 관계가 없다.
   const statusAlerts = current ? [
     ...checkThresholds(globalValues as Parameters<typeof checkThresholds>[0], profile),
     ...checkRecipe(values, recipe),
+    ...checkAgriStops(values, profile),
   ] : []
   // 차단기 과열(본체 온도) — 화재 전조. 수조 색에는 넣지 않고(수질이 아니다) 알림·푸시만 태운다.
   // 추세와 같이 밀린 값에는 반응하지 않는다 — 어제의 과열로 지금 휴대폰을 울리면 안 된다.
@@ -512,6 +518,9 @@ export async function POST(req: NextRequest) {
   }
   // 차단기가 식었으면(60℃ 아래) 과열 알림을 닫는다. 60~65℃ 사이는 열린 채 둔다(깜빡임 방지).
   if (current) recovered.push(...breaker.recovered)
+  // 펌프가 다시 돌면(유량 > 0) "정지" 알림을 닫는다. 판정과 **같은 조건**으로 고르므로
+  // (resolvableAgriStops) 유량계가 빠진 수신 한 줄이 남의 알림을 닫는 일은 없다.
+  if (current) recovered.push(...resolvableAgriStops(values, profile).filter(p => !stillBad.has(p)))
   // 레시피 알림은 parameter 가 값 키와 달라("EC"/"pH") 별도 매핑으로 복귀를 잡는다.
   // 0 은 전극이 물 밖일 때 나오는 값이라 checkRecipe 가 판정에서 제외한다 —
   // 판정을 안 했으면 복귀도 아니다(비대칭이면 이탈 알림이 0 수신에 닫혀 버린다).
