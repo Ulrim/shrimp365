@@ -30,6 +30,7 @@ export const AGRI_ROUTES = [
   "/water-quality",
   "/journal",
   "/farms",
+  "/ai-advisor",
 ] as const
 
 const AGRI_ROUTE_SET: ReadonlySet<string> = new Set(AGRI_ROUTES)

@@ -26,6 +26,7 @@ import { DeviceCurrentValues } from "@/components/sensors/device-current-values"
 import { StatCard } from "@/components/agri/dashboard/stat-card"
 import { BedCard } from "@/components/agri/dashboard/bed-card"
 import { DpTrendCard } from "@/components/agri/dashboard/dp-trend-card"
+import { AnomalyCard } from "@/components/agri/dashboard/anomaly-card"
 import { EnvironmentCard } from "@/components/agri/dashboard/environment-card"
 import { PowerCard } from "@/components/power/power-card"
 import { IrrigationCard } from "@/components/irrigation/irrigation-card"
@@ -374,6 +375,9 @@ export function AgriDashboardView() {
           className="py-8"
         />
       )}
+
+      {/* AI 이상감지 — 선택한 베드의 최근 24시간 측정에서 평소와 다른 움직임을 찾는다 */}
+      {selectedTank && <AnomalyCard readings={visibleWq} />}
 
       {/* 센서별 마지막 수신값 — 기기 raw 그대로(수정 없이 import). 센서가 있을 때만 보인다 */}
       <DeviceCurrentValues devices={visibleDevices} />
