@@ -3,7 +3,7 @@
 import random
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance, ImageChops
-from rectify import warp
+from rectify import warp, coeffs
 H = Path(__file__).resolve().parent; P = H.parent/"photos"; O = H.parent/"out"
 W, Hh = 812, 1120                      # 펴 놓은 함 앞면 크기
 SCREEN = (189, 216, 631, 474)          # 그 안의 화면 표시 영역
@@ -28,10 +28,13 @@ def box_front():
 def bez(p0,p1,p2,n=60):
     return [((1-t)**2*p0[0]+2*(1-t)*t*p1[0]+t*t*p2[0],(1-t)**2*p0[1]+2*(1-t)*t*p1[1]+t*t*p2[1]) for t in [i/n for i in range(n+1)]]
 
-def place(photo, out, xy, w, cables, tone=(.90,.97,1.0,.96), S=2):
+def place(photo, out, xy, w, cables, tone=(.90,.97,1.0,.96), S=2, skew=0):
     bg = Image.open(P/photo).convert("RGB"); bg = bg.resize((bg.width*S,bg.height*S), Image.LANCZOS)
     box = box_front(); h = round(w*Hh/W)
     box = box.resize((w*S,h*S), Image.LANCZOS)
+    if skew:   # 오른쪽이 살짝 멀어지는 원근
+        bw,bh = box.size; dd = bh*skew
+        box = box.transform((bw,bh), Image.PERSPECTIVE, coeffs([(0,0),(bw*(1-skew),dd),(bw*(1-skew),bh-dd),(0,bh)],[(0,0),(bw,0),(bw,bh),(0,bh)]), Image.BICUBIC)
     a = box.getchannel("A"); rgb = ImageEnhance.Brightness(box.convert("RGB")).enhance(tone[0])
     r,g,b = rgb.split(); rgb = Image.merge("RGB",(r.point(lambda v:v*tone[1]),g.point(lambda v:v*tone[2]),b.point(lambda v:v*tone[3])))
     rgb = rgb.filter(ImageFilter.GaussianBlur(.7))
@@ -67,11 +70,11 @@ if __name__ == "__main__":
         (((384,402),(400,440),(478,452)),3),
         (((300,402),(250,560),(96,612)),3),                           # 반응기 pH·온도 센서 케이블
         (((312,402),(290,600),(120,630)),2)])
-    place("site-1.webp", H/"bg-site1.png", (1090,62), 172, [
-        ("duct",(1150,296,1163,338)),
-        (((1118,296),(1100,350),(1090,395)),3),                       # 교반기
-        (((1132,296),(1150,470),(1108,558)),3),                       # 반응기 센서
-        (((1205,296),(1262,470),(1250,632)),3)], tone=(.86,.99,1.0,.97))  # 투입 펌프
+    place("site-1.webp", H/"bg-site1.png", (88,318), 176, [             # 왼쪽 아크릴 부스 패널, 눈높이
+        ("duct",(160,556,173,700)),
+        (((196,556),(230,690),(362,668)),3),                           # 기존 컨트롤러 뒤로
+        (((210,556),(260,650),(362,638)),3),
+        (((128,556),(110,640),(60,700)),3)], tone=(.97,.99,1.0,.99), skew=.035)
 
 def interior():
     """내부 사진(box-9)에 릴레이 출력부를 얹는다 — 릴레이는 고객 제어반 사진(site-3)에서 잘라 온 실물."""
