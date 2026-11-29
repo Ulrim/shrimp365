@@ -1,0 +1,310 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>AMP 공침반응기 — 웹 화면 전체</title>
+<link rel="stylesheet" href="common.css">
+<style>
+/* 웹 화면 시안 전체. ?s=trend|recipe|batches|report|alarms|kpi|waste|settings 로 화면을 고른다. */
+:root{--bg:#F2F5FA;--sf:#fff;--ln:#D5DDEA;--tx:#0B1A33;--t2:#42526B;--t3:#6B7A91;--brand:#0F3B78;--ok2:#0E7A45;--warn2:#9A5B00;--crit2:#C42B2B;--cy:#22A5C4}
+html,body{width:1600px;height:1000px;overflow:hidden;background:var(--bg);color:var(--tx)}
+.app{display:grid;grid-template-columns:220px 1fr;height:1000px}
+aside{background:var(--navy);color:#fff;padding:20px 14px;display:flex;flex-direction:column;gap:4px}
+.logo{display:flex;align-items:center;gap:10px;margin:0 6px 22px}.logo svg{width:34px;height:34px}
+.logo b{font-size:19px;letter-spacing:.04em}.logo span{display:block;font-size:12.5px;color:var(--cyan);font-weight:600}
+aside a{padding:11px 12px;border-radius:9px;font-size:15px;font-weight:600;color:#A9B6CC;display:flex;justify-content:space-between}
+aside a.on{background:#22C3E622;color:#fff;box-shadow:inset 3px 0 0 var(--cyan)}
+aside a em{font-style:normal;background:var(--crit);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px}
+aside .foot{margin-top:auto;font-size:12px;color:#7D8BA3;padding:0 8px;line-height:1.6}
+main{padding:20px 24px;display:flex;flex-direction:column;gap:14px;min-width:0;height:1000px}
+header{display:flex;align-items:center;gap:14px}
+header h1{margin:0;font-size:25px;font-weight:800;letter-spacing:-.02em}
+header .sub{color:var(--t2);font-size:14.5px;margin-top:2px}
+.sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{border:1px solid var(--ln);background:var(--sf);border-radius:8px;padding:8px 14px;font-size:14px;font-weight:700;color:var(--t2);white-space:nowrap}
+.btn.p{background:var(--brand);color:#fff;border-color:var(--brand)}.btn.d{color:var(--crit2);border-color:#C42B2B55}
+.seg{display:flex;border:1px solid var(--ln);border-radius:8px;overflow:hidden;background:var(--sf)}
+.seg span{padding:8px 13px;font-size:13.5px;font-weight:700;color:var(--t2);border-right:1px solid var(--ln)}.seg span:last-child{border:0}
+.seg span.on{background:var(--brand);color:#fff}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:14px 16px;min-width:0;display:flex;flex-direction:column}
+.card h3{margin:0 0 10px;font-size:16px;font-weight:800;display:flex;align-items:center;gap:10px}
+.card h3 small{font-weight:500;color:var(--t3);font-size:13px}
+.card h3 .r{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--t2);display:flex;gap:12px}
+.row{display:grid;gap:14px;min-height:0}
+.grow{flex:1;min-height:0}
+.kpi .k{font-size:13.5px;color:var(--t2);font-weight:600}
+.kpi .v{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.2}.kpi .v small{font-size:15px;color:var(--t2);font-weight:600;margin-left:4px}
+.kpi .s{font-size:13px;color:var(--t3)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;color:var(--t3);font-weight:600;padding:7px 8px;border-bottom:1px solid var(--ln);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid #EBEFF6;white-space:nowrap}
+td.n,th.n{text-align:right}td.n{font-weight:700}
+tr.sel td{background:#0F3B780D}
+.b{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700}
+.b.ok{background:#0E7A4514;color:var(--ok2)}.b.w{background:#F5A52426;color:var(--warn2)}.b.c{background:#C42B2B14;color:var(--crit2)}.b.i{background:#0F3B7812;color:var(--brand)}.b.g{background:#E8EDF5;color:var(--t2)}
+svg text{font-family:"Pretendard",sans-serif}
+.fld{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:8px 12px;font-size:14px}
+.fld label{color:var(--t2);font-weight:600}
+.in{border:1px solid var(--ln);border-radius:8px;padding:8px 11px;font-weight:700;background:#FAFBFD;display:flex;justify-content:space-between;gap:8px}
+.in small{color:var(--t3);font-weight:500}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.li{padding:11px 12px;border:1px solid var(--ln);border-radius:10px;margin-bottom:8px}
+.li.on{border-color:var(--brand);box-shadow:inset 3px 0 0 var(--brand);background:#0F3B7808}
+.li b{display:flex;justify-content:space-between;font-size:15px}.li span{font-size:13px;color:var(--t2)}
+.tl{position:relative;padding-left:20px;font-size:13.5px}.tl::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:var(--ln)}
+.tl p{margin:0 0 11px;position:relative}.tl p::before{content:"";position:absolute;left:-19px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--brand)}
+.tl p.w::before{background:#E0A62E}.tl p.o::before{background:var(--ok2)}
+.tl p small{display:block;color:var(--t3)}
+.bar{height:9px;border-radius:5px;background:#E8EDF5;overflow:hidden}.bar i{display:block;height:100%;background:var(--cy)}
+.tog{width:38px;height:22px;border-radius:11px;background:var(--ok2);position:relative;flex:none}.tog::after{content:"";position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tog.off{background:#B8C2D2}.tog.off::after{right:auto;left:3px}
+.memo{font-size:12.5px;color:var(--t3)}
+</style></head><body><div class="app">
+<aside>
+  <div class="logo"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1E4FA8"/><path d="M7 24 16 8 25 24" fill="none" stroke="#fff" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.8 18.6q2.6-2.2 5.2 0t5.2 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="8" r="2.6" fill="#22C3E6"/></svg><div><b>AMP</b><span>공침반응기 운전·제어</span></div></div>
+  <nav id="nav"></nav>
+  <div class="foot">장비 R-01 연결됨 · 1초 주기<br>마지막 수신 14:32:05</div>
+</aside>
+<main id="main"></main></div>
+<script>
+const S = new URLSearchParams(location.search).get('s') || 'trend';
+const NAV = [['dash','반응기 현황'],['trend','실시간 트렌드'],['recipe','레시피 관리'],['batches','배치 이력'],['alarms','알람·조치 내역'],['kpi','KPI 리포트'],['waste','폐수처리 연계'],['settings','설정']];
+const navKey = S==='report' ? 'batches' : S;
+document.getElementById('nav').innerHTML = NAV.map(([k,t])=>`<a class="${k===navKey?'on':''}">${t}${k==='alarms'?' <em>1</em>':''}</a>`).join('');
+
+// ── 작은 차트 도구 ──────────────────────────────────────────────
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function series(n,base,amp,dip){const a=[];for(let i=0;i<n;i++){const d=dip?dip[1]*Math.exp(-Math.pow((i-dip[0])/dip[2],2)):0;a.push(base+amp*Math.sin(i/11)+amp*.8*(rnd()-.5)+d)}return a}
+function chart(o){ // o:{w,h,lines:[{d,c,sw}],min,max,band:[lo,hi],ticks:[..],xt:[..],unit,mark:[i,text]}
+  const L=46,R=26,T=10,B=o.xt?24:8,W=o.w,H=o.h,n=o.lines[0].d.length;
+  const x=i=>L+(W-L-R)*i/(n-1), y=v=>T+(H-T-B)*(o.max-v)/(o.max-o.min);
+  let g=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:100%;display:block">`;
+  (o.ticks||[]).forEach(v=>{g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#E6EBF3"/><text x="${L-7}" y="${y(v)+4}" text-anchor="end" font-size="11.5" fill="#6B7A91">${v}</text>`});
+  if(o.band){g+=`<rect x="${L}" y="${y(o.band[1])}" width="${W-L-R}" height="${y(o.band[0])-y(o.band[1])}" fill="#0E7A45" opacity=".1"/>`}
+  (o.xt||[]).forEach((t,k,a)=>{g+=`<text x="${L+(W-L-R)*k/(a.length-1)}" y="${H-6}" text-anchor="middle" font-size="11.5" fill="#6B7A91">${t}</text>`});
+  o.lines.forEach(l=>{g+=`<path d="${l.d.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)).join('')}" fill="none" stroke="${l.c}" stroke-width="${l.sw||2}"/>`});
+  if(o.cur!=null){g+=`<line x1="${x(o.cur)}" x2="${x(o.cur)}" y1="${T}" y2="${H-B}" stroke="#0B1A33" stroke-dasharray="4 4" opacity=".5"/>`;o.lines.forEach(l=>{g+=`<circle cx="${x(o.cur)}" cy="${y(l.d[o.cur])}" r="4.5" fill="#fff" stroke="${l.c}" stroke-width="2.5"/>`})}
+  if(o.mark){g+=`<circle cx="${x(o.mark[0])}" cy="${y(o.lines[0].d[o.mark[0]])}" r="5.5" fill="#fff" stroke="#C47A00" stroke-width="3"/>`}
+  return g+'</svg>';
+}
+function bars(o){ // o:{w,h,vals,labels,max,c,target,fmt}
+  const L=36,R=10,T=14,B=24,W=o.w,H=o.h,n=o.vals.length,bw=(W-L-R)/n*.56;
+  const y=v=>T+(H-T-B)*(o.max-v)/(o.max-(o.min||0));
+  let g=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:100%;display:block">`;
+  (o.ticks||[]).forEach(v=>{g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#E6EBF3"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11.5" fill="#6B7A91">${v}</text>`});
+  o.vals.forEach((v,i)=>{const cx=L+(W-L-R)*(i+.5)/n;g+=`<rect x="${cx-bw/2}" y="${y(v)}" width="${bw}" height="${H-B-y(v)}" rx="4" fill="${(o.cs&&o.cs[i])||o.c}"/><text x="${cx}" y="${y(v)-5}" text-anchor="middle" font-size="12" font-weight="700" fill="#0B1A33">${o.fmt?o.fmt(v):v}</text><text x="${cx}" y="${H-7}" text-anchor="middle" font-size="11.5" fill="#6B7A91">${o.labels[i]}</text>`});
+  if(o.target!=null){g+=`<line x1="${L}" x2="${W-R}" y1="${y(o.target)}" y2="${y(o.target)}" stroke="#0E7A45" stroke-dasharray="6 5" stroke-width="1.8"/><text x="${W-R}" y="${y(o.target)-5}" text-anchor="end" font-size="11.5" font-weight="700" fill="#0E7A45">목표 ${o.target}</text>`}
+  return g+'</svg>';
+}
+const XT=['08:32','09:32','10:32','11:32','12:32','13:32','14:32'];
+const head=(t,sub,right='')=>`<header><div><h1>${t}</h1><div class="sub">${sub}</div></div><div class="sp">${right}</div></header>`;
+
+const V={};
+// ── 실시간 트렌드 ────────────────────────────────────────────────
+V.trend=()=>{const N=360,ph=series(N,11.0,.022,[104,-.16,9]),na=series(N,4.2,.04,[110,.7,8]),te=series(N,52.2,.12),rp=series(N,800,1.6),me=series(N,5.0,.02),nh=series(N,1.1,.012);
+ const row=(t,val,st,body,leg)=>`<div class="card" style="flex:1;min-height:0;padding:10px 14px"><h3 style="margin-bottom:2px">${t}<small>${leg}</small><span class="r"><b style="color:var(--tx);font-size:15px">${val}</b>${st}</span></h3><div class="grow">${body}</div></div>`;
+ return head('실시간 트렌드','반응기 R-01 · 배치 B-0712-02 · 레시피 NCM811-A · 1초 수집 / 1분 평균 표시',
+  `<div class="seg"><span>1시간</span><span class="on">6시간</span><span>배치 전체</span><span>기간 지정</span></div><span class="btn">이전 배치와 겹쳐 보기</span><span class="btn">CSV 내보내기</span>`)+
+ `<div class="card" style="flex-direction:row;align-items:center;gap:18px;padding:10px 16px;font-size:13.5px"><b>커서 12:02</b><span>pH <b>11.01</b></span><span>온도 <b>52.2 ℃</b></span><span>교반 <b>801 rpm</b></span><span>금속염 <b>5.01</b> · NaOH <b>4.19</b> · 암모니아 <b>1.10</b> mL/min</span><span style="margin-left:auto" class="b w">이상 1건 · 10:14 pH 하한 이탈 → 자동 보정</span></div>`+
+ row('pH','11.02','<span class="b ok">정상</span>',chart({w:1280,h:150,min:10.7,max:11.3,ticks:[10.8,11.0,11.2],band:[10.9,11.1],lines:[{d:ph,c:'#0F3B78',sw:2.4}],cur:210,mark:[104]}),'목표 11.00 ± 0.10')+
+ row('반응 온도','52.3 ℃','<span class="b ok">정상</span>',chart({w:1280,h:130,min:50,max:54,ticks:[51,52,53],band:[51,53],lines:[{d:te,c:'#C2571A'}],cur:210}),'목표 52.0 ± 1.0')+
+ row('교반 속도','800 rpm','<span class="b ok">정상</span>',chart({w:1280,h:120,min:780,max:820,ticks:[790,800,810],band:[790,810],lines:[{d:rp,c:'#6B4FBB'}],cur:210}),'설정 800 ± 10')+
+ row('원료 투입량 (mL/min)','합계 10.31','<span class="b ok">허용오차 이내</span>',chart({w:1280,h:150,min:0,max:6,ticks:[1,3,5],lines:[{d:me,c:'#0B1A33'},{d:na,c:'#22A5C4'},{d:nh,c:'#0E7A45'}],xt:XT,cur:210}),'<span style="color:#0B1A33">■ 금속염</span> <span style="color:#22A5C4">■ NaOH</span> <span style="color:#0E7A45">■ 암모니아</span>')};
+
+// ── 레시피 관리 ──────────────────────────────────────────────────
+V.recipe=()=>head('레시피 관리','목표 pH · 투입량 · 교반 범위와 이상 시 대응을 레시피로 저장하고 장비로 내려보냅니다',`<span class="btn">복제</span><span class="btn">변경 이력</span><span class="btn p">저장 후 장비로 전송</span>`)+
+`<div class="row grow" style="grid-template-columns:330px 1fr 380px">
+ <div class="card"><h3>레시피 목록 <small>4개</small><span class="r"><span class="btn" style="padding:5px 10px">+ 새 레시피</span></span></h3>
+  <div class="li on"><b>NCM811-A <span class="b ok">사용 중</span></b><span>pH 11.00 · 52 ℃ · 800 rpm · 20 h · v7</span></div>
+  <div class="li"><b>NCM622-B <span class="b g">v4</span></b><span>pH 11.20 · 50 ℃ · 750 rpm · 18 h</span></div>
+  <div class="li"><b>NCM523-C <span class="b g">v2</span></b><span>pH 11.40 · 50 ℃ · 700 rpm · 16 h</span></div>
+  <div class="li"><b>시험용 T-01 <span class="b w">검토 중</span></b><span>pH 10.80 · 55 ℃ · 900 rpm · 12 h</span></div>
+  <div class="memo" style="margin-top:auto">레시피를 바꾸면 버전이 올라가고, 배치 리포트에는 그 배치에 쓰인 버전이 남습니다.</div></div>
+ <div class="card"><h3>NCM811-A <small>버전 7 · 최종 수정 07-10 16:20 · 수정자 안○○</small></h3>
+  <div class="fld" style="margin-bottom:14px"><label>목표 pH</label><div class="two"><div class="in">11.00</div><div class="in">± 0.10 <small>허용 범위</small></div></div>
+   <label>반응 온도</label><div class="two"><div class="in">52.0 <small>℃</small></div><div class="in">± 1.0 <small>℃</small></div></div>
+   <label>교반 속도</label><div class="two"><div class="in">800 <small>rpm</small></div><div class="in">± 10 <small>rpm</small></div></div>
+   <label>반응 시간</label><div class="two"><div class="in">20:00 <small>시간:분</small></div><div class="in">에이징 02:00 <small>투입 종료 후</small></div></div></div>
+  <h3 style="margin-top:4px">원료별 투입 조건</h3>
+  <table><tr><th>원료</th><th>농도</th><th class="n">투입 속도</th><th class="n">허용오차</th><th class="n">계획 총량</th><th>제어 방식</th></tr>
+   <tr><td>금속염 용액 (Ni·Co·Mn 8:1:1)</td><td>2.0 M</td><td class="n">5.00 mL/min</td><td class="n">± 2 %</td><td class="n">6,000 mL</td><td>정량</td></tr>
+   <tr><td>NaOH</td><td>4.0 M</td><td class="n">4.20 mL/min</td><td class="n">± 3 %</td><td class="n">5,040 mL</td><td><span class="b i">pH 연동 보정</span></td></tr>
+   <tr><td>암모니아수 (NH₄OH)</td><td>25 %</td><td class="n">1.10 mL/min</td><td class="n">± 2 %</td><td class="n">1,320 mL</td><td>정량</td></tr></table>
+  <h3 style="margin-top:16px">운전 구간 <small>구간별로 목표를 달리 둘 수 있습니다</small></h3>
+  <table><tr><th>구간</th><th>시간</th><th class="n">pH</th><th class="n">온도</th><th class="n">교반</th><th>투입</th></tr>
+   <tr><td>① 승온·초기액</td><td>00:00 – 00:40</td><td class="n">11.20</td><td class="n">52 ℃</td><td class="n">600 rpm</td><td>정지</td></tr>
+   <tr class="sel"><td>② 공침 반응</td><td>00:40 – 18:00</td><td class="n">11.00</td><td class="n">52 ℃</td><td class="n">800 rpm</td><td>3종 투입</td></tr>
+   <tr><td>③ 에이징</td><td>18:00 – 20:00</td><td class="n">11.00</td><td class="n">52 ℃</td><td class="n">600 rpm</td><td>정지</td></tr></table>
+  <div class="memo" style="margin-top:auto">※ 값은 제안용 예시입니다. 실제 레시피는 귀사 조건으로 입력합니다.</div></div>
+ <div class="card"><h3>이상 시 대응 (인터록)</h3>
+  <div class="tl">
+   <p class="w"><b>① 알람</b> — pH가 허용 범위를 <b>30초</b> 이상 벗어나면<small>현장 화면 · 웹 · 문자 알림</small></p>
+   <p class="w"><b>② 자동 보정</b> — NaOH 투입량을 최대 <b>± 20 %</b> 까지 조정<small>반자동으로 두면 작업자 확인 후 조정</small></p>
+   <p><b>③ 투입 정지</b> — <b>5분</b> 안에 복귀하지 않으면 3종 투입 정지<small>교반·온도는 유지</small></p>
+   <p><b>④ 즉시 정지 조건</b> — pH ± 0.50 초과, 펌프 토출 불량, 센서 무응답 10초</p></div>
+  <div class="fld" style="grid-template-columns:1fr auto;margin-top:6px">
+   <label>pH 자동 보정</label><div class="tog"></div><label>투입량 오차 감시</label><div class="tog"></div><label>미복귀 시 자동 정지</label><div class="tog"></div><label>작업자 확인 후 보정(반자동)</label><div class="tog off"></div></div>
+  <h3 style="margin-top:18px">변경 이력</h3>
+  <table><tr><td><b>v7</b> 07-10</td><td>NaOH 허용오차 2 → 3 %</td></tr><tr><td><b>v6</b> 06-28</td><td>미복귀 정지 3 → 5분</td></tr><tr><td><b>v5</b> 06-14</td><td>에이징 교반 800 → 600 rpm</td></tr></table></div></div>`;
+
+// ── 배치 이력 ────────────────────────────────────────────────────
+V.batches=()=>{const R=[['B-0712-02','NCM811-A v7','07-12 07:50','—','<span class="b i">운전 중</span>','2분','1','4,146','—'],
+ ['B-0711-01','NCM811-A v7','07-11 08:05','20:04','<span class="b ok">정상 완료</span>','0분','0','12,352','<span class="b ok">적합</span>'],
+ ['B-0709-02','NCM811-A v6','07-09 13:10','20:02','<span class="b ok">정상 완료</span>','4분','2','12,371','<span class="b ok">적합</span>'],
+ ['B-0708-01','NCM622-B v4','07-08 08:00','18:01','<span class="b ok">정상 완료</span>','1분','1','11,105','<span class="b ok">적합</span>'],
+ ['B-0705-01','NCM811-A v6','07-05 08:12','11:36','<span class="b c">중단·폐기</span>','18분','4','7,020','<span class="b c">폐기</span>'],
+ ['B-0703-02','NCM811-A v6','07-03 09:00','20:00','<span class="b ok">정상 완료</span>','0분','0','12,340','<span class="b ok">적합</span>'],
+ ['B-0702-01','NCM523-C v2','07-02 08:20','16:03','<span class="b w">보정 후 완료</span>','9분','3','9,884','<span class="b w">조건부</span>'],
+ ['B-0630-01','NCM811-A v5','06-30 08:02','20:01','<span class="b ok">정상 완료</span>','2분','1','12,366','<span class="b ok">적합</span>'],
+ ['B-0627-02','NCM811-A v5','06-27 12:40','20:05','<span class="b ok">정상 완료</span>','0분','0','12,349','<span class="b ok">적합</span>'],
+ ['B-0626-01','NCM622-B v4','06-26 08:10','18:00','<span class="b ok">정상 완료</span>','3분','1','11,098','<span class="b ok">적합</span>']];
+ return head('배치 이력','배치마다 운전조건 · 사용량 · 이상 및 조치 내역이 자동으로 남습니다',`<div class="seg"><span>이번 주</span><span class="on">최근 30일</span><span>기간 지정</span></div><span class="btn">레시피 전체 ▾</span><span class="btn">엑셀 내보내기</span>`)+
+ `<div class="row" style="grid-template-columns:repeat(4,1fr)">
+  <div class="card kpi"><div class="k">배치 수</div><div class="v">18<small>건</small></div><div class="s">정상 완료 16 · 폐기 1 · 운전 중 1</div></div>
+  <div class="card kpi"><div class="k">폐기 배치 비율</div><div class="v">5.9<small>%</small></div><div class="s">도입 전 10.0 % → 목표 6.0 %</div></div>
+  <div class="card kpi"><div class="k">배치당 pH 이탈 시간</div><div class="v">2.3<small>분</small></div><div class="s">자동 보정 평균 복귀 1분 50초</div></div>
+  <div class="card kpi"><div class="k">배치당 알람</div><div class="v">1.1<small>건</small></div><div class="s">자동 조치 89 % · 수동 확인 11 %</div></div></div>
+ <div class="card grow"><h3>배치 목록 <small>행을 누르면 배치 리포트가 열립니다</small></h3>
+  <table><tr><th>배치 번호</th><th>레시피</th><th>시작</th><th>운전 시간</th><th>상태</th><th class="n">pH 이탈</th><th class="n">알람</th><th class="n">총 투입량(mL)</th><th>판정</th><th></th></tr>
+  ${R.map((r,i)=>`<tr class="${i===1?'sel':''}"><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td class="n">${r[5]}</td><td class="n">${r[6]}</td><td class="n">${r[7]}</td><td>${r[8]}</td><td style="color:var(--brand);font-weight:700">리포트 ›</td></tr>`).join('')}</table>
+  <div class="memo" style="margin-top:auto">1–10 / 18건 · ※ 예시 데이터</div></div>`};
+
+// ── 배치 리포트 상세 ─────────────────────────────────────────────
+V.report=()=>{seed=21;const ph=series(300,11.0,.02),te=series(300,52.1,.1);
+ return head('배치 리포트 · B-0711-01','NCM811-A v7 · 07-11 08:05 시작 → 07-12 04:09 종료 (20:04) · 반응기 R-01 · 작업자 김○○',`<span class="b ok" style="font-size:14px;padding:6px 12px">판정 적합</span><span class="btn">‹ 목록</span><span class="btn">인쇄</span><span class="btn p">PDF 내보내기</span>`)+
+ `<div class="row" style="grid-template-columns:repeat(5,1fr)">
+  <div class="card kpi"><div class="k">평균 pH</div><div class="v">11.01</div><div class="s">범위 10.94 – 11.07</div></div>
+  <div class="card kpi"><div class="k">pH 범위 유지율</div><div class="v">100<small>%</small></div><div class="s">이탈 0분</div></div>
+  <div class="card kpi"><div class="k">평균 온도</div><div class="v">52.1<small>℃</small></div><div class="s">범위 51.7 – 52.6</div></div>
+  <div class="card kpi"><div class="k">총 투입량</div><div class="v">12,352<small>mL</small></div><div class="s">계획 12,360 (−0.06 %)</div></div>
+  <div class="card kpi"><div class="k">알람 / 조치</div><div class="v">0<small>건</small></div><div class="s">인터록 정지 없음</div></div></div>
+ <div class="row grow" style="grid-template-columns:1fr 420px">
+  <div class="card"><h3>운전 곡선 <small>배치 전체 20시간</small><span class="r"><span style="color:#0F3B78">■ pH</span><span style="color:#C2571A">■ 온도(℃)</span></span></h3>
+   <div style="height:150px">${chart({w:880,h:150,min:10.7,max:11.3,ticks:[10.8,11.0,11.2],band:[10.9,11.1],lines:[{d:ph,c:'#0F3B78',sw:2.2}]})}</div>
+   <div style="height:140px">${chart({w:880,h:140,min:50,max:54,ticks:[51,52,53],band:[51,53],lines:[{d:te,c:'#C2571A'}],xt:['0 h','4 h','8 h','12 h','16 h','20 h']})}</div>
+   <h3 style="margin-top:10px">원료 사용량 <small>계획 대비 실적</small></h3>
+   <table><tr><th>원료</th><th class="n">계획</th><th class="n">실적</th><th class="n">차이</th><th style="width:240px">실적 / 계획</th><th>판정</th></tr>
+    <tr><td>금속염 용액</td><td class="n">6,000 mL</td><td class="n">6,004 mL</td><td class="n">+0.07 %</td><td><div class="bar"><i style="width:100%"></i></div></td><td><span class="b ok">이내</span></td></tr>
+    <tr><td>NaOH</td><td class="n">5,040 mL</td><td class="n">5,027 mL</td><td class="n">−0.26 %</td><td><div class="bar"><i style="width:99.7%"></i></div></td><td><span class="b ok">이내</span></td></tr>
+    <tr><td>암모니아수</td><td class="n">1,320 mL</td><td class="n">1,321 mL</td><td class="n">+0.08 %</td><td><div class="bar"><i style="width:100%"></i></div></td><td><span class="b ok">이내</span></td></tr></table></div>
+  <div class="card"><h3>운전 일지 <small>자동 기록</small></h3>
+   <div class="tl"><p class="o"><b>08:05</b> 배치 시작 · 레시피 NCM811-A v7 적용<small>사전 점검 6항목 통과 · 작업자 김○○</small></p>
+    <p><b>08:45</b> ② 공침 반응 구간 진입 · 3종 투입 시작</p>
+    <p><b>13:20</b> 금속염 펌프 토출 편차 +1.4 %<small>허용오차 이내 · 기록만</small></p>
+    <p><b>02:05</b> 투입 종료 · ③ 에이징 구간 진입<small>교반 800 → 600 rpm</small></p>
+    <p class="o"><b>04:09</b> 배치 종료 · 정상 완료<small>확인자 안○○</small></p></div>
+   <h3 style="margin-top:8px">적용된 운전조건</h3>
+   <table><tr><td>목표 pH</td><td class="n">11.00 ± 0.10</td></tr><tr><td>온도 / 교반</td><td class="n">52 ℃ / 800 rpm</td></tr><tr><td>자동 보정 / 자동 정지</td><td class="n">켜짐 / 켜짐</td></tr><tr><td>pH 센서 교정일</td><td class="n">07-08 (3일 전)</td></tr></table>
+   <div class="memo" style="margin-top:auto">이 리포트는 검증 보고서와 후속 공정 최적화 자료로 쓰입니다. ※ 예시 데이터</div></div></div>`};
+
+// ── 알람·조치 내역 ───────────────────────────────────────────────
+V.alarms=()=>{const R=[['07-12 10:14:08','<span class="b w">주의</span>','pH 하한 이탈','10.86 (하한 10.90)','NaOH 4.2 → 4.9 mL/min 자동 보정','2분 04초','<span class="b ok">복귀</span>','자동'],
+ ['07-12 09:02:41','<span class="b i">정보</span>','금속염 토출 편차','+1.6 % (허용 ±2 %)','기록만','—','<span class="b ok">정상</span>','자동'],
+ ['07-09 21:30:12','<span class="b w">주의</span>','pH 상한 이탈','11.13 (상한 11.10)','NaOH 4.2 → 3.7 mL/min 자동 보정','1분 40초','<span class="b ok">복귀</span>','자동'],
+ ['07-09 15:48:55','<span class="b w">주의</span>','온도 편차','53.2 ℃ (상한 53.0)','알림 · 순환기 점검 요청','2분 30초','<span class="b ok">복귀</span>','김○○'],
+ ['07-08 11:20:03','<span class="b w">주의</span>','암모니아 토출 저하','−3.1 % (허용 ±2 %)','알림 · 튜브 점검','6분','<span class="b ok">복귀</span>','김○○'],
+ ['07-05 11:31:47','<span class="b c">위험</span>','pH 미복귀 → 투입 정지','10.52 · 5분 경과','3종 투입 정지(인터록)','—','<span class="b c">배치 중단</span>','안○○'],
+ ['07-05 11:26:40','<span class="b w">주의</span>','pH 하한 이탈','10.71 (하한 10.90)','NaOH +20 % 자동 보정(상한)','—','<span class="b c">미복귀</span>','자동'],
+ ['07-05 11:25:02','<span class="b c">위험</span>','NaOH 펌프 토출 불량','0.4 mL/min (설정 4.2)','알림 · 보정 시도','—','<span class="b c">원인</span>','자동'],
+ ['07-02 14:02:19','<span class="b w">주의</span>','pH 센서 응답 지연','8초 무응답','알림 · 값 보류','40초','<span class="b ok">복귀</span>','자동']];
+ return head('알람·조치 내역','감지 → 알람 → 보정 → (미복귀 시) 정지. 무슨 일이 있었고 어떻게 조치됐는지 전부 남습니다',`<div class="seg"><span class="on">전체</span><span>위험</span><span>주의</span><span>정보</span></div><span class="btn">최근 30일 ▾</span><span class="btn">엑셀 내보내기</span>`)+
+ `<div class="row grow" style="grid-template-columns:1fr 360px">
+  <div class="card"><h3>내역 <small>최근 30일 · 21건</small><span class="r"><span class="b w">미확인 1</span></span></h3>
+   <table><tr><th>발생 시각</th><th>등급</th><th>내용</th><th>감지 값</th><th>조치</th><th>복귀까지</th><th>결과</th><th>확인</th></tr>
+   ${R.map((r,i)=>`<tr class="${i===0?'sel':''}">${r.map((c,k)=>`<td>${k===2?'<b>'+c+'</b>':c}</td>`).join('')}</tr>`).join('')}</table>
+   <div class="memo" style="margin-top:auto">1–9 / 21건 · ※ 예시 데이터</div></div>
+  <div style="display:flex;flex-direction:column;gap:14px;min-height:0">
+   <div class="card"><h3>종류별 건수 <small>30일</small></h3>
+    ${[['pH 이탈',9,'#E0A62E'],['투입량 편차',6,'#22A5C4'],['온도 편차',3,'#C2571A'],['센서 이상',2,'#6B4FBB'],['인터록 정지',1,'#C42B2B']].map(([t,n,c])=>`<div style="display:grid;grid-template-columns:96px 1fr 28px;gap:8px;align-items:center;font-size:13.5px;margin-bottom:9px"><span>${t}</span><div class="bar"><i style="width:${n*11}%;background:${c}"></i></div><b style="text-align:right">${n}</b></div>`).join('')}</div>
+   <div class="card"><h3>자동 조치 효과</h3>
+    <div class="kpi"><div class="k">자동 보정으로 복귀한 비율</div><div class="v">89<small>%</small></div><div class="s">평균 복귀 시간 1분 50초</div></div>
+    <div class="kpi" style="margin-top:10px"><div class="k">전량 폐기로 이어진 건</div><div class="v">1<small>건</small></div><div class="s">07-05 NaOH 펌프 토출 불량</div></div></div>
+   <div class="card grow"><h3>알림 받는 사람</h3>
+    <table><tr><td><b>안○○</b> 대표</td><td>위험 · 주의</td><td>문자 · 웹</td></tr><tr><td><b>김○○</b> 작업자</td><td>전체</td><td>현장 화면 · 문자</td></tr><tr><td><b>야간 당직</b></td><td>위험만</td><td>문자</td></tr></table>
+    <div class="memo" style="margin-top:auto">수신자는 [설정]에서 바꿉니다.</div></div></div></div>`};
+
+// ── KPI 리포트 ───────────────────────────────────────────────────
+V.kpi=()=>head('KPI 리포트','도입 전과 같은 기준(기간 · 배치 수)으로 비교합니다. 배치 로그와 알람 이력에서 자동 집계',`<div class="seg"><span>월</span><span class="on">분기</span><span>도입 전후</span></div><span class="btn p">검증 보고서 내보내기</span>`)+
+`<div class="row" style="grid-template-columns:1fr 1fr">
+ <div class="card"><h3>생산성 지수 <small>완료 배치 수 ÷ 총 운전시간 · 도입 전 = 100</small><span class="r"><span class="b ok">목표 115</span></span></h3>
+  <div style="display:grid;grid-template-columns:200px 1fr;gap:10px;align-items:center"><div class="kpi"><div class="v" style="font-size:54px">112</div><div class="s">도입 전 100 → 목표 115<br>달성률 80 %</div></div>
+  <div style="height:210px">${bars({w:520,h:210,vals:[100,103,107,110,112],labels:['도입 전','1개월','2개월','3개월','4개월'],max:120,min:90,ticks:[100,110],c:'#22A5C4',cs:['#B8C2D2'],target:115})}</div></div></div>
+ <div class="card"><h3>불량률(폐기 배치 비율) <small>목표 조성·입도 조건을 벗어나 폐기된 배치</small><span class="r"><span class="b ok">목표 6.0 %</span></span></h3>
+  <div style="display:grid;grid-template-columns:200px 1fr;gap:10px;align-items:center"><div class="kpi"><div class="v" style="font-size:54px">6.4<small>%</small></div><div class="s">도입 전 10.0 % → 목표 6.0 %<br>개선율 36 % (목표 40 %)</div></div>
+  <div style="height:210px">${bars({w:520,h:210,vals:[10.0,8.8,7.5,6.9,6.4],labels:['도입 전','1개월','2개월','3개월','4개월'],max:12,min:0,ticks:[4,8],c:'#0F3B78',cs:['#B8C2D2'],target:6.0,fmt:v=>v.toFixed(1)})}</div></div></div></div>
+<div class="row" style="grid-template-columns:repeat(4,1fr)">
+ <div class="card kpi"><div class="k">재시작·원인분석 Loss Time</div><div class="v">−41<small>%</small></div><div class="s">배치당 평균 52분 → 31분</div></div>
+ <div class="card kpi"><div class="k">pH 범위 유지율</div><div class="v">98.9<small>%</small></div><div class="s">도입 전 94.2 %</div></div>
+ <div class="card kpi"><div class="k">원료·시약 폐기량</div><div class="v">−38<small>%</small></div><div class="s">폐기 배치 감소분 환산</div></div>
+ <div class="card kpi"><div class="k">폐수처리 부하</div><div class="v">−12<small>%</small></div><div class="s">재시험 감소에 따른 폐수량</div></div></div>
+<div class="row grow" style="grid-template-columns:1fr 1fr">
+ <div class="card"><h3>산출 근거</h3>
+  <table><tr><th>지표</th><th>산식</th><th class="n">도입 전</th><th class="n">현재</th><th>자료</th></tr>
+   <tr><td><b>생산성 향상률</b></td><td>(도입 후 − 도입 전) ÷ 도입 전 × 100</td><td class="n">100</td><td class="n">112</td><td>배치 로그</td></tr>
+   <tr><td><b>불량 개선율</b></td><td>(도입 전 − 도입 후) ÷ 도입 전 × 100</td><td class="n">10.0 %</td><td class="n">6.4 %</td><td>배치 판정</td></tr>
+   <tr><td>비교 기준</td><td colspan="3">동일 배치 수(각 50배치) · 동일 레시피(NCM811-A)</td><td>운전일지</td></tr></table>
+  <div class="memo" style="margin-top:auto">※ 화면의 수치는 화면 구성을 보이기 위한 예시입니다. 실제 값은 구축 후 운전 데이터로 집계됩니다.</div></div>
+ <div class="card"><h3>폐기 원인 분포 <small>도입 전 → 현재, 배치 수</small></h3>
+  ${[['pH 이탈',5,2],['투입량 오류',3,1],['펌프·센서 이상',2,1],['온도·교반 편차',1,0]].map(([t,a,b])=>`<div style="display:grid;grid-template-columns:120px 1fr 70px;gap:10px;align-items:center;font-size:13.5px;margin-bottom:12px"><span>${t}</span><div><div class="bar" style="margin-bottom:4px"><i style="width:${a*18}%;background:#B8C2D2"></i></div><div class="bar"><i style="width:${b*18}%;background:#0F3B78"></i></div></div><b style="text-align:right">${a} → ${b}</b></div>`).join('')}
+  <div class="memo" style="margin-top:auto"><span style="color:#8a96a8">■ 도입 전</span> &nbsp; <span style="color:#0F3B78">■ 현재</span></div></div></div>`;
+
+// ── 폐수처리 연계 ────────────────────────────────────────────────
+V.waste=()=>{seed=33;const a=series(120,1850,60,[60,520,8]),b=series(120,7.4,.15,[62,1.6,9]);
+ return head('폐수처리 연계','공침 배치의 운전조건과 폐수 성상을 한 화면에서 봅니다 — 기존 폐수처리 모니터링 데이터와 연결',`<div class="seg"><span>오늘</span><span class="on">7일</span><span>30일</span></div><span class="btn">배치 선택 ▾</span>`)+
+ `<div class="row" style="grid-template-columns:repeat(4,1fr)">
+  <div class="card kpi"><div class="k">폐수 발생량 (배치당)</div><div class="v">38.2<small>L</small></div><div class="s">모액 + 세척수 · 7일 평균</div></div>
+  <div class="card kpi"><div class="k">원수 암모니아성 질소</div><div class="v">1,850<small>mg/L</small></div><div class="s">폐수처리 유입 측정값</div></div>
+  <div class="card kpi"><div class="k">원수 pH</div><div class="v">11.4</div><div class="s">중화 약품 소요량과 연동</div></div>
+  <div class="card kpi"><div class="k">처리수 암모니아성 질소</div><div class="v">42<small>mg/L</small></div><div class="s">제거율 97.7 %</div></div></div>
+ <div class="row grow" style="grid-template-columns:1fr 420px">
+  <div class="card"><h3>배치와 폐수 성상 <small>최근 7일</small><span class="r"><span style="color:#0F3B78">■ 원수 암모니아성 질소(mg/L)</span><span style="color:#C2571A">■ 중화 약품 투입(L/h)</span></span></h3>
+   <div class="grow" style="position:relative">${chart({w:880,h:250,min:1500,max:2600,ticks:[1800,2100,2400],lines:[{d:a,c:'#0F3B78',sw:2.2}],mark:[60]})}</div>
+   <div class="grow">${chart({w:880,h:210,min:6.5,max:9.5,ticks:[7,8,9],lines:[{d:b,c:'#C2571A',sw:2}],xt:['07-06','07-07','07-08','07-09','07-10','07-11','07-12']})}</div>
+   <div class="memo">07-09 배치 B-0709-02에서 암모니아 투입 편차 +3.1 % → 약 3시간 뒤 폐수 원수 농도 상승이 함께 보입니다(예시).</div></div>
+  <div class="card"><h3>배치별 폐수 부하</h3>
+   <table><tr><th>배치</th><th class="n">폐수량</th><th class="n">NH₃-N</th><th>부하</th></tr>
+    <tr><td><b>B-0711-01</b></td><td class="n">37.8 L</td><td class="n">1,820</td><td><span class="b ok">보통</span></td></tr>
+    <tr class="sel"><td><b>B-0709-02</b></td><td class="n">39.5 L</td><td class="n">2,370</td><td><span class="b w">높음</span></td></tr>
+    <tr><td><b>B-0708-01</b></td><td class="n">36.1 L</td><td class="n">1,790</td><td><span class="b ok">보통</span></td></tr>
+    <tr><td><b>B-0705-01</b> 폐기</td><td class="n">61.0 L</td><td class="n">2,540</td><td><span class="b c">매우 높음</span></td></tr>
+    <tr><td><b>B-0703-02</b></td><td class="n">37.2 L</td><td class="n">1,810</td><td><span class="b ok">보통</span></td></tr></table>
+   <h3 style="margin-top:16px">연결 상태</h3>
+   <table><tr><td>공침반응기 R-01</td><td><span class="b ok">수신 중</span></td></tr><tr><td>폐수처리 Pilot 모니터링</td><td><span class="b ok">수신 중</span></td></tr><tr><td>공정수 재순환 시스템</td><td><span class="b g">향후 연계</span></td></tr></table>
+   <div class="memo" style="margin-top:auto">폐기 배치 하나가 정상 배치보다 폐수를 1.6배 더 냅니다. 폐기를 줄이는 것이 폐수 부하를 줄이는 길입니다. ※ 예시 데이터</div></div></div>`};
+
+// ── 설정 ─────────────────────────────────────────────────────────
+V.settings=()=>head('설정','장비 연결 · 센서 교정 · 알림 · 사용자 권한',`<span class="btn p">변경 내용 저장</span>`)+
+`<div class="row grow" style="grid-template-columns:1fr 1fr 1fr">
+ <div style="display:flex;flex-direction:column;gap:14px;min-height:0">
+  <div class="card"><h3>장비 <small>제어·데이터 수집 모듈</small></h3>
+   <table><tr><td>반응기 R-01 (5 L)</td><td><span class="b ok">연결됨</span></td><td class="n">프로그램 1.0.0</td></tr><tr><td>반응기 R-02 (5 L)</td><td><span class="b g">미연결</span></td><td class="n" style="color:var(--brand)">+ 장비 추가</td></tr></table>
+   <div class="fld" style="margin-top:12px"><label>수집 주기</label><div class="in">1 초</div><label>통신</label><div class="in">유선 LAN <small>192.168.0.41</small></div><label>끊겼을 때</label><div class="in">장비에 보관 후 이어 올림 <small>72시간</small></div></div></div>
+  <div class="card grow"><h3>신호 연결 상태</h3>
+   <table><tr><th>신호</th><th>방식</th><th>상태</th></tr>
+    <tr><td>pH · 온도</td><td>RS-485 / 4–20 mA</td><td><span class="b ok">정상</span></td></tr>
+    <tr><td>금속염 펌프</td><td>접점 · 펄스</td><td><span class="b ok">정상</span></td></tr>
+    <tr><td>NaOH 펌프</td><td>접점 · 펄스 · 제어 출력</td><td><span class="b ok">정상</span></td></tr>
+    <tr><td>암모니아 펌프</td><td>접점 · 펄스</td><td><span class="b ok">정상</span></td></tr>
+    <tr><td>교반기</td><td>접점 · 회전수</td><td><span class="b ok">정상</span></td></tr>
+    <tr><td>투입 정지 인터록</td><td>릴레이 출력</td><td><span class="b ok">시험 07-08 통과</span></td></tr></table>
+   <div class="memo" style="margin-top:auto">※ 신호 방식은 현장 실사 후 확정합니다.</div></div></div>
+ <div style="display:flex;flex-direction:column;gap:14px;min-height:0">
+  <div class="card"><h3>pH 센서 교정 <small>현장 터치 화면에서 진행</small><span class="r"><span class="b ok">유효</span></span></h3>
+   <table><tr><th>교정일</th><th>방식</th><th class="n">기울기</th><th class="n">영점</th><th>작업자</th></tr>
+    <tr><td>07-08 08:40</td><td>2점 (pH 7 · 10)</td><td class="n">98.6 %</td><td class="n">+2 mV</td><td>김○○</td></tr>
+    <tr><td>06-24 08:30</td><td>2점 (pH 7 · 10)</td><td class="n">98.9 %</td><td class="n">+1 mV</td><td>김○○</td></tr>
+    <tr><td>06-10 09:05</td><td>2점 (pH 7 · 10)</td><td class="n">99.2 %</td><td class="n">0 mV</td><td>안○○</td></tr></table>
+   <div class="fld" style="margin-top:12px"><label>교정 주기 알림</label><div class="in">14 일 <small>다음 07-22</small></div><label>기울기 경고</label><div class="in">95 % 미만 <small>전극 교체 권고</small></div></div></div>
+  <div class="card grow"><h3>안전 설정</h3>
+   <div class="fld" style="grid-template-columns:1fr auto"><label>pH 자동 보정 허용</label><div class="tog"></div><label>미복귀 시 자동 투입 정지</label><div class="tog"></div><label>웹에서 원격 정지 허용</label><div class="tog"></div><label>웹에서 레시피 값 변경 허용</label><div class="tog off"></div><label>정지 후 재개는 현장에서만</label><div class="tog"></div></div>
+   <div class="memo" style="margin-top:auto">원격에서는 "정지"만 할 수 있고, 다시 시작하는 것은 현장 화면에서만 됩니다.</div></div></div>
+ <div style="display:flex;flex-direction:column;gap:14px;min-height:0">
+  <div class="card"><h3>알림 수신 <small>등급별</small></h3>
+   <table><tr><th>이름</th><th>위험</th><th>주의</th><th>정보</th><th>방법</th></tr>
+    <tr><td><b>안○○</b></td><td>●</td><td>●</td><td>○</td><td>문자 · 웹</td></tr><tr><td><b>김○○</b></td><td>●</td><td>●</td><td>●</td><td>문자 · 현장</td></tr><tr><td><b>야간 당직</b></td><td>●</td><td>○</td><td>○</td><td>문자</td></tr></table>
+   <div class="fld" style="margin-top:12px"><label>같은 알람 재알림</label><div class="in">10 분마다</div></div></div>
+  <div class="card grow"><h3>사용자 · 권한</h3>
+   <table><tr><th>사용자</th><th>권한</th><th>할 수 있는 일</th></tr>
+    <tr><td><b>안○○</b></td><td><span class="b i">관리자</span></td><td>전체</td></tr>
+    <tr><td><b>김○○</b></td><td><span class="b g">운전자</span></td><td>배치 시작·정지, 교정</td></tr>
+    <tr><td><b>백○○</b></td><td><span class="b g">열람</span></td><td>보기 · 리포트 내보내기</td></tr></table>
+   <div class="memo" style="margin-top:auto">레시피 수정 · 인터록 설정 변경은 관리자만 할 수 있고, 누가 언제 바꿨는지 남습니다.</div></div></div></div>`;
+
+document.getElementById('main').innerHTML = (V[S]||V.trend)();
+</script></body></html>

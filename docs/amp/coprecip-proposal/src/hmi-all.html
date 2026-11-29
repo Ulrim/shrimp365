@@ -1,0 +1,167 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>AMP 공침반응기 — 터치 화면 전체</title>
+<link rel="stylesheet" href="common.css">
+<style>
+/* 7인치 800×480 터치 화면 시안 전체. ?s=warn|stop|trend|recipe|start|alarms|pump|confirm|menu|calib|info|boot */
+:root{--amber:#FFB020;--red:#FF6B6B}
+html,body{width:800px;height:480px;overflow:hidden;background:var(--navy)}
+#app{position:relative;width:800px;height:480px;color:var(--txt-d);display:grid;grid-template-rows:48px minmax(0,1fr) 60px;grid-template-columns:minmax(0,1fr);gap:8px;padding:0 10px 10px}
+.top{display:flex;align-items:center;gap:10px;margin:0 -10px;padding:0 12px;background:var(--navy2);border-bottom:1px solid var(--line-d)}
+.top svg{width:26px;height:26px}
+.top .wm{font-weight:800;font-size:17px;letter-spacing:.04em}.top .wm span{font-weight:500;color:var(--cyan);letter-spacing:0;margin-left:5px}
+.top .meta{margin-left:10px;font-size:13.5px;color:var(--txt-d2)}
+.pill{margin-left:auto;display:flex;align-items:center;gap:6px;border-radius:999px;padding:4px 12px;font-weight:700;font-size:14px;background:#3DD68C1A;border:1px solid #3DD68C66;color:var(--ok)}
+.pill i{width:9px;height:9px;border-radius:50%;background:currentColor}
+.pill.w{background:#FFB0201F;border-color:#FFB02088;color:var(--amber)}.pill.c{background:#B3261E;border-color:#ff8a80;color:#fff}.pill.g{background:var(--navy3);border-color:var(--line-d);color:var(--txt-d2)}
+.clock{font-size:14px;color:var(--txt-d2);margin-right:4px}
+.body{display:grid;gap:8px;min-height:0}
+.box{background:var(--navy2);border:1px solid var(--line-d);border-radius:12px;padding:10px 14px;min-width:0;min-height:0;display:flex;flex-direction:column}
+.box h2{margin:0;font-size:14.5px;font-weight:600;color:var(--txt-d2);display:flex;justify-content:space-between;align-items:center}
+.box h2 em{font-style:normal;font-size:13px;color:var(--ok)}
+.v{font-size:50px;font-weight:800;line-height:1.05;margin-top:auto;letter-spacing:-.02em}.v small{font-size:19px;font-weight:600;color:var(--txt-d2);margin-left:5px;letter-spacing:0}
+.sub{font-size:13.5px;color:var(--txt-d3);margin-top:4px}
+.bot{display:grid;gap:8px;grid-auto-flow:column;grid-auto-columns:1fr}
+.btn{border-radius:12px;background:var(--navy3);border:1px solid var(--line-d);color:var(--txt-d);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 10px}
+.btn.p{background:var(--cyan);color:#03222B;border-color:var(--cyan)}.btn.r{background:#B3261E;border-color:#ff8a80;color:#fff}.btn.o{border-color:var(--cyan);color:var(--cyan)}
+.btn.sm{font-size:14px;min-height:40px}
+.ttl{font-size:19px;font-weight:800}
+.lst{display:flex;flex-direction:column;gap:6px}
+.it{display:grid;align-items:center;gap:10px;background:var(--navy3);border:1px solid var(--line-d);border-radius:10px;padding:8px 12px;font-size:14.5px}
+.it.on{border-color:var(--cyan);background:#22C3E61A}
+.it small{color:var(--txt-d2);font-size:12.5px;display:block}
+.tg{font-size:12px;font-weight:800;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.tg.ok{background:#3DD68C22;color:var(--ok)}.tg.w{background:#FFB02026;color:var(--amber)}.tg.c{background:#FF6B6B2E;color:var(--red)}.tg.i{background:#22C3E622;color:var(--cyan)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:14.5px}.kv span{color:var(--txt-d2)}.kv b{text-align:right}
+.bar{height:6px;border-radius:3px;background:var(--navy3);overflow:hidden}.bar b{display:block;height:100%;background:var(--cyan)}
+.scrim{position:absolute;inset:0;background:#000000B0;display:grid;place-items:center}
+.dlg{width:560px;background:var(--navy2);border:2px solid #ff8a80;border-radius:16px;padding:20px 22px}
+svg text{font-family:"Pretendard",sans-serif}
+.step{display:flex;gap:6px;font-size:12.5px;font-weight:700}.step span{flex:1;text-align:center;padding:5px;border-radius:6px;background:var(--navy3);color:var(--txt-d3)}.step span.on{background:var(--cyan);color:#03222B}.step span.dn{background:#3DD68C22;color:var(--ok)}
+</style></head><body><div id="app"></div>
+<script>
+const S=new URLSearchParams(location.search).get('s')||'warn';
+const LOGO='<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1E4FA8"/><path d="M7 24 16 8 25 24" fill="none" stroke="#fff" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.8 18.6q2.6-2.2 5.2 0t5.2 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="8" r="2.6" fill="#22C3E6"/></svg>';
+const hdr=(meta,pill,t='14:32')=>`<div class="top">${LOGO}<div class="wm">AMP<span>공침반응기</span></div><div class="meta">${meta}</div>${pill}<div class="clock">${t}</div></div>`;
+const RUN='<div class="pill"><i></i>운전 중</div>', META='R-01 · 배치 B-0712-02 · NCM811-A';
+const bot=(...b)=>`<div class="bot" style="grid-auto-columns:auto;grid-template-columns:${b.map(x=>x[2]||'1fr').join(' ')}">${b.map(x=>`<div class="btn ${x[1]||''}">${x[0]}</div>`).join('')}</div>`;
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function chart(w,h,o){const L=40,R=8,T=8,B=20,n=o.d.length,x=i=>L+(w-L-R)*i/(n-1),y=v=>T+(h-T-B)*(o.max-v)/(o.max-o.min);
+ let g=`<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:100%;display:block">`;
+ o.ticks.forEach(v=>{g+=`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="#26375A"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="#7D8BA3">${v}</text>`});
+ g+=`<rect x="${L}" y="${y(o.band[1])}" width="${w-L-R}" height="${y(o.band[0])-y(o.band[1])}" fill="#3DD68C" opacity=".13"/>`;
+ o.xt.forEach((t,k,a)=>{g+=`<text x="${L+(w-L-R)*k/(a.length-1)}" y="${h-4}" text-anchor="middle" font-size="12" fill="#7D8BA3">${t}</text>`});
+ g+=`<path d="${o.d.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)).join('')}" fill="none" stroke="${o.c||'#22C3E6'}" stroke-width="2.6"/><circle cx="${x(n-1)}" cy="${y(o.d[n-1])}" r="5" fill="${o.c||'#22C3E6'}"/>`;
+ return g+'</svg>'}
+const pumps=(st)=>`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${[['금속염 펌프','5.00','2,010',34,st[0]],['NaOH 펌프',st[3]||'4.21','1,694',33,st[1]],['암모니아 펌프','1.10','442',34,st[2]]].map(p=>`<div class="box" style="padding:8px 12px"><h2 style="color:var(--txt-d);font-weight:700">${p[0]} ${p[4]}</h2><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:25px">${p[1]}<small style="font-size:12.5px;color:var(--txt-d2);margin-left:3px">mL/min</small></b><span style="font-size:12.5px;color:var(--txt-d3)">누적 ${p[2]} mL</span></div><div class="bar"><b style="width:${p[3]}%"></b></div></div>`).join('')}</div>`;
+const OK='<span class="tg ok">운전</span>';
+const V={};
+
+// 주의 — pH 이탈, 자동 보정 중
+V.warn=()=>hdr(META,'<div class="pill w"><i></i>주의 · 보정 중</div>','10:15')+`<div class="body" style="grid-template-rows:minmax(0,1fr) auto">
+ <div style="display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:8px;min-height:0">
+  <div class="box" style="border-color:var(--amber);background:linear-gradient(180deg,#FFB0201F,transparent 70%),var(--navy2)"><h2>pH <em style="color:var(--amber)">▲ 하한 이탈</em></h2><div class="v" style="font-size:70px;color:var(--amber)">10.86</div><div class="sub">목표 11.00 ± 0.10 · 이탈 48초</div></div>
+  <div class="box"><h2>온도 <em>✓</em></h2><div class="v">52.2<small>℃</small></div><div class="sub">목표 52.0 ± 1.0</div></div>
+  <div class="box"><h2>교반 <em>✓</em></h2><div class="v">800<small>rpm</small></div><div class="sub">설정 800</div></div>
+  <div class="box"><h2>경과 시간</h2><div class="v">02:24</div><div class="sub">전체 20:00 · 12 %</div></div></div>
+ ${pumps([OK,'<span class="tg w">보정 +17 %</span>',OK,'4.90'])}</div>
+ <div class="bot" style="grid-auto-columns:auto;grid-template-columns:1fr auto auto"><div class="btn" style="justify-content:flex-start;border-color:var(--amber);background:#FFB0201A;font-size:15px;text-align:left">⚠ pH 하한 이탈 — NaOH 투입량을 4.2 → 4.9 로 자동 보정 중<br><span style="font-weight:500;font-size:12.5px;color:var(--txt-d2)">5분 안에 돌아오지 않으면 투입을 정지합니다 (남은 시간 4:12)</span></div><div class="btn" style="min-width:96px">알람 확인</div><div class="btn r" style="min-width:104px">정지</div></div>`;
+
+// 위험 — 인터록 투입 정지
+V.stop=()=>hdr('R-01 · 배치 B-0705-01 · NCM811-A','<div class="pill c"><i></i>투입 정지</div>','11:31')+`<div class="body" style="grid-template-columns:1.15fr 1fr">
+ <div class="box" style="border-color:#ff8a80;background:#B3261E26"><div class="ttl" style="color:#FFB4AB">■ 인터록 — 원료 투입을 정지했습니다</div>
+  <div style="font-size:15px;margin-top:8px;line-height:1.5">pH가 <b>5분</b> 동안 허용 범위로 돌아오지 않았습니다.<br>원인 추정: <b>NaOH 펌프 토출 불량</b> (0.4 mL/min, 설정 4.2)</div>
+  <div class="kv" style="margin-top:auto"><span>현재 pH</span><b style="color:var(--red);font-size:22px">10.52</b><span>정지된 것</span><b>금속염 · NaOH · 암모니아 펌프</b><span>유지 중</span><b>교반 800 rpm · 온도 52 ℃</b><span>정지 시각</span><b>11:31:47</b></div></div>
+ <div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">지금 할 일</h2>
+  <div class="lst" style="margin-top:8px">
+   <div class="it" style="grid-template-columns:24px 1fr"><b>1</b><div>NaOH 펌프 튜브·흡입구 확인<small>공기 유입, 튜브 꺾임, 약품 통 잔량</small></div></div>
+   <div class="it" style="grid-template-columns:24px 1fr"><b>2</b><div>펌프 수동 시험 운전<small>[펌프] 화면에서 10초 토출 확인</small></div></div>
+   <div class="it" style="grid-template-columns:24px 1fr"><b>3</b><div>재개 또는 배치 중단 선택<small>재개하면 pH 복귀 후 투입을 잇습니다</small></div></div></div>
+  <div class="sub" style="margin-top:auto">관리자에게 문자 알림을 보냈습니다 (11:31)</div></div></div>`+
+ bot(['알람 소리 끄기'],['펌프 시험','o'],['투입 재개','p'],['배치 중단','r']);
+
+// 트렌드
+V.trend=()=>{const d=[];for(let i=0;i<180;i++){d.push(11.0+.022*Math.sin(i/9)+.02*(rnd()-.5)-.16*Math.exp(-Math.pow((i-60)/7,2)))}
+ return hdr(META,RUN)+`<div class="body" style="grid-template-rows:auto minmax(0,1fr)">
+ <div style="display:grid;grid-template-columns:repeat(4,1fr) 1.3fr;gap:8px"><div class="btn sm p">pH</div><div class="btn sm">온도</div><div class="btn sm">교반</div><div class="btn sm">투입량</div><div class="btn sm" style="justify-content:space-between"><span>‹</span>최근 3시간<span>›</span></div></div>
+ <div class="box" style="padding:8px 10px"><h2><span>pH · 목표 11.00 ± 0.10</span><span style="color:var(--txt-d);font-weight:800;font-size:18px">현재 11.02</span></h2><div style="flex:1;min-height:0">${chart(770,270,{d,min:10.7,max:11.3,ticks:[10.8,10.9,11.0,11.1,11.2],band:[10.9,11.1],xt:['11:32','12:32','13:32','14:32']})}</div></div></div>`+
+ bot(['‹ 현재 화면'],['최소 10.86 · 최대 11.06','', '1.6fr'],['이탈 누적 2분','','1.2fr'])};
+
+// 레시피 선택
+V.recipe=()=>hdr('R-01 · 대기','<div class="pill g"><i></i>대기</div>','07:42')+`<div class="body" style="grid-template-columns:300px 1fr">
+ <div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">레시피 선택</h2><div class="lst" style="margin-top:8px">
+  <div class="it on" style="grid-template-columns:1fr auto"><div><b>NCM811-A</b><small>v7 · 20시간</small></div><span class="tg i">선택</span></div>
+  <div class="it" style="grid-template-columns:1fr"><div><b>NCM622-B</b><small>v4 · 18시간</small></div></div>
+  <div class="it" style="grid-template-columns:1fr"><div><b>NCM523-C</b><small>v2 · 16시간</small></div></div>
+  <div class="it" style="grid-template-columns:1fr"><div><b>시험용 T-01</b><small>검토 중 · 관리자만</small></div></div></div></div>
+ <div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">NCM811-A <span class="tg ok">웹과 같은 버전 v7</span></h2>
+  <div class="kv" style="margin-top:10px"><span>목표 pH</span><b>11.00 ± 0.10</b><span>반응 온도</span><b>52.0 ± 1.0 ℃</b><span>교반 속도</span><b>800 ± 10 rpm</b><span>금속염 용액</span><b>5.00 mL/min · ± 2 %</b><span>NaOH</span><b>4.20 mL/min · pH 연동</b><span>암모니아수</span><b>1.10 mL/min · ± 2 %</b><span>반응 / 에이징</span><b>18:00 / 02:00</b><span>미복귀 시 정지</span><b>5분</b></div>
+  <div class="sub" style="margin-top:auto">값을 바꾸려면 웹의 [레시피 관리]에서 수정합니다.</div></div></div>`+
+ bot(['‹ 뒤로'],['상세 보기'],['이 레시피로 배치 준비 ›','p','1.8fr']);
+
+// 배치 시작 — 사전 점검
+V.start=()=>hdr('R-01 · 배치 준비 · NCM811-A','<div class="pill g"><i></i>대기</div>','07:46')+`<div class="body" style="grid-template-columns:1.2fr 1fr">
+ <div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">사전 점검 <span class="tg ok">6 / 6 통과</span></h2><div class="lst" style="margin-top:8px;gap:5px">
+  ${[['pH 센서 응답 · 교정 유효','교정 07-08 · 기울기 98.6 %'],['온도 센서','현재 24.8 ℃'],['펌프 3대 통신','금속염 · NaOH · 암모니아'],['교반기 응답','0 rpm · 준비'],['투입 정지 인터록 출력','자가 시험 통과'],['서버 연결','끊겨도 장비에 보관']].map(c=>`<div class="it" style="grid-template-columns:22px 1fr auto;padding:6px 12px"><b style="color:var(--ok)">✓</b><div>${c[0]}</div><small>${c[1]}</small></div>`).join('')}</div></div>
+ <div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">배치 정보</h2>
+  <div class="kv" style="margin-top:10px"><span>배치 번호</span><b>B-0712-02</b><span>레시피</span><b>NCM811-A v7</b><span>작업자</span><b>김○○</b><span>예상 종료</span><b>내일 03:50</b><span>자동 보정</span><b style="color:var(--ok)">켜짐</b><span>자동 정지</span><b style="color:var(--ok)">켜짐</b></div>
+  <div class="sub" style="margin-top:auto">시작하면 ① 승온·초기액 구간부터 진행합니다.</div></div></div>`+
+ bot(['‹ 레시피'],['다시 점검'],['배치 시작','p','1.8fr']);
+
+// 알람 목록
+V.alarms=()=>hdr(META,RUN)+`<div class="body"><div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">알람 · 조치 내역 <span style="font-size:13px;color:var(--txt-d2);font-weight:500">이 배치 3건 · 미확인 0</span></h2>
+ <div class="lst" style="margin-top:8px">
+  ${[['10:14','w','주의','pH 하한 이탈 10.86','NaOH 4.2 → 4.9 자동 보정 · 2분 후 복귀','ok','복귀'],['09:02','i','정보','금속염 토출 편차 +1.6 %','허용오차 이내 · 기록만','ok','정상'],['07:50','i','정보','배치 B-0712-02 시작','레시피 NCM811-A v7 적용','ok','운전'],['어제 21:30','w','주의','pH 상한 이탈 11.13','NaOH 자동 보정 · 1분 40초 후 복귀','ok','복귀'],['07-05 11:31','c','위험','pH 미복귀 → 투입 정지','인터록 · 배치 중단','c','중단']].map(a=>`<div class="it" style="grid-template-columns:88px 46px 1fr auto"><span style="color:var(--txt-d2)">${a[0]}</span><span class="tg ${a[1]}">${a[2]}</span><div><b>${a[3]}</b><small>${a[4]}</small></div><span class="tg ${a[5]}">${a[6]}</span></div>`).join('')}</div></div></div>`+
+ bot(['‹ 현재 화면'],['이 배치만'],['전체','o'],['▲'],['▼']);
+
+// 펌프 수동
+V.pump=()=>hdr(META,'<div class="pill w"><i></i>수동 모드</div>')+`<div class="body" style="grid-template-rows:auto minmax(0,1fr)">
+ <div style="display:grid;grid-template-columns:1fr 1fr 2fr;gap:8px"><div class="btn sm">자동</div><div class="btn sm p">수동</div><div class="btn sm" style="justify-content:flex-start;color:var(--amber);border-color:#FFB02066">수동 모드에서는 자동 보정이 멈춥니다 · 10분 뒤 자동 복귀</div></div>
+ <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;min-height:0">
+  ${[['금속염 펌프','5.00','운전','ok'],['NaOH 펌프','4.20','운전','ok'],['암모니아 펌프','1.10','정지','w']].map(p=>`<div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">${p[0]} <span class="tg ${p[3]}">${p[2]}</span></h2>
+   <div style="display:grid;grid-template-columns:52px 1fr 52px;gap:6px;align-items:center;margin-top:auto"><div class="btn" style="font-size:24px">−</div><div style="text-align:center"><b style="font-size:34px">${p[1]}</b><div style="font-size:12.5px;color:var(--txt-d2)">mL/min</div></div><div class="btn" style="font-size:24px">+</div></div>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px"><div class="btn sm ${p[2]==='정지'?'p':''}">시작</div><div class="btn sm ${p[2]==='운전'?'':'o'}">정지</div></div>
+   <div class="btn sm" style="margin-top:6px">10초 시험 토출</div></div>`).join('')}</div></div>`+
+ bot(['‹ 현재 화면'],['교반기 800 rpm  − / +','','1.6fr'],['전체 정지','r']);
+
+// 정지 확인
+V.confirm=()=>hdr(META,RUN)+`<div class="body" style="grid-template-rows:minmax(0,1fr) auto;filter:blur(1px)"><div style="display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:8px"><div class="box"><h2>pH</h2><div class="v" style="font-size:70px">11.02</div></div><div class="box"><h2>온도</h2><div class="v">52.3</div></div><div class="box"><h2>교반</h2><div class="v">800</div></div><div class="box"><h2>경과</h2><div class="v">06:42</div></div></div>${pumps([OK,OK,OK])}</div>`+bot(['레시피'],['트렌드'],['알람'],['정지','r'])+
+ `<div class="scrim"><div class="dlg"><div class="ttl">무엇을 정지할까요?</div><div style="font-size:14.5px;color:var(--txt-d2);margin:6px 0 14px">배치 B-0712-02 · 06:42 경과. 정지 기록은 배치 리포트에 남습니다.</div>
+  <div class="lst"><div class="it" style="grid-template-columns:1fr auto;padding:12px 14px"><div><b style="font-size:16px">원료 투입만 정지</b><small>교반·온도 유지 · 나중에 이어서 재개 가능</small></div><div class="btn sm o" style="min-width:90px">투입 정지</div></div>
+  <div class="it" style="grid-template-columns:1fr auto;padding:12px 14px;border-color:#ff8a8088"><div><b style="font-size:16px">배치 중단</b><small>투입 · 교반 · 가열 모두 정지 · 재개 불가</small></div><div class="btn sm r" style="min-width:90px">길게 눌러 중단</div></div></div>
+  <div class="btn" style="margin-top:12px">취소</div></div></div>`;
+
+// 설정 메뉴
+V.menu=()=>hdr('R-01 · 설정',RUN)+`<div class="body" style="grid-template-columns:repeat(4,1fr);grid-template-rows:1fr 1fr">
+ ${[['pH 센서 교정','교정 07-08 · 다음 07-22','ok','유효'],['온도 센서 보정','보정값 +0.1 ℃','',''],['펌프 유량 보정','3대 · 최근 07-01','',''],['네트워크','유선 LAN 연결됨','ok','연결'],['화면 · 밝기','다크 · 80 %','',''],['알람 소리','켜짐 · 크게','',''],['잠금 · 사용자','운전자 김○○','',''],['기기 정보','프로그램 1.0.0','','']].map(m=>`<div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">${m[0]}${m[2]?` <span class="tg ${m[2]}">${m[3]}</span>`:''}</h2><div class="sub" style="margin-top:auto">${m[1]}</div></div>`).join('')}</div>`+
+ bot(['‹ 현재 화면'],['펌프 수동'],['알람 내역'],['레시피']);
+
+// pH 교정
+V.calib=()=>hdr('R-01 · pH 센서 교정','<div class="pill g"><i></i>교정 중</div>','08:38')+`<div class="body" style="grid-template-rows:auto minmax(0,1fr)">
+ <div class="step"><span class="dn">① 세척 ✓</span><span class="dn">② pH 7 표준액 ✓</span><span class="on">③ pH 10 표준액</span><span>④ 결과 확인</span></div>
+ <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:8px;min-height:0">
+  <div class="box"><h2>전극을 pH 10.01 표준액에 담가 주세요</h2><div class="v" style="font-size:76px">10.03</div><div class="sub">전극 전위 −176 mV · 온도 25.1 ℃</div>
+   <div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--txt-d2);margin-bottom:5px"><span>값이 안정되는 중</span><b style="color:var(--ok)">안정 (20초 변동 ±0.01)</b></div><div class="bar"><b style="width:100%;background:var(--ok)"></b></div></div></div>
+  <div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">지금까지</h2>
+   <div class="kv" style="margin-top:10px"><span>pH 7.00 표준액</span><b>7.02 → 7.00 ✓</b><span>pH 10.01 표준액</span><b>측정 중</b><span>예상 기울기</span><b style="color:var(--ok)">98.6 %</b><span>이전 교정</span><b>06-24 · 98.9 %</b></div>
+   <div class="sub" style="margin-top:auto">기울기가 95 % 아래면 전극 교체를 권합니다.<br>교정 기록은 웹 [설정]과 배치 리포트에 남습니다.</div></div></div></div>`+
+ bot(['취소'],['‹ 이전 단계'],['이 값으로 확정 ›','p','1.8fr']);
+
+// 기기 정보
+V.info=()=>hdr('R-01 · 기기 정보',RUN)+`<div class="body" style="grid-template-columns:1fr 1fr">
+ <div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">장비</h2><div class="kv" style="margin-top:10px"><span>제품</span><b>공침반응기 모니터링 시스템</b><span>장비 번호</span><b>R-01</b><span>프로그램</span><b>1.0.0</b><span>가동 시간</span><b>12일 4시간</b><span>저장 공간</span><b>18 % 사용</b><span>내부 온도</span><b>41 ℃</b></div>
+  <div class="sub" style="margin-top:auto">주식회사 컬리버 · 고객지원 연락처는 납품 시 기재</div></div>
+ <div class="box"><h2 style="color:var(--txt-d);font-weight:800;font-size:16px">연결 상태</h2><div class="lst" style="margin-top:8px;gap:5px">
+  ${[['서버','유선 LAN · 마지막 전송 2초 전','ok','정상'],['pH · 온도','1초마다 수신','ok','정상'],['펌프 3대','운전상태 · 투입량','ok','정상'],['교반기','회전수 수신','ok','정상'],['보관 중인 미전송 값','0건','ok','없음']].map(c=>`<div class="it" style="grid-template-columns:1fr auto;padding:6px 12px"><div><b>${c[0]}</b><small>${c[1]}</small></div><span class="tg ${c[2]}">${c[3]}</span></div>`).join('')}</div></div></div>`+
+ bot(['‹ 설정'],['업데이트 확인'],['연결 다시 시도']);
+
+// 통신 끊김 — 단독 운전
+V.offline=()=>hdr(META,'<div class="pill w"><i></i>서버 연결 끊김</div>','14:32')+`<div class="body" style="grid-template-rows:minmax(0,1fr) auto">
+ <div style="display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:8px;min-height:0">
+  <div class="box" style="border-color:#22C3E688"><h2>pH <em>✓ 정상</em></h2><div class="v" style="font-size:70px">11.02</div><div class="sub">목표 11.00 ± 0.10 · 자동 보정</div></div>
+  <div class="box"><h2>온도 <em>✓</em></h2><div class="v">52.3<small>℃</small></div><div class="sub">목표 52.0 ± 1.0</div></div>
+  <div class="box"><h2>교반 <em>✓</em></h2><div class="v">800<small>rpm</small></div><div class="sub">설정 800</div></div>
+  <div class="box"><h2>경과 시간</h2><div class="v">06:42</div><div class="sub">전체 20:00 · 34 %</div></div></div>
+ ${pumps([OK,OK,OK])}</div>
+ <div class="bot" style="grid-auto-columns:auto;grid-template-columns:1fr auto auto"><div class="btn" style="justify-content:flex-start;border-color:#FFB02066;font-size:15px;text-align:left">인터넷이 끊겼습니다 — 감시·보정·정지는 장비에서 그대로 동작합니다<br><span style="font-weight:500;font-size:12.5px;color:var(--txt-d2)">값 1,284건 보관 중 · 연결되면 끊긴 시점부터 이어서 올립니다</span></div><div class="btn" style="min-width:96px">알람</div><div class="btn r" style="min-width:104px">정지</div></div>`;
+
+document.getElementById('app').innerHTML=(V[S]||V.warn)();
+</script></body></html>
