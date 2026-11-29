@@ -12,7 +12,7 @@ import {
   CheckCircle2, Activity, Fish,
 } from "lucide-react"
 import { cn, formatDateTime } from "@/lib/utils"
-import { MISSING_INPUT_PARAMETER } from "@/lib/thresholds"
+import { hasThresholdLine } from "@/lib/thresholds"
 import { useAdminStats } from "@/components/admin/admin-stats"
 import { StatsLoading, LoadProblemView } from "@/components/admin/stats-status"
 
@@ -193,11 +193,15 @@ export function AdminOverviewView() {
                         )}
                       </div>
                       <p className="text-xs text-foreground/80 break-words">{alert.message}</p>
-                      {/* 입력 누락은 "측정값"이 없는 알림이다 — value 는 마지막 기록
-                          이후 경과 **시간**이고 기준은 72시간이다. 그대로 두면
-                          "측정값 96 / 기준 72" 가 되어 수질 수치로 오해한다.
-                          (water-quality-view.tsx·notifications-panel.tsx 와 같은 가드) */}
-                      {alert.parameter !== MISSING_INPUT_PARAMETER && alert.value != null && alert.threshold != null && (
+                      {/* 기준줄을 붙일지는 lib/thresholds.ts 의 hasThresholdLine 하나로 묻는다.
+                          전에는 이 화면이 조건을 따로 적어 입력 누락만 걸렀고, 그래서 추세
+                          알림과 "유량 정지"(둘 다 threshold 0)에 "측정값 0 / 기준 0" 이
+                          찍혔다. 넘어선 선이 없는 알림은 그 줄 자체가 뜻이 없다.
+                          이 화면의 parameter 는 nullable 이다(lib/supabase.ts 의 DB 행 타입을
+                          그대로 쓴다 — 다른 세 화면은 types 의 Alert 라 non-null). 이름을
+                          모르는 알림은 기준줄을 붙일지 판단할 근거가 없으므로 종전 조건과
+                          같게 둔다 — value·threshold 가 둘 다 있으면 보여 준다. */}
+                      {(alert.parameter == null || hasThresholdLine(alert.parameter)) && alert.value != null && alert.threshold != null && (
                         <p className="text-xs text-muted-foreground mt-0.5">
                           측정값: <span className="text-foreground">{alert.value}</span> / 기준: {alert.threshold}
                         </p>
