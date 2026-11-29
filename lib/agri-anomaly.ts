@@ -41,12 +41,21 @@ import { agriIsMissing } from "@/lib/agri-standards"
 import type { AgriParamKey } from "@/lib/agri-params"
 import type { WaterQualityReading } from "@/types"
 
+/** 판정에 곁들이는 맥락.
+ *
+ *  **판정을 바꾸지 않는다** — 등급도 종류도 그대로 두고 "읽는 법"만 덧붙인다.
+ *  문구를 여기 담지 않는 것은 알림 키 규약과 같은 이유다: 저장(전달)은 키로 하고
+ *  현지화는 표시 시점에 한다(카드가 4개 언어 사전에서 고른다). */
+export type AgriAnomalyContext = "pump_restart"
+
 export interface AgriAnomaly {
   parameter: AgriParamKey
   kind: "surge" | "drift" | "deviation"
   type: "danger" | "warning"
   /** 화면에 그대로 보이는 한국어 설명(새우 detectTrendAnomalies 의 message 와 같은 관례). */
   message: string
+  /** 있으면 카드가 이 맥락 한 줄을 함께 보여 준다. 판정과는 무관하다. */
+  context?: AgriAnomalyContext
 }
 
 type Worsening = "up" | "down" | "both"
@@ -88,6 +97,10 @@ const SURGE_SCAN_H = 6
 /** 연속 악화를 볼 최대 구간과, 그보다 짧으면 노이즈로 보는 최소 구간. */
 const DRIFT_WINDOW_H = 12
 const DRIFT_MIN_SPAN_H = 2
+/** 펌프 재가동 맥락을 붙일 시간 창. 차압 변화가 유량 복귀로부터 이 시간 안의 일이면
+ *  "재가동 직후"로 읽을 수 있다. 급변 되짚기 창과 같은 6시간을 쓴다 — 판정이 보던
+ *  구간과 다른 창을 쓰면 "판정은 났는데 맥락은 없다"가 또 생긴다. */
+const PUMP_RESTART_CONTEXT_H = SURGE_SCAN_H
 /** 평소 범위(평균·표준편차)를 논하려면 이만큼의 표본이 있어야 한다. */
 const DEVIATION_MIN_SAMPLES = 12
 const DEVIATION_SIGMA = 3
@@ -150,9 +163,13 @@ function seriesByDevice(readings: WaterQualityReading[], key: AgriParamKey): Poi
   return out
 }
 
+/** 판정 한 건과 **그 판정이 가리키는 시각**. 시각은 맥락(펌프 재가동) 판단에만 쓰고
+ *  판정 자체에는 영향이 없다 — 그래서 공개 타입(AgriAnomaly)에 넣지 않는다. */
+interface Judged { anomaly: AgriAnomaly; at: number }
+
 /** 한 센서의 한 항목에서 이상 징후를 하나 뽑는다 — 급변 → 연속 악화 → 범위 이탈 순으로
  *  먼저 걸린 것만 쓴다. 같은 값에 세 줄이 뜨면 읽는 사람이 무엇부터 볼지 알 수 없다. */
-function judge(key: AgriParamKey, rule: Rule, pts: Point[]): AgriAnomaly | null {
+function judge(key: AgriParamKey, rule: Rule, pts: Point[]): Judged | null {
   const fmt = (n: number) => (n * rule.scale).toFixed(rule.digits)
   const withUnit = (n: number) => `${fmt(n)}${rule.unit ? " " + rule.unit : ""}`
   const last = pts[pts.length - 1]
@@ -173,10 +190,13 @@ function judge(key: AgriParamKey, rule: Rule, pts: Point[]): AgriAnomaly | null 
   }
   if (worst) {
     return {
-      parameter: key, kind: "surge",
-      // 기준폭의 2배를 넘을 때만 위험 — 새우와 같은 등급 규칙. 기준폭 한 번 넘은 것은 주의다.
-      type: worst.size >= worst.limit * 2 ? "danger" : "warning",
-      message: `${rule.label} ${fmtGap(Date.now() - worst.to.t)} ${withUnit(worst.from.v)} → ${withUnit(worst.to.v)} 급변`,
+      anomaly: {
+        parameter: key, kind: "surge",
+        // 기준폭의 2배를 넘을 때만 위험 — 새우와 같은 등급 규칙. 기준폭 한 번 넘은 것은 주의다.
+        type: worst.size >= worst.limit * 2 ? "danger" : "warning",
+        message: `${rule.label} ${fmtGap(Date.now() - worst.to.t)} ${withUnit(worst.from.v)} → ${withUnit(worst.to.v)} 급변`,
+      },
+      at: worst.to.t,
     }
   }
 
@@ -193,9 +213,12 @@ function judge(key: AgriParamKey, rule: Rule, pts: Point[]): AgriAnomaly | null 
       // 방향이 이어지는 것만으로는 부족하다 — 합계 변화가 급변 기준폭만큼은 되어야 한다.
       if (pts.length - 1 - i0 >= 3 && span >= DRIFT_MIN_SPAN_H * H && total >= limit) {
         return {
-          parameter: key, kind: "drift",
-          type: total >= limit * 2 ? "danger" : "warning",
-          message: `${rule.label} ${Math.round(span / H)}시간째 ${sign > 0 ? "상승" : "하락"} 중 (${withUnit(start.v)} → ${withUnit(last.v)})`,
+          anomaly: {
+            parameter: key, kind: "drift",
+            type: total >= limit * 2 ? "danger" : "warning",
+            message: `${rule.label} ${Math.round(span / H)}시간째 ${sign > 0 ? "상승" : "하락"} 중 (${withUnit(start.v)} → ${withUnit(last.v)})`,
+          },
+          at: last.t,
         }
       }
     }
@@ -214,13 +237,44 @@ function judge(key: AgriParamKey, rule: Rule, pts: Point[]): AgriAnomaly | null 
     if (sd > 0 && Math.abs(gap) >= rule.surgeAbs / 4 && Math.abs(gap) / sd >= DEVIATION_SIGMA
         && isWorsening(gap, rule.worsening)) {
       return {
-        parameter: key, kind: "deviation", type: "warning",
-        message: `${rule.label} ${withUnit(last.v)} — 평소(${withUnit(mean)})에서 벗어남`,
+        anomaly: {
+          parameter: key, kind: "deviation", type: "warning",
+          message: `${rule.label} ${withUnit(last.v)} — 평소(${withUnit(mean)})에서 벗어남`,
+        },
+        at: last.t,
       }
     }
   }
 
   return null
+}
+
+// ── 펌프 재가동 맥락 ────────────────────────────────────────────────────
+//
+// 정지했다 다시 돈 펌프는 차압을 **정상적으로도** 끌어올린다. `유량 0,0,0→12` 와
+// `차압 0,0,0→2.0` 을 함께 넣으면 출력은 "차압 0.0 → 2.0 kPa 급변 (danger)" 한 줄뿐이다
+// (유량 복귀는 악화 방향이 아니라 설계대로 무표시). 정지가 몇 시간 전이면 유량 쪽
+// 맥락은 사라지고 차압만 빨갛게 남아, 읽는 사람은 필터가 막힌 줄 안다.
+//
+// **판정에서 빼지는 않는다.** `worsening: "up"` 비율 항목에서 `0 → 양수` 상승을
+// 제외하면 "재가동했는데 차압이 0 → 6 kPa(이미 막힌 필터)" 를 놓친다. 그건 진짜
+// 위험이고, 없는 판정이 틀린 판정보다 낫다는 원칙은 **놓치자**는 뜻이 아니다.
+// 그래서 등급도 종류도 그대로 두고 맥락 한 줄만 함께 준다.
+
+/** 이 베드에서 유량이 0 에서 올라온 가장 최근 시각. 없으면 null.
+ *
+ *  판정과 **같은 계열 분리**(seriesByDevice)를 쓴다 — 유량이 어느 센서에 붙어 있어도
+ *  같은 베드의 사실이므로 센서를 가리지 않고 가장 늦은 복귀를 집는다. 최소 표본을
+ *  못 넘긴 유량 계열은 여기서도 빠진다(맥락도 판정과 같은 근거 위에 선다). */
+function lastPumpRestartAt(readings: WaterQualityReading[]): number | null {
+  let at: number | null = null
+  for (const pts of seriesByDevice(readings, "flow_rate")) {
+    for (let i = 1; i < pts.length; i++) {
+      // 0 은 유량에서 실측이다(AGRI_ZERO_MEANING) — "안 쟀다"가 아니라 정지다.
+      if (pts[i - 1].v === 0 && pts[i].v > 0 && (at === null || pts[i].t > at)) at = pts[i].t
+    }
+  }
+  return at
 }
 
 /** 판정 결과 한 벌.
@@ -249,6 +303,9 @@ export function detectAgriAnomalies(readings: WaterQualityReading[]): AgriAnomal
     if (!cur || (cur.type !== "danger" && a.type === "danger")) best.set(a.parameter, a)
   }
 
+  // 차압 판정에 맥락을 붙일지 보려면 유량 쪽 사실이 필요하다 — 베드당 한 번만 구한다.
+  const restartAt = lastPumpRestartAt(readings)
+
   let analyzable = 0
   for (const key of Object.keys(RULES) as AgriParamKey[]) {
     const rule = RULES[key]
@@ -257,7 +314,11 @@ export function detectAgriAnomalies(readings: WaterQualityReading[]): AgriAnomal
     if (series.length > 0) analyzable++
     for (const pts of series) {
       const found = judge(key, rule, pts)
-      if (found) keep(found)
+      if (!found) continue
+      // 차압이 움직인 시각이 유량 복귀 이후 6시간 안이면 "재가동 직후" 로 읽을 수 있다.
+      const restarted = key === "diff_pressure" && restartAt !== null
+        && found.at >= restartAt && found.at - restartAt <= PUMP_RESTART_CONTEXT_H * H
+      keep(restarted ? { ...found.anomaly, context: "pump_restart" } : found.anomaly)
     }
   }
 

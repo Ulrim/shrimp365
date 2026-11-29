@@ -53,6 +53,11 @@ export function AnomalyCard({ readings }: { readings: WaterQualityReading[] }) {
               >
                 <span className="font-semibold mr-1.5">{kindLabel[a.kind]}</span>
                 {a.message}
+                {/* 맥락 한 줄 — 판정이 아니다. 같은 색 안에서 한 톤 낮춰 "이건 설명"으로
+                    읽히게 한다(별도 회색은 경고색 배경 위에서 대비가 무너진다). */}
+                {a.context === "pump_restart" && (
+                  <span className="block mt-1 font-normal opacity-80">{advisor.contextPumpRestart}</span>
+                )}
               </li>
             ))}
           </ul>
