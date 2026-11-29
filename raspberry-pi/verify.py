@@ -1269,7 +1269,7 @@ _replies.append((200, {"commands": [{"id": "d1", "circuit": "AIR-01", "action": 
 _RP.once()
 check("웹에서 산소공급기를 꺼도 산소가 낮으면 장비가 다시 켠다", _W.desired("AIR-01", _now["t"]), True)
 
-print("\n⑭ 에디션 — 기본(Shrimp365) 화면은 그대로, AMP AquaPilot 은 페이지만 갈아 끼운다")
+print("\n⑳ 에디션 — 기본(Shrimp365) 화면은 그대로, AMP AquaPilot 은 페이지만 갈아 끼운다")
 import ast as _ast                     # noqa: E402
 import configparser as _cp             # noqa: E402
 import re as _re                       # noqa: E402

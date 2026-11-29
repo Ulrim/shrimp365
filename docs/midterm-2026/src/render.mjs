@@ -13,13 +13,28 @@
  * 그대로** 띄운 뒤 상태별로 찍어서 그 PNG 를 판에 붙인다. 장비 화면을 고치면
  * 이 스크립트를 다시 돌리는 것만으로 첨부 이미지가 따라온다.
  */
-import { chromium } from "playwright-core"
+// playwright 를 찾는다. 저장소의 playwright-core 가 먼저고, 없으면 전역 설치로
+// 내려앉는다. 전역은 저장소 밖(예: /opt/node-tools)에 있어 bare import 로는 안
+// 잡히므로, createRequire 로 실제 경로를 구해 그 파일을 import 한다.
+const { chromium } = await (async () => {
+  const req = createRequire(import.meta.url)
+  for (const name of ["playwright-core", "playwright"]) {
+    try {
+      // CommonJS 로 된 배포본은 named export 가 안 잡혀 default 에 들어온다.
+      const m = await import(pathToFileURL(req.resolve(name)).href)
+      if (m.chromium) return m
+      if (m.default?.chromium) return m.default
+    } catch {}
+  }
+  throw new Error("playwright 를 찾지 못했습니다 — npm i -D playwright-core")
+})()
 import { readFile, mkdir, mkdtemp } from "node:fs/promises"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { createRequire } from "node:module"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, "..", "..", "..")
@@ -41,7 +56,17 @@ const PAGES = [
   ["01_구성및기능설계.html", "01_구성및기능설계.png", 1600],
   ["02_부품사양검토확정.html", "02_부품사양검토확정.png", 1600],
   ["03_모니터링프로그램화면.html", "03_모니터링프로그램화면.png", 2000],
+  ["04_소프트웨어구성.html", "04_소프트웨어구성.png", 1600],
+  ["05_핵심코드.html", "05_핵심코드.png", 1600],
+  ["06_자가점검결과.html", "06_자가점검결과.png", 1600],
 ]
+
+// 인자를 주면 그 번호로 시작하는 판만 렌더한다 — `node render.mjs 05 06`.
+// 장비 화면 캡처(1단계)는 그 판이 실제로 화면을 쓸 때만 돈다. 코드 증빙 판은
+// 쓰지 않으므로 인자를 주면 수십 초가 빠진다.
+const only = process.argv.slice(2)
+const pages = only.length ? PAGES.filter(([src]) => only.some((n) => src.startsWith(n))) : PAGES
+if (!pages.length) { console.error("렌더할 판이 없습니다:", only.join(" ")); process.exit(1) }
 
 /** 설치된 Chromium 찾기 — 카드뉴스 렌더러와 같은 후보 목록. */
 function findChromium() {
@@ -67,10 +92,12 @@ const browser = await chromium.launch({ executablePath: findChromium() })
 // 미리보기는 장비가 쓰는 Noto Sans CJK KR 을 찾지만 렌더 환경에는 없다.
 // 없는 채로 찍으면 한글이 중국어 글꼴로 나오므로 Pretendard 를 넣어 준다.
 const preview = path.join(tmp, "kiosk-preview.html")
-execFileSync("python3", [path.join(ROOT, "raspberry-pi/make-preview.py"), preview], { stdio: "inherit" })
 
 const shot = {}
-{
+const needScreens = pages.some(([src]) => SCREENS.some((x) => existsSync(path.join(HERE, src))
+  && readFileSync(path.join(HERE, src), "utf8").includes(`__${x.key}__`)))
+if (needScreens) {
+  execFileSync("python3", [path.join(ROOT, "raspberry-pi/make-preview.py"), preview], { stdio: "inherit" })
   const page = await browser.newPage({ viewportSize: { width: 1000, height: 900 }, deviceScaleFactor: 2 })
   await page.goto("file://" + preview, { waitUntil: "networkidle" })
   await page.waitForTimeout(600)
@@ -96,7 +123,7 @@ const shot = {}
 }
 
 // ── 2단계: 판 세 장 ─────────────────────────────────────────────────────
-for (const [src, out, width] of PAGES) {
+for (const [src, out, width] of pages) {
   let html = (await readFile(path.join(HERE, src), "utf8")).replace("__FONT__", fontUri)
   for (const [key, uri] of Object.entries(shot)) html = html.replace(`__${key}__`, uri)
 
