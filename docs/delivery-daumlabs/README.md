@@ -102,7 +102,7 @@ PRINT_DATA=1 node docs/delivery-daumlabs/src/capture-agri-screens.mjs
 `.tar.gz` 한 덩이로 따로 전달합니다. **저장소에는 넣지 않습니다** — 소스에서 만든 묶음을
 다시 소스에 넣으면 커밋마다 수십 MB 가 쌓입니다.
 
-`shrimp365-daumlabs-src-<커밋>.tar.gz` · **22.5 MB** · 파일 1,481개 (기준 커밋 `9d46b4f`)
+`shrimp365-daumlabs-src-<커밋>.tar.gz` · **22.5 MB** · 파일 1,481개 (기준 커밋 `04fe208`)
 
 만드는 명령(저장소 뿌리에서):
 
