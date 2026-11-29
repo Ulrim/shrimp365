@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react"
 import { AlertCircle, BrainCircuit, Loader2, Send } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
-import { useT } from "@/lib/i18n-context"
-import { getAlerts, getAllTanks, getFarms } from "@/lib/db"
+import { useT, useAgriT } from "@/lib/i18n-context"
+import { getAlerts, getAllTanks, getFarms, getLatestWaterQuality } from "@/lib/db"
+import { agriFormat } from "@/lib/agri-params"
 import { isTestAccount, MOCK_ALERTS, MOCK_FARMS, MOCK_TANKS } from "@/lib/mock-data"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -229,9 +230,13 @@ function AssistantShell({ children }: { children: React.ReactNode }) {
 
 /* ── 화면 본체 ───────────────────────────────────────────── */
 
-export function AIAdvisorView() {
+/** mode="agriculture" 는 `/daumlabs/ai-advisor`(스마트팜)에서만 쓴다 — 문구·추천 질문·현황 데이터를
+ *  수경재배 기준으로 바꾸고 서버에 `mode` 를 알린다. 생략하면 기존 새우 화면 그대로다. */
+export function AIAdvisorView({ mode = "shrimp" }: { mode?: "shrimp" | "agriculture" } = {}) {
   const { user } = useAuth()
   const { t, locale } = useT()
+  const { advisor } = useAgriT()
+  const agri = mode === "agriculture"
   const mock = isTestAccount(user?.email)
 
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -263,7 +268,37 @@ export function AIAdvisorView() {
   }, [input])
 
   /** 서버 폴백 파서가 정규식으로 읽는 고정 한국어 형식 — 문구·순서를 바꾸면 안 된다. */
+  async function buildAgriContext(): Promise<string | undefined> {
+    try {
+      // 테스트 계정 목데이터는 전부 새우라 농업 화면에서는 현황 없이 보낸다.
+      if (mock) return undefined
+      const [allFarms, allTanks, allAlerts] = await Promise.all([getFarms(), getAllTanks(), getAlerts(true)])
+      const farms = allFarms.filter(f => f.farm_type === "agriculture")
+      const tanks = allTanks.filter(tk => tk.farm_type === "agriculture")
+      const alerts = allAlerts.filter(a => a.farm_type === "agriculture" && !a.resolved)
+      const danger = tanks.filter(tk => tk.status === "danger").length
+      const warning = tanks.filter(tk => tk.status === "warning").length
+      const latest = await Promise.all(tanks.slice(0, 5).map(tk => getLatestWaterQuality(tk.id).catch(() => null)))
+      const lines = [
+        `운영 농장: ${farms.length}개`,
+        `운영 베드: ${tanks.length}개 (위험 ${danger}개, 주의 ${warning}개)`,
+        `활성 알림 ${alerts.length}건:`,
+        ...alerts.slice(0, 3).map(a => `- ${a.message}`),
+        "베드별 최신 측정:",
+        ...tanks.slice(0, 5).map((tk, i) => {
+          const r = latest[i]
+          if (!r) return `- ${tk.name}: 미측정`
+          return `- ${tk.name}: EC ${agriFormat("conductivity", r.conductivity)} mS/cm, pH ${agriFormat("ph", r.ph)}, 양액 온도 ${agriFormat("temperature", r.temperature)}°C`
+        }),
+      ]
+      return lines.join("\n")
+    } catch {
+      return undefined
+    }
+  }
+
   async function buildContext(): Promise<string | undefined> {
+    if (agri) return buildAgriContext()
     try {
       let farms: Farm[]
       let tanks: Tank[]
@@ -315,7 +350,7 @@ export function AIAdvisorView() {
       const res = await fetch("/api/ai-advisor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, ...(context ? { context } : {}), stream: true }),
+        body: JSON.stringify({ question, ...(context ? { context } : {}), ...(agri ? { mode: "agriculture" } : {}), stream: true }),
         signal: abort.signal,
       })
 
@@ -363,7 +398,8 @@ export function AIAdvisorView() {
     }
   }
 
-  const suggestions = [t.aiAdvisor.suggestQ1, t.aiAdvisor.suggestQ2, t.aiAdvisor.suggestQ3, t.aiAdvisor.suggestQ4]
+  const ui = agri ? advisor : t.aiAdvisor
+  const suggestions = [ui.suggestQ1, ui.suggestQ2, ui.suggestQ3, ui.suggestQ4]
 
   return (
     <div className="flex flex-col h-full max-w-3xl mx-auto animate-fade-in">
@@ -374,8 +410,8 @@ export function AIAdvisorView() {
             <BrainCircuit className="w-5 h-5 text-white" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-lg font-bold text-foreground leading-tight truncate">{t.aiAdvisor.title}</h1>
-            <p className="text-xs text-muted-foreground truncate">{t.aiAdvisor.subtitle}</p>
+            <h1 className="text-lg font-bold text-foreground leading-tight truncate">{ui.title}</h1>
+            <p className="text-xs text-muted-foreground truncate">{ui.subtitle}</p>
           </div>
         </div>
         <span className="flex items-center gap-1.5 shrink-0 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full">
@@ -389,13 +425,13 @@ export function AIAdvisorView() {
         ref={logRef}
         role="log"
         aria-live="polite"
-        aria-label={t.aiAdvisor.title}
+        aria-label={ui.title}
         className="flex-1 min-h-0 overflow-y-auto py-4 space-y-4"
       >
         {/* 환영 말풍선 */}
         <AssistantShell>
-          <p className="font-semibold mb-1">{t.aiAdvisor.welcomeTitle}</p>
-          <p className="leading-relaxed">{t.aiAdvisor.welcomeMsg}</p>
+          <p className="font-semibold mb-1">{ui.welcomeTitle}</p>
+          <p className="leading-relaxed">{ui.welcomeMsg}</p>
         </AssistantShell>
 
         {/* 추천 질문 — 대화 시작 전에만 */}
@@ -445,7 +481,7 @@ export function AIAdvisorView() {
 
       {/* 입력 영역 */}
       <div className="shrink-0 pt-3 border-t border-border">
-        <div className="flex items-center gap-2 mb-2" title={t.aiAdvisor.contextTitle}>
+        <div className="flex items-center gap-2 mb-2" title={ui.contextTitle}>
           <Switch
             id="ai-advisor-context"
             checked={includeContext}
@@ -475,8 +511,8 @@ export function AIAdvisorView() {
             }}
             rows={1}
             disabled={sending}
-            placeholder={t.aiAdvisor.inputPlaceholder}
-            aria-label={t.aiAdvisor.inputPlaceholder}
+            placeholder={ui.inputPlaceholder}
+            aria-label={ui.inputPlaceholder}
             className="flex-1 min-h-[44px] max-h-[120px] rounded-xl text-base sm:text-sm py-2.5 leading-relaxed"
           />
           <button

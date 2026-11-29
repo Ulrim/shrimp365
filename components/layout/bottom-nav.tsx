@@ -93,6 +93,7 @@ export function BottomNav() {
     { href: "/daumlabs/water-quality", icon: Droplets,  label: agri.nav.nutrient },
     { href: "/daumlabs/journal",       icon: BookOpen,  label: agri.nav.journal },
     { href: "/daumlabs/farms",         icon: Building2, label: agri.nav.farms },
+    { href: "/daumlabs/ai-advisor",    icon: BrainCircuit, label: agri.advisor.nav },
     ...SHARED_MORE,
   ]
 

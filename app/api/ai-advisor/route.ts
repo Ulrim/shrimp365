@@ -120,9 +120,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "질문이 없습니다." }, { status: 400 })
     }
 
+    // 스마트팜(/daumlabs) 화면만 mode:"agriculture" 를 보낸다. 생략·그 외 값은 새우 — 기존 동작 그대로.
+    const agri = body.mode === "agriculture"
+
     // stream: true — text/plain ReadableStream 으로 토큰 단위 응답 (CPU 추론이 느려 필수)
     if (body.stream === true) {
-      return streamAnswer(question, context)
+      return streamAnswer(question, context, agri)
     }
 
     // stream 미지정·false — 기존 JSON 규약 유지 (하위 호환)
@@ -131,7 +134,7 @@ export async function POST(req: NextRequest) {
       const remaining = CHAIN_BUDGET_MS - (Date.now() - t0)
       if (remaining < 3_000) break
       try {
-        const answer = await callLLM(backend, question, context, remaining)
+        const answer = await callLLM(backend, question, context, remaining, agri)
         return NextResponse.json({ answer, remaining: null })
       } catch (e) {
         // 429(한도 소진)·연결 실패·타임아웃 — 다음 백엔드로 자동 전환
@@ -139,7 +142,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const answer = buildAnswer(question, context)
+    const answer = agri ? buildAgriAnswer(question, context) : buildAnswer(question, context)
     return NextResponse.json({ answer, remaining: null })
   } catch {
     return NextResponse.json({ error: "응답 생성에 실패했습니다." }, { status: 500 })
@@ -162,18 +165,36 @@ const SYSTEM_PROMPT = `당신은 흰다리새우(Litopenaeus vannamei) 양식 �
 - 알칼리도: 100~150 mg/L CaCO₃
 - 탁도: 10 NTU 미만`
 
-function buildUserMessage(question: string, context: string): string {
-  return context ? `[현재 양식장 데이터]\n${context}\n\n[질문]\n${question}` : question
+// 스마트팜(쪽파 NFT 수경재배) 전용 프롬프트. 수치는 lib/thresholds.ts 의 AGRI_THRESHOLDS 와 맞춘다
+// (수온 16~26°C · pH 5.5~6.5 · DO 4 ppm 이상). EC 는 전역 기준이 아니라 베드별 레시피 목표±0.1 mS/cm 이고,
+// pH 도 target_ph 가 설정된 베드에서는 전역 범위 대신 목표±허용오차로 판정한다(checkRecipe).
+const AGRI_SYSTEM_PROMPT = `당신은 쪽파 NFT 수경재배(스마트팜) 전문가 AI 어시스턴트입니다.
+양액(EC·pH) 관리, 양액 온도·용존산소, 유량·차압(UV 살균기·필터 막힘), 근권부 냉방, 병해 예방 등 수경재배 운영에 대한 전문적이고 실용적인 조언을 제공합니다.
+답변은 반드시 한국어로 작성하고, 마크다운 형식을 사용하며, 구체적이고 실행 가능한 내용을 포함해야 합니다.
+가장 중요한 내용을 앞에 두세요 — 분량이 길어지면 뒤쪽이 잘릴 수 있습니다.
+새우 양식·수조 관련 내용은 답하지 마세요. 사용자는 수경재배 농가입니다.
+
+관리 기준값 (이 서비스의 알림 기준):
+- EC: 베드별 레시피 목표값 ±0.1 mS/cm 이내 (단위는 mS/cm, 1 mS/cm = 1,000 µS/cm)
+- pH: 5.5~6.5 (5.0 미만 또는 7.0 초과는 위험). 단 **목표 pH 가 설정된 베드는 목표±허용오차(기본 ±0.5)가 우선**이며 이 전역 범위는 쓰이지 않습니다
+- 양액 온도: 16~26°C (12°C 미만 또는 30°C 초과는 위험)
+- 용존산소(DO): 4 ppm 이상 (2 ppm 미만은 위험)
+- 유량 0은 펌프 정지 신호이므로 가장 먼저 확인
+- 차압이 평소보다 계속 오르면 필터·UV 살균기 막힘 의심`
+
+function buildUserMessage(question: string, context: string, agri = false): string {
+  const label = agri ? "[현재 베드 데이터]" : "[현재 양식장 데이터]"
+  return context ? `${label}\n${context}\n\n[질문]\n${question}` : question
 }
 
 // 비스트리밍 LLM 호출 (기존 callGPT를 백엔드 선택형으로 일반화)
-async function callLLM(backend: Backend, question: string, context: string, remainingMs: number): Promise<string> {
+async function callLLM(backend: Backend, question: string, context: string, remainingMs: number, agri = false): Promise<string> {
   const message = await backend.client.chat.completions.create({
     model: backend.model,
     max_tokens: MAX_ANSWER_TOKENS,
     messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: buildUserMessage(question, context) },
+      { role: "system", content: agri ? AGRI_SYSTEM_PROMPT : SYSTEM_PROMPT },
+      { role: "user", content: buildUserMessage(question, context, agri) },
     ],
   }, { timeout: Math.min(BACKEND_TIMEOUT_MS, remainingMs) })
 
@@ -181,7 +202,7 @@ async function callLLM(backend: Backend, question: string, context: string, rema
   if (content) {
     return message.choices[0].finish_reason === "length" ? content + ANSWER_TRUNCATED_NOTICE : content
   }
-  return buildAnswer(question, context)
+  return agri ? buildAgriAnswer(question, context) : buildAnswer(question, context)
 }
 
 // 스트리밍 도중 끊겼을 때 절반 답변 뒤에 붙이는 안내 (스트림은 error 없이 close)
@@ -195,7 +216,7 @@ const STREAM_INTERRUPTED_NOTICE =
 // 전환한다. 첫 토큰 이후 끊김은 전환하지 않는다 — 반토막 답변 뒤에 다른 모델의
 // 전체 답변이 이어 붙는 중복을 막기 위해 안내 문구를 붙이고 error 없이 close 한다.
 // 규칙 기반 폴백도 같은 text/plain 규약으로 흘린다 (클라이언트 처리 경로 단일화).
-function streamAnswer(question: string, context: string): Response {
+function streamAnswer(question: string, context: string, agri = false): Response {
   const backends = backendChain()
   const encoder = new TextEncoder()
   const t0 = Date.now()
@@ -224,8 +245,8 @@ function streamAnswer(question: string, context: string): Response {
             max_tokens: MAX_ANSWER_TOKENS,
             stream: true,
             messages: [
-              { role: "system", content: SYSTEM_PROMPT },
-              { role: "user", content: buildUserMessage(question, context) },
+              { role: "system", content: agri ? AGRI_SYSTEM_PROMPT : SYSTEM_PROMPT },
+              { role: "user", content: buildUserMessage(question, context, agri) },
             ],
           }, { timeout: Math.min(STREAM_TIMEOUT_MS, remaining), signal: upstream.signal })
 
@@ -261,7 +282,7 @@ function streamAnswer(question: string, context: string): Response {
       }
 
       // 전 백엔드 실패·미설정 — 규칙 기반 답변을 같은 스트림 규약으로
-      if (!streamed) safeEnqueue(buildAnswer(question, context))
+      if (!streamed) safeEnqueue(agri ? buildAgriAnswer(question, context) : buildAnswer(question, context))
       safeClose()
     },
     cancel() {
@@ -548,4 +569,136 @@ ${ctx.includes("양성") ? "- 양성 진단 수조 있음 → 격리 조치 확�
 3. 폭기 시스템 점검 및 DO 모니터링 강화
 
 더 구체적인 질문을 입력하시면 상세 분석을 제공해드립니다.`
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 스마트팜(쪽파 NFT 수경재배) 규칙 기반 답변 — AI 백엔드가 모두 실패·미설정일 때의 최종 폴백.
+// 새우용 buildAnswer 와 완전히 분리돼 있다(새우 응답은 한 글자도 바뀌지 않는다).
+// 컨텍스트 형식은 components/ai-advisor/ai-advisor-view.tsx 의 buildAgriContext 와 짝이다.
+// ─────────────────────────────────────────────────────────────────────────────
+function buildAgriAnswer(question: string, context: string): string {
+  const q = question.toLowerCase()
+  const bedMatch = context.match(/운영 베드:\s*(\d+)/)
+  const alertMatch = context.match(/활성 알림\s*(\d+)건/)
+  const bedCount = bedMatch ? parseInt(bedMatch[1]) : 0
+  const alertCount = alertMatch ? parseInt(alertMatch[1]) : 0
+
+  if (q.includes("요약") || q.includes("현황")) return agriSummary(context, bedCount, alertCount)
+  if (q.includes("ec") || q.includes("전도도") || q.includes("농도")) return agriEcAnswer()
+  if (q.includes("ph")) return agriPhAnswer()
+  if (q.includes("뿌리") || q.includes("갈변") || q.includes("무름") || q.includes("병")) return agriRootAnswer()
+  if (q.includes("수온") || q.includes("온도") || q.includes("do") || q.includes("용존산소")) return agriTempDoAnswer()
+  if (q.includes("차압") || q.includes("유량") || q.includes("필터") || q.includes("펌프")) return agriFlowAnswer()
+  if (q.includes("기준")) return agriStandardAnswer()
+  return `**"${question}"에 대한 분석**
+
+📊 **현재 운영 현황**
+- 운영 중인 베드: ${bedCount}개
+- 활성 알림: ${alertCount}건
+
+💡 **일반 권고사항**
+1. 알림이 뜬 베드부터 EC·pH·양액 온도를 확인하고 레시피 목표와 비교
+2. 유량 0 또는 차압 상승은 펌프·필터 문제이므로 먼저 점검
+3. 기록이 며칠 비어 있으면 측정값을 입력해 추세 분석이 돌게 하기
+
+더 구체적인 질문(EC·pH·뿌리 상태 등)을 입력하시면 상세 분석을 제공해드립니다.`
+}
+
+// 모든 수는 컨텍스트 문자열에서 뽑는다 — 현황 스위치를 끄거나 조회가 실패하면 컨텍스트가
+// 비어 전부 0 이 된다. 그때 "위험 베드는 없습니다"라고 쓰면 **데이터 없이 안전을 보증**하는
+// 셈이다. 그래서 0 인 줄은 아예 쓰지 않는다(새우 buildSummaryResponse 와 같은 방식).
+function agriSummary(ctx: string, bedCount: number, alertCount: number): string {
+  const date = new Date().toLocaleDateString("ko-KR")
+  const dangerMatch = ctx.match(/위험\s*(\d+)개/)
+  const warningMatch = ctx.match(/주의\s*(\d+)개/)
+  const danger = dangerMatch ? parseInt(dangerMatch[1]) : 0
+  const warning = warningMatch ? parseInt(warningMatch[1]) : 0
+  const beds = ctx.split("베드별 최신 측정:")[1]?.trim() ?? ""
+
+  const lines: string[] = []
+  if (bedCount > 0) {
+    const grade = [danger > 0 ? `위험 ${danger}개` : "", warning > 0 ? `주의 ${warning}개` : ""]
+      .filter(Boolean).join(" · ")
+    lines.push(`- 운영 베드 ${bedCount}개${grade ? ` — ${grade}` : ""}`)
+  }
+  if (alertCount > 0) lines.push(`- 활성 알림 ${alertCount}건`)
+
+  return `**베드 현황 요약 (${date})**
+
+${lines.length ? lines.join("\n") : "운영 현황을 읽지 못했습니다 — 대시보드에서 베드 데이터를 불러온 뒤 다시 물어봐 주세요."}
+
+${beds ? `**베드별 최신 측정**\n${beds}` : "최신 측정값이 없습니다. 측정값을 입력해 주세요."}
+${danger > 0 ? "\n⚠️ 위험 베드를 먼저 점검하세요." : ""}`
+}
+
+function agriEcAnswer(): string {
+  return `**EC(양액 농도) 관리**
+
+목표는 베드별 레시피 값 **±0.1 mS/cm** 이내입니다.
+
+| 상태 | 원인 후보 | 조치 |
+|------|-----------|------|
+| 목표보다 높음 | 물 증발, 원수 보충 부족 | 원수를 보충해 희석한 뒤 10~15분 순환 후 재측정 |
+| 목표보다 낮음 | 작물 흡수, 원수 과다 보충 | 원액 A·B를 소량씩 추가하고 순환 후 재측정 |
+| 계속 흔들림 | 전극 오염·보정 불량 | 전극 세척·교정, 다른 기기 값과 교차 확인 |
+
+한 번에 크게 맞추지 말고 **조금씩 조정 → 순환 → 재측정**을 반복하세요.`
+}
+
+function agriPhAnswer(): string {
+  return `**pH 관리 (기준 5.5~6.5)**
+
+- pH가 계속 오르면: 원수 알칼리도, 양분 흡수 불균형, 순환 중 탄산 손실이 원인일 수 있습니다. 산(pH Down)을 **소량씩** 넣고 순환 후 재측정하세요.
+- pH가 계속 내리면: 암모늄 질소 비중이 높거나 뿌리 활력이 떨어졌을 수 있습니다. 양액 조성을 점검하세요.
+- 5.0 미만 또는 7.0 초과는 위험 구간입니다. 즉시 조정하고 뿌리 상태를 확인하세요.
+- **목표 pH 가 설정된 베드는 목표±허용오차(기본 ±0.5)가 우선**입니다 — 이 5.5~6.5 는 목표가 없는 베드의 기준입니다.
+- EC와 pH를 **같이** 봐야 합니다. 한쪽만 맞추면 다른 쪽이 어긋날 수 있습니다.`
+}
+
+function agriRootAnswer(): string {
+  return `**뿌리 갈변·무름 대응**
+
+1. **양액 온도 확인** — 26°C를 넘으면 뿌리 병해 위험이 커집니다. 근권부 냉방(칠러)을 점검하세요.
+2. **용존산소 확인** — 4 ppm 미만이면 산소 부족입니다. 순환·에어레이션을 점검하세요.
+3. **유량·차압 확인** — 유량이 줄거나 차압이 오르면 필터·UV 살균기 막힘을 의심하세요.
+4. **병든 개체 제거** — 무른 뿌리 개체는 바로 걷어내고 해당 베드 양액 교체를 검토하세요.
+5. **UV 살균기 점검** — 램프 수명·유리관 오염을 확인하세요.
+
+원인이 불분명하면 사진과 함께 영농 일지에 기록해 두세요.`
+}
+
+function agriTempDoAnswer(): string {
+  return `**양액 온도·용존산소**
+
+| 항목 | 정상 | 위험 |
+|------|------|------|
+| 양액 온도 | 16~26°C | 12°C 미만 또는 30°C 초과 |
+| 용존산소(DO) | 4 ppm 이상 | 2 ppm 미만 |
+
+- 온도가 높으면 DO가 같이 떨어집니다. 칠러 설정과 근권부 냉방을 먼저 확인하세요.
+- DO가 낮으면 순환 유량과 에어레이션을 점검하세요.`
+}
+
+function agriFlowAnswer(): string {
+  return `**유량·차압 점검**
+
+- **유량 0**은 펌프 정지 신호입니다. 가장 먼저 전원·펌프·밸브를 확인하세요.
+- **차압이 평소보다 계속 상승**하면 필터·UV 살균기 막힘을 의심하세요. 세척 또는 교체 시점입니다.
+- 차압은 베드·배관마다 정상값이 달라서, 처음 며칠의 값을 자기 베드의 기준으로 삼으세요.`
+}
+
+function agriStandardAnswer(): string {
+  return `**쪽파 수경재배 관리 기준**
+
+| 항목 | 기준 | 위험 |
+|------|------|------|
+| EC | 레시피 목표 ±0.1 mS/cm | 목표에서 크게 이탈 |
+| pH | 5.5~6.5 | <5.0 또는 >7.0 |
+| 양액 온도 | 16~26°C | <12°C 또는 >30°C |
+| DO | 4 ppm 이상 | <2 ppm |
+| 유량 | 0이면 펌프 정지 | — |
+| 차압 | 베드별 평소값 대비 상승 감시 | — |
+
+목표 pH 가 설정된 베드는 위 전역 범위 대신 **목표±허용오차(기본 ±0.5)** 로 판정합니다.`
 }

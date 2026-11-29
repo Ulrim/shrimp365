@@ -38,6 +38,7 @@ export function Header() {
     "/water-quality":           agri.nav.nutrient,
     "/journal":                 agri.nav.journal,
     "/farms":                   agri.nav.farms,
+    "/ai-advisor":              agri.advisor.nav,
   }
 
   const pageLabels: Record<string, string> = {
