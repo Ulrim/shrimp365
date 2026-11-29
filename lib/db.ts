@@ -1,7 +1,7 @@
 import { ENV_KEYS, type EnvParamKey, type EnvEach } from "@/lib/env-params"
 import { supabase, DbFarm, DbTank, DbWaterQuality, DbJournalEntry, DbSensorDevice, DbProductionCycle, DbGrowthSample, DbCycleCost, DbCycleHarvest, DbInventoryItem, DbInventoryTransaction } from "@/lib/supabase"
 import { Farm, Tank, WaterQualityReading, PowerReading, JournalEntry, DiagnosisResult, Alert, SensorDevice, ProductionCycle, GrowthSample, CycleCost, CycleHarvest, InventoryItem, InventoryTransaction, FieldRiskJudgement } from "@/types"
-import { checkThresholds, checkRecipe, hasRecipe, resolvableParameters, planMissingInputAlerts, MISSING_INPUT_PARAMETER, type TankRecipe, type FarmProfile } from "@/lib/thresholds"
+import { checkThresholds, checkRecipe, hasRecipe, resolvableParameters, checkAgriStops, resolvableAgriStops, planMissingInputAlerts, MISSING_INPUT_PARAMETER, type TankRecipe, type FarmProfile } from "@/lib/thresholds"
 import { PLAN_LIMITS, type Plan } from "@/lib/plans"
 import { isTestAccount } from "@/lib/mock-data"
 import { isMissingColumnError } from "@/lib/wq-source"
@@ -464,9 +464,14 @@ export async function insertWaterQuality(
   if (hasRecipe(recipe)) delete (globalValues as { salinity?: number }).salinity
   if (recipe?.target_ph != null) delete (globalValues as { ph?: number }).ph
 
+  // "정지" 사실(유량 0 = 펌프 정지)도 센서 경로와 **같이** 판정한다. 한쪽만 고치면
+  // 손으로 "유량 0" 을 적은 농가에는 알림이 안 생기는 새 비대칭이 생긴다.
+  // 농업 폼은 빈 칸을 null 로, "0" 은 0 으로 저장한다(agriNumOrNull) — 그 구별이
+  // 여기까지 와야 뜻이 있다. 새우 프로필에서는 언제나 빈 배열이다.
   const thresholdAlerts = [
     ...checkThresholds(globalValues, profile),
     ...checkRecipe({ conductivity: values.conductivity ?? undefined, ph: values.ph }, recipe),
+    ...checkAgriStops({ flow_rate: values.flow_rate ?? null }, profile),
   ]
   // 같은 항목이 아직 열려 있으면 새 줄을 만들지 않고 그 줄을 갱신한다.
   // 센서 경로(app/api/sensors/data/route.ts)와 **같은 규칙**이다.
@@ -527,6 +532,9 @@ export async function insertWaterQuality(
   if (recipe?.target_ph != null && values.ph !== 0 && !stillBad.has("pH")) {
     recovered.push("pH")
   }
+  // 펌프가 다시 돌면(유량 > 0) "정지" 알림을 닫는다 — 판정과 같은 조건.
+  recovered.push(...resolvableAgriStops({ flow_rate: values.flow_rate ?? null }, profile)
+    .filter(p => !stillBad.has(p)))
   // 기록이 다시 들어왔으니 이 수조의 입력 누락 알림도 닫는다. 주기 판정
   // (syncMissingInputAlerts)이 돌 때까지 기다리지 않는다 — 방금 입력한 사람의
   // 화면에 "기록이 없습니다" 가 그대로 남아 있으면 안 된다. 아래 한 번의

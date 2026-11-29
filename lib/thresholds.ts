@@ -192,6 +192,110 @@ export function resolvableParameters(
     .map(([param]) => alertParameterKey(param))
 }
 
+// ── 농업: "정지"는 기준선이 아니라 **사실**이다 ──────────────────────────
+//
+// 유량 0 은 "순환 펌프가 멈췄다"는 뜻이다. 어느 베드에서도 정상이 아니다.
+// 그런데 위 두 함수는 이 값을 구조적으로 두 번 놓친다.
+//   (1) `value === 0` 가드가 **모든 항목의 0** 을 "안 쟀다"로 건너뛴다.
+//   (2) 밴드 표(AGRI_THRESHOLDS)에 없는 항목은 아예 보지 않는다.
+// 그래서 화면(getAgriStatus)은 유량 0 을 위험으로 칠하는데 알림은 생기지 않았다.
+// 농가가 화면을 안 보고 있으면 펌프가 밤새 멈춰도 아무 통보가 없다.
+//
+// **이 구멍을 밴드 표로 막지 않는다.** `flow_rate: { warning: { min: 1 } }` 은
+// "유량 1 미만은 이상"이라는 **전역 기준선**이고, 정상 유량은 베드 규모·배관
+// 길이마다 달라 그런 숫자는 존재하지 않는다(AGRI_PARAMS·AGRI_QUALITY_STANDARDS 에
+// 유량 기준이 없는 것과 같은 이유). 0 가드를 전역으로 푸는 것도 안 된다 —
+// 새우 쪽에서 안 적은 항목 전부가 그 순간 위험이 된다.
+//
+// 대신 **사실만** 적는다. 아래 표에 들어갈 조건은 둘이고 둘 다 필요하다.
+//   · 그 항목에서 0 이 실측이다 — AGRI_ZERO_MEANING(agri-standards.ts)의 "measured".
+//     유량·차압이 여기 해당한다(nullable 컬럼이고 빈 칸은 null 로 저장된다).
+//   · 그 0 자체가 비정상이다 — 유량만 그렇다. 차압 0 은 정상 운전이고
+//     막힘은 차압이 **오를** 때 생긴다. 그래서 표에 유량 한 줄만 있다.
+//
+// 즉 이것은 "유량이 5 미만이면 이상"이라는 **기준**이 아니라 "유량 0 = 펌프 정지"
+// 라는 **사실**이다. 화면 판정(getAgriStatus)도 이 표를 읽는다 — 화면은 항목별로
+// 0 을 가르고 알림은 전역으로 버리던 그 비대칭이 이 구멍의 정체였으므로,
+// 두 쪽이 같은 표 하나를 보게 두어야 다시 벌어지지 않는다.
+const AGRI_ZERO_STOP = {
+  flow_rate: {
+    /** 알림 행의 저장 키(= 식별자). 임계·추세·입력누락 키와 겹치지 않아야 한다. */
+    parameter: "유량 정지",
+    label: "유량",
+    unit: "L/min",
+    fact: "순환 펌프 정지(양액이 흐르지 않습니다)",
+  },
+} as const
+
+/** 0 이 "정지"를 뜻하는 항목의 컬럼 키. */
+export type AgriStopKey = keyof typeof AGRI_ZERO_STOP
+
+/** 이 항목에서 0 이 "정지"라는 사실인가(농업). 화면 판정도 이 함수로 묻는다. */
+export function agriZeroIsStop(key: string): key is AgriStopKey {
+  return key in AGRI_ZERO_STOP
+}
+
+/** "정지" 알림이 쓸 수 있는 저장 키 전부. 기준줄 제외·복귀 처리가 이 목록을 쓴다. */
+export const AGRI_STOP_PARAMETERS: readonly string[] =
+  Object.values(AGRI_ZERO_STOP).map(s => s.parameter)
+
+const AGRI_STOP_PARAMETER_SET = new Set(AGRI_STOP_PARAMETERS)
+
+/** "정지" 사실을 알림으로.
+ *
+ *  **새우 프로필에서는 언제나 빈 배열이다** — 이 판정은 농업 전용이고,
+ *  checkThresholds·resolvableParameters 는 한 글자도 바뀌지 않았다.
+ *
+ *  checkThresholds 와 합쳐 두지 않은 이유: 저쪽은 밴드 표(min/max)로 도는 함수다.
+ *  여기에 끼워 넣으려면 표에 없는 특례 분기를 그 루프 안에 심어야 하고, 그러면
+ *  "이 표가 농업 판정의 유일한 숫자다"라는 표의 뜻이 깨진다. 함수를 가르면
+ *  새우 무변이 읽기만으로 증명된다. */
+export function checkAgriStops(
+  values: Partial<Record<AgriStopKey, number | null>>,
+  profile: FarmProfile = "shrimp",
+): ThresholdAlert[] {
+  if (profile !== "agriculture") return []
+  const alerts: ThresholdAlert[] = []
+  for (const key of Object.keys(AGRI_ZERO_STOP) as AgriStopKey[]) {
+    const value = values[key]
+    // 값이 없으면(null·undefined) 판정하지 않는다 — 유량계가 없는 베드다.
+    // 0 **만** 사실이다. 0 이 아닌 유량에는 아무 말도 하지 않는다(기준이 없다).
+    if (typeof value !== "number" || value !== 0) continue
+    const stop = AGRI_ZERO_STOP[key]
+    alerts.push({
+      parameter: stop.parameter,
+      value: 0,
+      // 넘어선 선이 없다. 0 은 이 표의 "기준 없음" 자리이고(추세 알림과 같다),
+      // hasThresholdLine 이 화면에서 「측정값 / 기준」 줄을 떼어 둔다.
+      threshold: 0,
+      type: "danger",
+      message: `${stop.label} 0 ${stop.unit} — ${stop.fact}`,
+    })
+  }
+  return alerts
+}
+
+/** 정지가 풀려 닫아야 할 "정지" 알림 키.
+ *
+ *  판정(checkAgriStops)과 **같은 조건**으로 고른다 — 비대칭이면 유량계가 빠진
+ *  수신 한 줄에 열려 있던 펌프 정지 알림이 조용히 닫힌다. 그래서 같은 파일에 둔다.
+ *
+ *  농장 유형을 새우로 되돌리면 열려 있던 "정지" 알림은 닫히지 않고 남는다 —
+ *  레시피 알림(EC·pH)이 이미 같은 성질이고, 판정 축이 farms.farm_type 하나라는
+ *  규칙(설계서 3-5)의 대가다. 사람이 알림함에서 직접 닫는다. */
+export function resolvableAgriStops(
+  values: Partial<Record<AgriStopKey, number | null>>,
+  profile: FarmProfile = "shrimp",
+): string[] {
+  if (profile !== "agriculture") return []
+  return (Object.keys(AGRI_ZERO_STOP) as AgriStopKey[])
+    .filter(key => {
+      const value = values[key]
+      return typeof value === "number" && Number.isFinite(value) && value !== 0
+    })
+    .map(key => AGRI_ZERO_STOP[key].parameter)
+}
+
 // ── 베드별 양액 레시피 이탈 판정 (농업 모드) ─────────────────────────────
 //
 // 위 WQ_THRESHOLDS 는 흰다리새우 해수 기준 전역 상수다. 레시피는 그 첫 번째
@@ -645,10 +749,13 @@ export const MISSING_INPUT_PARAMETER = "입력 누락"
  *     찍으면 "측정값 96 / 기준 72" 가 되어 수질 수치로 읽힌다.
  *   · **추세 알림** — 넘어선 선이 애초에 없다(threshold 0). "기준: 0" 은
  *     기준이 0 이라는 말로 읽혀, 멀쩡한 값이 0 을 넘겨 경고가 난 것처럼 보인다.
+ *   · **"정지" 알림**(유량 정지) — 같은 이유다. 이것은 기준을 넘은 값이 아니라
+ *     사실이고, "측정값 0 / 기준 0" 은 읽는 사람에게 아무 뜻이 없다.
  *
  *  화면마다 조건을 따로 적으면 한쪽만 고쳐져 어긋나므로 판정과 같은 파일에 둔다. */
 export function hasThresholdLine(parameter: string): boolean {
   return parameter !== MISSING_INPUT_PARAMETER && !parameter.endsWith(TREND_SUFFIX)
+    && !AGRI_STOP_PARAMETER_SET.has(parameter)
 }
 
 export interface MissingInputAlert {
