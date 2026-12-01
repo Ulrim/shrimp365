@@ -13,6 +13,14 @@ export interface AgriNavDict {
   recordMeasure: string
   /** `/farm365/record/journal` — 영농 일지 쓰기. */
   recordJournal: string
+  /** `/farm365/record/orders` — 발주 입력(수요 예측의 입력). */
+  recordOrders: string
+  /** `/farm365/forecast` — 수요 예측. */
+  forecast: string
+  /** 검색 패널 설명 — 수요 예측. */
+  forecastDesc: string
+  /** 검색 패널 설명 — 발주 입력. */
+  recordOrdersDesc: string
   /** `/farm365/dashboard` — 모니터링. */
   dashboard: string
   /** `/farm365/water-quality` — 양액 관리. */
@@ -41,6 +49,10 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     record: "기록",
     recordMeasure: "측정 기록",
     recordJournal: "영농 일지",
+    recordOrders: "발주 입력",
+    forecast: "수요 예측",
+    forecastDesc: "다음 4주 수요·생산·정식 물량",
+    recordOrdersDesc: "주문 수량 입력·CSV 가져오기",
     dashboard: "모니터링",
     nutrient: "양액 관리",
     journal: "영농 일지",
@@ -57,6 +69,10 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     record: "Record",
     recordMeasure: "Measurements",
     recordJournal: "Farm journal",
+    recordOrders: "Order entry",
+    forecast: "Demand forecast",
+    forecastDesc: "Next 4 weeks of demand, production & planting",
+    recordOrdersDesc: "Enter order quantities · CSV import",
     dashboard: "Monitoring",
     nutrient: "Nutrient solution",
     journal: "Farm journal",
@@ -73,6 +89,10 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     record: "Ghi chép",
     recordMeasure: "Ghi số đo",
     recordJournal: "Nhật ký canh tác",
+    recordOrders: "Nhập đơn hàng",
+    forecast: "Dự báo nhu cầu",
+    forecastDesc: "Nhu cầu, sản xuất & lượng trồng 4 tuần tới",
+    recordOrdersDesc: "Nhập số lượng đặt · nhập CSV",
     dashboard: "Giám sát",
     nutrient: "Dung dịch dinh dưỡng",
     journal: "Nhật ký canh tác",
@@ -89,6 +109,10 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     record: "Catat",
     recordMeasure: "Catatan pengukuran",
     recordJournal: "Jurnal tani",
+    recordOrders: "Catat pesanan",
+    forecast: "Prakiraan permintaan",
+    forecastDesc: "Permintaan, produksi & tanam 4 minggu ke depan",
+    recordOrdersDesc: "Isi jumlah pesanan · impor CSV",
     dashboard: "Pemantauan",
     nutrient: "Larutan nutrisi",
     journal: "Jurnal tani",

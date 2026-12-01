@@ -12,7 +12,7 @@ import {
   Home, LayoutDashboard, Droplets, BookOpen, Building2,
   BrainCircuit, BarChart3, Settings, LogOut,
   ChevronLeft, ChevronRight, Leaf, FlaskConical, Package, ShieldCheck,
-  ClipboardList, HelpCircle, MessageSquare, Layers, Video, Beaker, HardHat,
+  ClipboardList, HelpCircle, MessageSquare, Layers, Video, Beaker, HardHat, ShoppingBasket, TrendingUp,
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { SettingsPanel } from "@/components/layout/settings-panel"
@@ -94,10 +94,12 @@ export function Sidebar() {
   const AGRI_RECORD_NAV = [
     { href: "/farm365/record/water-quality", icon: Beaker,        label: agri.nav.recordMeasure },
     { href: "/farm365/record/journal",       icon: ClipboardList, label: agri.nav.recordJournal },
+    { href: "/farm365/record/orders",        icon: ShoppingBasket, label: agri.nav.recordOrders },
   ]
 
   const AGRI_MONITOR_NAV = [
     { href: "/farm365/dashboard",     icon: LayoutDashboard, label: agri.nav.dashboard },
+    { href: "/farm365/forecast",      icon: TrendingUp,      label: agri.nav.forecast },
     { href: "/farm365/water-quality", icon: Droplets,        label: agri.nav.nutrient },
     { href: "/farm365/journal",       icon: BookOpen,        label: agri.nav.journal },
     { href: "/farm365/farms",         icon: Building2,       label: agri.nav.farms },

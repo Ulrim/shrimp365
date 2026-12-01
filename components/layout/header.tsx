@@ -34,6 +34,8 @@ export function Header() {
     "/record":                  agri.nav.record,
     "/record/water-quality":    agri.nav.recordMeasure,
     "/record/journal":          agri.nav.recordJournal,
+    "/record/orders":           agri.nav.recordOrders,
+    "/forecast":                agri.nav.forecast,
     "/dashboard":               agri.nav.dashboard,
     "/water-quality":           agri.nav.nutrient,
     "/journal":                 agri.nav.journal,

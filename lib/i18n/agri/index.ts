@@ -15,6 +15,7 @@ import { agriJournal, type AgriJournalDict } from "./journal"
 import { agriFarms, type AgriFarmsDict } from "./farms"
 import { agriOpenfield, type AgriOpenfieldDict } from "./openfield"
 import { agriEnvironment, type AgriEnvironmentDict } from "./environment"
+import { agriForecast, type AgriForecastDict } from "./forecast"
 
 export interface AgriDict {
   common: AgriCommonDict
@@ -29,6 +30,8 @@ export interface AgriDict {
   openfield: AgriOpenfieldDict
   /** 환경·기상 카드(지그비 온습도·토양, 기상센서) — lib/env-params.ts */
   environment: AgriEnvironmentDict
+  /** 수요 예측·발주 입력·홈 예측 카드 — lib/agri-forecast */
+  forecast: AgriForecastDict
 }
 
 export function agriDict(locale: Locale): AgriDict {
@@ -43,5 +46,6 @@ export function agriDict(locale: Locale): AgriDict {
     farms: agriFarms[locale],
     openfield: agriOpenfield[locale],
     environment: agriEnvironment[locale],
+    forecast: agriForecast[locale],
   }
 }

@@ -17,6 +17,7 @@ import { useAutoRefresh } from "@/lib/use-auto-refresh"
 import { AdSlot } from "@/components/ads/ad-slot"
 import { AgriEmptyState } from "@/components/agri/agri-empty-state"
 import { AgriSpinner, AgriLoadError } from "@/components/agri/agri-load-state"
+import { AgriForecastHomeCard } from "@/components/agri/forecast/agri-forecast-home-card"
 import { Building2, ClipboardList, BarChart3, AlertTriangle, CheckCircle2, Activity } from "lucide-react"
 import type { Tank, Alert } from "@/types"
 
@@ -159,6 +160,9 @@ export function AgriHomeView() {
             )}
           </div>
         )}
+
+        {/* 다음 주 예상 수요 — 홈이 다 그려진 뒤 따로 불러온다(느리거나 실패해도 홈은 그대로). */}
+        {data.agriFarmCount > 0 && !mock && <AgriForecastHomeCard />}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Link

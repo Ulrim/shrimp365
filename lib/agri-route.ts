@@ -30,9 +30,15 @@ export const AGRI_ROUTES = [
   "/water-quality",
   "/journal",
   "/farms",
+  "/forecast",
+  "/record/orders",
 ] as const
 
 const AGRI_ROUTE_SET: ReadonlySet<string> = new Set(AGRI_ROUTES)
+
+/** AGRI_ROUTES 중 새우 쪽에 짝이 없는 화면(수요 예측·발주 입력). 새우로 전환하면 새우 홈으로 간다 —
+ *  짝 주소(`/forecast`)로 보내면 404 가 되기 때문이다. */
+export const AGRI_ONLY_ROUTES: ReadonlySet<string> = new Set(["/forecast", "/record/orders"])
 
 /** 쿼리스트링·해시를 뗀 경로 부분만 돌려준다. `/water-quality?tank=1` → `/water-quality` */
 function pathOnly(href: string): string {
@@ -74,13 +80,13 @@ export function modeOfPath(pathname: string): UiMode {
 
 /** 지금 화면의 상대 모드 주소.
  *  - `/dashboard` ↔ `/farm365/dashboard` — AGRI_ROUTES 에 있으면 1:1 로 맞물린다.
- *  - 상대편에 없는 화면(`/production`, `/vision` …)이면 그쪽 홈으로 간다.
+ *  - 상대편에 없는 화면(`/production`, `/vision` …, 농업 전용 `/forecast` …)이면 그쪽 홈으로 간다.
  *  - 이미 같은 모드면 그대로 돌려준다(쿼리스트링은 떼지 않는다). */
 export function counterpartHref(pathname: string, to: UiMode): string {
   const current = modeOfPath(pathname)
   if (current === to) return pathname
   const base = stripAgriPrefix(pathOnly(pathname))
-  const known = AGRI_ROUTE_SET.has(base) ? base : "/home"
+  const known = AGRI_ROUTE_SET.has(base) && !(to === "shrimp" && AGRI_ONLY_ROUTES.has(base)) ? base : "/home"
   return to === "agriculture" ? AGRI_PREFIX + known : known
 }
 
