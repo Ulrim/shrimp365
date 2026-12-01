@@ -119,6 +119,31 @@ export function regionOf(lat: number | null | undefined, lon: number | null | un
   return `${lat.toFixed(1)},${lon.toFixed(1)}`
 }
 
+// ── 1000행 넘게 읽기 ─────────────────────────────────────────────────────
+
+/** PostgREST 는 한 번에 최대 1000행을 준다(lib/db.ts 참고). 넘으면 잘린 채로 조용히 온다 —
+ *  발주 이력이 잘리면 최근 주가 0 이 되어 예측이 틀린다. 1000행씩 끝까지 읽는다.
+ *  build 는 정렬까지 건 질의를 돌려줘야 한다(쪽마다 순서가 같아야 한다). */
+const PAGE = 1000
+async function fetchAll<T>(build: () => { range(from: number, to: number): PromiseLike<{ data: unknown; error: unknown }> }): Promise<T[]> {
+  const out: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await build().range(from, from + PAGE - 1)
+    if (error) throw error
+    const rows = (data ?? []) as T[]
+    out.push(...rows)
+    if (rows.length < PAGE) return out
+  }
+}
+
+/** 품목의 발주 전부(날짜순). */
+export async function loadOrders(db: SupabaseClient, productId: string) {
+  const rows = await fetchAll<{ ordered_at: string; quantity: number | string }>(() =>
+    db.from("agri_orders").select("ordered_at,quantity").eq("product_id", productId)
+      .order("ordered_at").order("id"))
+  return rows.map((o) => ({ date: String(o.ordered_at), quantity: Number(o.quantity) }))
+}
+
 // ── 외부 지표를 주 단위로 ────────────────────────────────────────────────
 
 interface DailyRow { date: string }
@@ -142,28 +167,33 @@ export async function loadExternal(
   const fromDay = weekStart(from)
   const toDay = addDays(weekStart(to), 6)
 
-  const [cal, weather, points, market, search] = await Promise.all([
-    db.from("ext_calendar").select("date,is_holiday,holiday_name").gte("date", fromDay).lte("date", toDay),
+  // 날씨는 3년이면 1000일을 넘는다 — 모두 끝까지 읽는다.
+  const [calRows, weatherRows, pts, marketRows, searchRows] = await Promise.all([
+    fetchAll<{ date: string; is_holiday: boolean; holiday_name: string | null }>(() =>
+      db.from("ext_calendar").select("date,is_holiday,holiday_name").gte("date", fromDay).lte("date", toDay).order("date")),
     region
-      ? db.from("ext_weather_daily").select("date,tavg,rain").eq("region", region).gte("date", fromDay).lte("date", toDay)
-      : Promise.resolve({ data: [], error: null }),
-    db.from("agri_indicator_points").select("indicator,date,value").eq("product_id", product.id)
-      .gte("date", fromDay).lte("date", toDay),
+      ? fetchAll<{ date: string; tavg: number | null; rain: number | null }>(() =>
+          db.from("ext_weather_daily").select("date,tavg,rain").eq("region", region)
+            .gte("date", fromDay).lte("date", toDay).order("date").order("source"))
+      : Promise.resolve([]),
+    fetchAll<{ indicator: string; date: string; value: number }>(() =>
+      db.from("agri_indicator_points").select("indicator,date,value").eq("product_id", product.id)
+        .gte("date", fromDay).lte("date", toDay).order("date").order("indicator")),
     product.external_item_code
-      ? db.from("ext_market_daily").select("date,wholesale_price,volume").eq("item_code", product.external_item_code)
-          .gte("date", fromDay).lte("date", toDay)
-      : Promise.resolve({ data: [], error: null }),
+      ? fetchAll<{ date: string; wholesale_price: number | null; volume: number | null }>(() =>
+          db.from("ext_market_daily").select("date,wholesale_price,volume").eq("item_code", product.external_item_code!)
+            .gte("date", fromDay).lte("date", toDay).order("date").order("source"))
+      : Promise.resolve([]),
     product.search_keywords.length
-      ? db.from("ext_search_trend").select("keyword,week_start,ratio").in("keyword", product.search_keywords)
-          .gte("week_start", fromDay).lte("week_start", toDay)
-      : Promise.resolve({ data: [], error: null }),
+      ? fetchAll<{ keyword: string; week_start: string; ratio: number }>(() =>
+          db.from("ext_search_trend").select("keyword,week_start,ratio").in("keyword", product.search_keywords)
+            .gte("week_start", fromDay).lte("week_start", toDay).order("week_start").order("keyword"))
+      : Promise.resolve([]),
   ])
 
-  const calWeeks = groupByWeek((cal.data ?? []) as { date: string; is_holiday: boolean; holiday_name: string | null }[])
-  const weatherWeeks = groupByWeek((weather.data ?? []) as { date: string; tavg: number | null; rain: number | null }[])
-  const pts = (points.data ?? []) as { indicator: string; date: string; value: number }[]
-  const marketWeeks = groupByWeek((market.data ?? []) as { date: string; wholesale_price: number | null; volume: number | null }[])
-  const searchRows = (search.data ?? []) as { keyword: string; week_start: string; ratio: number }[]
+  const calWeeks = groupByWeek(calRows)
+  const weatherWeeks = groupByWeek(weatherRows)
+  const marketWeeks = groupByWeek(marketRows)
 
   const pick = (indicator: string) => groupByWeek(pts.filter((p) => p.indicator === indicator))
   const upPrice = pick("wholesale_price")
@@ -208,10 +238,7 @@ async function farmRegion(db: SupabaseClient, farmId: string): Promise<string | 
 export async function runAndStore(
   db: SupabaseClient, product: ProductRow, trigger: "cron" | "manual", today = todayInSeoul(),
 ): Promise<{ runId: string | null; result: ForecastResult }> {
-  const { data: orderRows, error } = await db.from("agri_orders")
-    .select("ordered_at,quantity").eq("product_id", product.id).order("ordered_at")
-  if (error) throw error
-  const orders = (orderRows ?? []).map((o) => ({ date: String(o.ordered_at), quantity: Number(o.quantity) }))
+  const orders = await loadOrders(db, product.id)
 
   const region = await farmRegion(db, product.farm_id)
   const first = orders[0]?.date ?? addWeeks(today, -FORECAST_CONFIG.historyWeeksShown)
@@ -254,7 +281,8 @@ export async function runAndStore(
 
 /** 화면에 줄 것 — 최신 예측(발주가 그 뒤로 바뀌었으면 새로 계산), 공급, 외부 지표, 수집 상태. */
 export async function forecastView(
-  db: SupabaseClient, product: ProductRow & { bed_ids: string[] }, options: { canWrite: boolean },
+  db: SupabaseClient, product: ProductRow & { bed_ids: string[] },
+  options: { canWrite: boolean; light?: boolean },
 ): Promise<ForecastView> {
   const today = todayInSeoul()
   const [{ data: lastRun }, { data: lastOrder }] = await Promise.all([
@@ -283,9 +311,7 @@ export async function forecastView(
   if (!result) {
     // 열람자(쓰기 불가)이거나 저장본이 최신이면 — 같은 입력이므로 계산 결과는 같다.
     // 화면의 이력·외부 지표를 채우려고 저장하지 않고 한 번 더 돈다.
-    const { data: orderRows } = await db.from("agri_orders").select("ordered_at,quantity")
-      .eq("product_id", product.id).order("ordered_at")
-    const orders = (orderRows ?? []).map((o) => ({ date: String(o.ordered_at), quantity: Number(o.quantity) }))
+    const orders = await loadOrders(db, product.id)
     const region = await farmRegion(db, product.farm_id)
     const first = orders[0]?.date ?? addWeeks(today, -FORECAST_CONFIG.historyWeeksShown)
     const external = await loadExternal(db, product, region, first, addWeeks(today, FORECAST_CONFIG.horizonWeeks + 1))
@@ -318,26 +344,36 @@ export async function forecastView(
   const supply = supplyByWeek({ kind: product.kind, weeks: futureWeeks, beds, bedYield: product.bed_yield, cycleDays: product.cycle_days })
   const gap = gapByWeek(product.kind, result.forecast, supply, futureWeeks)
 
+  // 요약(홈 카드·어드바이저)에는 외부 지표 차트·수집 기록이 필요 없다 — 읽지 않는다.
+  if (options.light) {
+    return {
+      product, result, runAt, runId, supply, gap,
+      indicators: { weeks: [], wholesalePrice: [], volume: [], searchRatio: [], tavg: [], holiday: [] },
+      collected: [], uploads: [],
+    }
+  }
+
   // 외부 지표 작은 차트 — 최근 26주 + 예측 4주
   const indFrom = addWeeks(result.firstForecastWeek, -FORECAST_CONFIG.historyWeeksShown)
   const indTo = addWeeks(result.firstForecastWeek, FORECAST_CONFIG.horizonWeeks - 1)
   const region = await farmRegion(db, product.farm_id)
   const ext = await loadExternal(db, product, region, indFrom, indTo)
 
-  const [{ data: logs }, { data: uploadRows }] = await Promise.all([
+  const [{ data: logs }, ...uploadCounts] = await Promise.all([
     db.from("ext_collect_log").select("job,started_at,ok,message").order("started_at", { ascending: false }).limit(20),
-    db.from("agri_indicator_points").select("indicator,date").eq("product_id", product.id)
-      .order("date", { ascending: false }).limit(2000),
+    // 지표마다 개수와 마지막 날짜 — 행을 다 읽지 않는다.
+    ...(["wholesale_price", "retail_price", "volume", "search"] as const).map(async (indicator) => {
+      const { data, count } = await db.from("agri_indicator_points").select("date", { count: "exact" })
+        .eq("product_id", product.id).eq("indicator", indicator).order("date", { ascending: false }).limit(1)
+      return { indicator, last: (data?.[0] as { date?: string } | undefined)?.date ?? null, count: count ?? 0 }
+    }),
   ])
   const collected: ForecastView["collected"] = []
   for (const l of (logs ?? []) as { job: string; started_at: string; ok: boolean; message: string | null }[]) {
     if (!collected.some((c) => c.job === l.job)) collected.push({ job: l.job, at: l.started_at, ok: l.ok, message: l.message })
   }
-  const uploads = new Map<string, { last: string; count: number }>()
-  for (const u of (uploadRows ?? []) as { indicator: string; date: string }[]) {
-    const cur = uploads.get(u.indicator)
-    if (cur) cur.count++; else uploads.set(u.indicator, { last: String(u.date), count: 1 })
-  }
+  const uploads = uploadCounts.filter((u) => u.count > 0 && u.last)
+    .map((u) => ({ indicator: u.indicator, last: String(u.last), count: u.count }))
 
   return {
     product, result, runAt, runId, supply, gap,
@@ -350,7 +386,7 @@ export async function forecastView(
       holiday: ext.map((e) => (e.holiday ? e.holidayName : null)),
     },
     collected,
-    uploads: [...uploads.entries()].map(([indicator, v]) => ({ indicator, ...v })),
+    uploads,
   }
 }
 

@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
     const { data, error } = await supabase.from("agri_orders")
       .insert({ ...checked.order, farm_id: product.farm_id, source: "manual" }).select("id").single()
     if (error) {
-      if (error.code === "23505") throw new HttpError(409, "같은 주문번호의 발주가 이미 있습니다.")
+      if (error.code === "23505") throw new HttpError(409, "같은 주문번호·품목의 발주가 이미 있습니다.")
       throw error
     }
     await refresh(supabase, product.id)
@@ -78,7 +78,7 @@ export async function PATCH(req: NextRequest) {
     }
     const { error } = await supabase.from("agri_orders").update(checked.order).eq("id", id)
     if (error) {
-      if (error.code === "23505") throw new HttpError(409, "같은 주문번호의 발주가 이미 있습니다.")
+      if (error.code === "23505") throw new HttpError(409, "같은 주문번호·품목의 발주가 이미 있습니다.")
       throw error
     }
     await refresh(supabase, product.id)

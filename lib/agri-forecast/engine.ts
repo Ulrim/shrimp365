@@ -24,10 +24,13 @@ export interface ForecastInput {
   horizon?: number
 }
 
-/** 데이터 양에 따른 단계와 후보 모델. */
-export function tierOf(historyWeeks: number): ForecastTier {
-  if (historyWeeks < FORECAST_CONFIG.minWeeksBasic) return "insufficient"
-  if (historyWeeks < FORECAST_CONFIG.minWeeksFull) return "basic"
+/**
+ * 데이터 양에 따른 단계. 기간이 아니라 **발주가 실제로 있던 주**를 센다 — 8주 전에 한 건
+ * 적고 그 뒤로 비어 있으면 '8주 이력'이 아니다(그대로 두면 예측 0 이 나온다).
+ */
+export function tierOf(dataWeeks: number): ForecastTier {
+  if (dataWeeks < FORECAST_CONFIG.minWeeksBasic) return "insufficient"
+  if (dataWeeks < FORECAST_CONFIG.minWeeksFull) return "basic"
   return "full"
 }
 
@@ -176,7 +179,7 @@ export function runForecast(input: ForecastInput): ForecastResult {
   const { weeks, y, empty, lastComplete } = weeklySeries(input.orders, input.today)
   const firstForecastWeek = addWeeks(lastComplete, 1)
   const future = Array.from({ length: horizon }, (_, i) => addWeeks(firstForecastWeek, i))
-  const tier = tierOf(weeks.length)
+  const tier = tierOf(weeks.length - empty.length)
   const recentAverage = y.length ? y.slice(-4).reduce((s, v) => s + v, 0) / Math.min(4, y.length) : null
   const reference = referenceDrivers(byWeek, lastComplete, future)
   const history = weeks.map((week, i) => ({ week, qty: y[i] }))
@@ -190,15 +193,28 @@ export function runForecast(input: ForecastInput): ForecastResult {
   const candidates = candidatesFor(tier, weeks.length)
   if (!candidates.length) return empty_
 
-  // 모든 후보를 같은 시점들에서 잰다 — 시점이 다르면 오차를 비교할 수 없다.
-  const firstOrigin = Math.max(6, ...candidates.map((m) => m.minHistory))
-  const runs = candidates.map((m) => {
+  // 후보들을 같은 시점들에서 잰다 — 시점이 다르면 오차를 비교할 수 없다.
+  // 계절 모델(104주부터)은 따로 잰다. 함께 재면 공통 시점이 104주부터로 밀려 모든 후보의
+  // 비교가 몇 점으로 줄어든다. 계절 모델은 자기 시점들에서 그때까지의 승자와 기준선을
+  // 함께 다시 재어, 둘 다 이길 때만 고른다.
+  const seasonal = candidates.find((m) => m.name === "holt_winters")
+  const regular = candidates.filter((m) => m !== seasonal)
+  const firstOrigin = Math.max(6, ...regular.map((m) => m.minHistory))
+  const runs = regular.map((m) => {
     const points = backtest(m, y, weeks, byWeek, firstOrigin, horizon)
     return { model: m, points, score: score(m.name, points) }
   })
   const base = runs.find((r) => r.model.name === "baseline")!
   const best = runs.reduce((a, b) => (b.score.mae < a.score.mae ? b : a), base)
-  const chosen = best.score.mae < base.score.mae ? best : base
+  let chosen = best.score.mae < base.score.mae ? best : base
+  if (seasonal) {
+    const from = Math.max(firstOrigin, seasonal.minHistory)
+    const points = backtest(seasonal, y, weeks, byWeek, from, horizon)
+    const hw = { model: seasonal, points, score: score(seasonal.name, points) }
+    const rivals = [base, chosen].map((r) => score(r.model.name, r.points.filter((p) => p.origin >= from)))
+    runs.push(hw)
+    if (points.length && rivals.every((s) => hw.score.mae < s.mae)) chosen = hw
+  }
   const fellBackToBaseline = chosen === base && runs.length > 1
 
   // 고른 모델을 전체 이력에 맞춰 예측한다. 예측 시점(첫 예측 주) 이후의 외부 지표는 달력만.

@@ -132,7 +132,11 @@ export async function collectWeather(db: SupabaseClient, regions: string[], toda
         .eq("region", region).eq("source", "open-meteo").lte("date", addDays(today, -ARCHIVE_LAG_DAYS))
         .order("date", { ascending: false }).limit(1).maybeSingle()
       const archiveEnd = addDays(today, -ARCHIVE_LAG_DAYS)
-      const archiveStart = last?.date ? addDays(String(last.date), 1) : addDays(today, -WEATHER_BACKFILL_DAYS)
+      // 저장된 최근 값은 예보 API 에서 온 것일 수 있다. 마지막 2주는 매번 과거 자료(archive)로
+      // 다시 받아 덮는다 — 그래야 예보값이 확정값으로 바뀐다.
+      const refreshFrom = addDays(archiveEnd, -14)
+      const nextDay = last?.date ? addDays(String(last.date), 1) : addDays(today, -WEATHER_BACKFILL_DAYS)
+      const archiveStart = nextDay < refreshFrom ? nextDay : refreshFrom
       let rows: ReturnType<typeof parseOpenMeteo> = []
       if (archiveStart <= archiveEnd) {
         const q = new URLSearchParams({ latitude: lat, longitude: lon, start_date: archiveStart, end_date: archiveEnd, daily: DAILY, timezone: "Asia/Seoul" })

@@ -44,6 +44,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function normalizeDate(raw: unknown): string | null {
   if (typeof raw !== "string" && typeof raw !== "number") return null
   const s = String(raw).trim()
+  // 시간대가 붙은 시각(2026-11-29T20:00:00Z, +00:00)은 한국 날짜로 옮긴다.
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(s)) {
+    const t = Date.parse(s)
+    if (Number.isFinite(t)) return new Date(t + 9 * 3_600_000).toISOString().slice(0, 10)
+  }
   let m = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?:[ T].*)?\.?$/.exec(s)
   if (!m) m = /^(\d{4})(\d{2})(\d{2})$/.exec(s)
   if (!m) return null
@@ -98,7 +103,8 @@ export function normalizeOrder(input: OrderInput, today: string):
 
 /** 같은 발주로 볼 열쇠 — 주문번호가 있으면 그것, 없으면 품목·날짜·수량·채널. */
 export function duplicateKey(o: Pick<CleanOrder, "product_id" | "ordered_at" | "quantity" | "channel" | "external_ref">): string {
-  if (o.external_ref) return `ref:${o.external_ref}`
+  // 주문번호 하나에 품목이 여럿 담길 수 있다 — 품목까지 묶는다(DB 유일 색인과 같다).
+  if (o.external_ref) return `ref:${o.external_ref}|${o.product_id}`
   return `row:${o.product_id}|${o.ordered_at}|${o.quantity}|${o.channel ?? ""}`
 }
 
@@ -107,7 +113,7 @@ export function duplicateKey(o: Pick<CleanOrder, "product_id" | "ordered_at" | "
 /** RFC 4180 CSV 읽기 — 따옴표 안의 쉼표·줄바꿈, BOM, 쉼표/탭/세미콜론 구분자. */
 export function parseCsv(textIn: string): string[][] {
   const textBody = textIn.replace(/^﻿/, "")
-  const firstLine = textBody.split(/\r?\n/, 1)[0] ?? ""
+  const firstLine = (textBody.split(/\r?\n/, 1)[0] ?? "").replace(/"[^"]*"/g, "")   // 따옴표 안은 세지 않는다
   const delimiter = [",", "\t", ";"].reduce((best, d) =>
     firstLine.split(d).length > firstLine.split(best).length ? d : best, ",")
   const rows: string[][] = []
@@ -148,13 +154,18 @@ export function guessOrderColumns(header: string[]): Partial<Record<OrderColumn,
     ["ordered_at", /(발주일|주문일|결제일|날짜|일자|date)/i],
     ["quantity", /(수량|개수|qty|quantity)/i],
     ["unit_price", /(단가|판매가|가격|price)/i],
-    ["product", /(품목|상품명|상품|제품|product|item)/i],
+    // '상품주문번호'·'주문번호'는 상품 열이 아니다
+    ["product", /^(?!.*번호)(?!.*(no|id|number)$).*(품목|상품명|상품|제품|product|item)/i],
     ["channel", /(채널|판매처|channel)/i],
     ["customer_type", /(고객|거래처|customer)/i],
     ["note", /(메모|비고|note|memo)/i],
   ]
   const out: Partial<Record<OrderColumn, number>> = {}
+  // 스마트스토어는 '주문번호'(한 주문)와 '상품주문번호'(한 줄)를 함께 준다. 줄마다 다른 쪽이 중복을 바로 가린다.
+  const line = header.findIndex((h) => /상품\s*주문\s*번호/.test(h))
+  if (line >= 0) out.external_ref = line
   header.forEach((h, i) => {
+    if (i === line) return
     for (const [col, re] of rules) {
       if (out[col] === undefined && re.test(h)) { out[col] = i; break }
     }

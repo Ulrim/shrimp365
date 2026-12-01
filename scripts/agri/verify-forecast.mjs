@@ -128,6 +128,21 @@ try {
     assert.equal(r.forecast.length, FORECAST_CONFIG.horizonWeeks)
     assert.deepEqual(r.candidates.map((c) => c.model).sort(), ["baseline", "holt", "ses"])
   })
+  check("기간이 아니라 발주가 있던 주를 센다 — 8주 전 한 건이면 데이터 부족", () => {
+    const r = engine.runForecast({ orders: [{ date: weeks.addDays(START, 2), quantity: 5 }], today: todayAfter(9) })
+    assert.equal(r.historyWeeks, 9)
+    assert.equal(r.tier, "insufficient")
+    assert.equal(r.forecast.length, 0)
+  })
+  check("계절 모델이 후보가 되어도 다른 후보의 백테스트가 줄지 않는다", () => {
+    const y = Array.from({ length: 106 }, (_, i) => 20 + (i % 52 >= 38 && i % 52 < 42 ? 30 : 0) + (i % 3))
+    const r = engine.runForecast({ orders: ordersFrom(y), today: todayAfter(106) })
+    const base = r.candidates.find((c) => c.model === "baseline")
+    const hw = r.candidates.find((c) => c.model === "holt_winters")
+    assert.ok(hw, "계절 모델이 후보에 있어야 한다")
+    assert.ok(base.points > 300, `baseline points ${base.points}`)
+    assert.ok(r.forecast.every((f) => f.lower !== null))
+  })
   check("26주 — 외부 변수 회귀까지 후보", () => {
     const q = Array.from({ length: 26 }, (_, i) => 20 + (i % 3))
     const r = engine.runForecast({ orders: ordersFrom(q), today: todayAfter(26) })
@@ -361,7 +376,10 @@ try {
     const a = { product_id: PID, ordered_at: "2026-11-02", quantity: 3, channel: null, external_ref: null }
     assert.equal(orders.duplicateKey(a), orders.duplicateKey({ ...a }))
     assert.notEqual(orders.duplicateKey(a), orders.duplicateKey({ ...a, quantity: 4 }))
-    assert.equal(orders.duplicateKey({ ...a, external_ref: "2026110212345" }), "ref:2026110212345")
+    // 주문번호 하나에 품목이 여럿일 수 있다 — 품목까지 묶는다
+    const r = { ...a, external_ref: "2026110212345" }
+    assert.equal(orders.duplicateKey(r), `ref:2026110212345|${PID}`)
+    assert.notEqual(orders.duplicateKey(r), orders.duplicateKey({ ...r, product_id: "99999999-2222-3333-4444-555555555555" }))
   })
   check("CSV — 따옴표 안 쉼표·줄바꿈, BOM, 탭", () => {
     const rows = orders.parseCsv('\ufeff주문일,상품명,수량,메모\r\n2026-11-02,"쪽파, 1단",3,"두 줄\n메모"\r\n\r\n2026-11-03,키트,1,""""\n')
@@ -371,6 +389,16 @@ try {
   check("CSV 머리글로 열 짐작 — 스마트스토어식 이름", () => {
     const g = orders.guessOrderColumns(["상품주문번호", "주문일시", "상품명", "수량", "판매가", "배송메모"])
     assert.deepEqual(g, { external_ref: 0, ordered_at: 1, product: 2, quantity: 3, unit_price: 4, note: 5 })
+    // '주문번호'와 '상품주문번호'가 함께 오면 줄 번호(상품주문번호)를 주문번호 열로, 상품 열로 잡지 않는다
+    const g2 = orders.guessOrderColumns(["주문번호", "상품주문번호", "결제일", "상품명", "수량"])
+    assert.deepEqual(g2, { external_ref: 1, ordered_at: 2, product: 3, quantity: 4 })
+  })
+  check("CSV — 따옴표 안의 쉼표로 구분자를 잘못 고르지 않는다", () => {
+    assert.deepEqual(orders.parseCsv('"주문일";"수량, 개"\n2026-11-02;3'), [["주문일", "수량, 개"], ["2026-11-02", "3"]])
+  })
+  check("시간대가 붙은 시각은 한국 날짜로", () => {
+    assert.equal(orders.normalizeDate("2026-11-29T20:00:00Z"), "2026-11-30")
+    assert.equal(orders.normalizeDate("2026-11-29T20:00:00+09:00"), "2026-11-29")
   })
   check("외부 지표 — 검색 관심도는 0~100", () => {
     assert.deepEqual(orders.normalizeIndicator("search", "2026-11-02", "55.5", "2026-12-01"), { date: "2026-11-02", value: 55.5 })

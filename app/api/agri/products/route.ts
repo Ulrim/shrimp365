@@ -47,9 +47,17 @@ function productFields(body: Record<string, unknown>, partial: boolean) {
   return out
 }
 
-async function setBeds(db: Awaited<ReturnType<typeof userClient>>["supabase"], productId: string, bedIds: unknown) {
+async function setBeds(
+  db: Awaited<ReturnType<typeof userClient>>["supabase"], productId: string, farmId: string, bedIds: unknown,
+) {
   if (!Array.isArray(bedIds)) return
   const ids = [...new Set(bedIds.filter((b): b is string => typeof b === "string" && UUID.test(b)))].slice(0, 200)
+  // 지우기 전에 확인한다 — 남의 베드가 섞여 넣기가 실패하면 기존 연결까지 잃는다.
+  if (ids.length) {
+    const { data: own, error: readError } = await db.from("tanks").select("id").eq("farm_id", farmId).in("id", ids)
+    if (readError) throw readError
+    if ((own ?? []).length !== ids.length) throw new HttpError(400, "이 농장의 베드만 연결할 수 있습니다.")
+  }
   const { error: delError } = await db.from("agri_product_beds").delete().eq("product_id", productId)
   if (delError) throw delError
   if (!ids.length) return
@@ -79,7 +87,7 @@ export async function POST(req: NextRequest) {
       if (error.code === "23505") throw new HttpError(409, "같은 이름의 품목이 이미 있습니다.")
       throw error
     }
-    await setBeds(supabase, data.id, body.bed_ids)
+    await setBeds(supabase, data.id, farmId, body.bed_ids)
     return Response.json({ product: await getProduct(supabase, data.id) }, { status: 201 })
   })
 }
@@ -98,7 +106,7 @@ export async function PATCH(req: NextRequest) {
         throw error
       }
     }
-    await setBeds(supabase, product.id, body.bed_ids)
+    await setBeds(supabase, product.id, product.farm_id, body.bed_ids)
     return Response.json({ product: await getProduct(supabase, product.id) })
   })
 }

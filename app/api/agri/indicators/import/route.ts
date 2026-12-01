@@ -61,6 +61,7 @@ export async function DELETE(req: NextRequest) {
     const { error } = await supabase.from("agri_indicator_points").delete()
       .eq("product_id", product.id).eq("indicator", indicator).eq("source", "upload")
     if (error) throw error
+    try { await runAndStore(supabase, product, "manual") } catch (e) { console.error("[agri-forecast] refresh after indicator delete", e) }
     return Response.json({ ok: true })
   })
 }

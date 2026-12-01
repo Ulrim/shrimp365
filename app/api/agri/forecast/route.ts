@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
     const summary = []
     for (const product of products.slice(0, 20)) {
       if (!owned.has(product.farm_id)) owned.set(product.farm_id, await ownsFarm(supabase, user.id, product.farm_id))
-      const v = await forecastView(supabase, product, { canWrite: owned.get(product.farm_id)! })
+      const v = await forecastView(supabase, product, { canWrite: owned.get(product.farm_id)!, light: true })
       const r = v.result
       const lastActual = r.history.length ? r.history[r.history.length - 1].qty : null
       summary.push({

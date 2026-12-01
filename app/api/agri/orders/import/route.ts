@@ -54,7 +54,6 @@ export async function POST(req: NextRequest) {
       if (error) throw error
       for (const o of old ?? []) {
         existing.add(duplicateKey({ ...o, quantity: Number(o.quantity) } as CleanOrder))
-        if (o.external_ref) existing.add(`ref:${o.external_ref}`)
       }
     }
     const seen = new Set<string>()
@@ -82,7 +81,7 @@ export async function POST(req: NextRequest) {
       const chunk = toInsert.slice(i, i + 500).map((r) => ({ ...r.order, farm_id: farmId, source: "csv" }))
       const { error } = await supabase.from("agri_orders").insert(chunk)
       if (error) {
-        if (error.code === "23505") throw new HttpError(409, `주문번호가 겹치는 발주가 있어 ${inserted}건까지만 올렸습니다. 미리보기를 다시 해 주세요.`)
+        if (error.code === "23505") throw new HttpError(409, `같은 주문번호·품목의 발주가 이미 있어 ${inserted}건까지만 올렸습니다. 미리보기를 다시 해 주세요.`)
         throw error
       }
       inserted += chunk.length

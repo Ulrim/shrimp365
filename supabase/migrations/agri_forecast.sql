@@ -57,10 +57,14 @@ CREATE TABLE IF NOT EXISTS public.agri_orders (
 );
 CREATE INDEX IF NOT EXISTS idx_agri_orders_product_date ON public.agri_orders(product_id, ordered_at);
 CREATE INDEX IF NOT EXISTS idx_agri_orders_farm_date ON public.agri_orders(farm_id, ordered_at DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_agri_orders_external_ref
-  ON public.agri_orders(farm_id, external_ref) WHERE external_ref IS NOT NULL;
+-- 주문번호 하나에 품목이 여럿 담길 수 있다(스마트스토어 주문 한 건에 상품 두 줄) — 품목까지 묶어 막는다.
+DROP INDEX IF EXISTS public.uq_agri_orders_external_ref;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_agri_orders_external_ref_product
+  ON public.agri_orders(farm_id, external_ref, product_id) WHERE external_ref IS NOT NULL;
 
--- 발주의 품목은 같은 농장의 것이어야 한다 — 남의 품목 id 를 넣어 섞지 못하게.
+-- 행의 품목은 행의 농장 것이어야 한다 — 남의 품목 id 를 넣어 섞지 못하게.
+-- RLS 는 farm_id 만 본다. 열람자가 자기 농장 id 로 남의 품목에 값을 붙이는 것을 이 트리거가 막는다.
+-- 발주·품목별 지표·예측 실행이 함께 쓴다(아래).
 CREATE OR REPLACE FUNCTION public.agri_orders_same_farm() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -88,6 +92,9 @@ CREATE TABLE IF NOT EXISTS public.agri_indicator_points (
   UNIQUE (product_id, indicator, date, source)
 );
 CREATE INDEX IF NOT EXISTS idx_agri_indicator_product ON public.agri_indicator_points(product_id, indicator, date);
+DROP TRIGGER IF EXISTS trg_agri_indicator_same_farm ON public.agri_indicator_points;
+CREATE TRIGGER trg_agri_indicator_same_farm BEFORE INSERT OR UPDATE ON public.agri_indicator_points
+  FOR EACH ROW EXECUTE FUNCTION public.agri_orders_same_farm();
 
 -- ── 예측 실행과 결과 ─────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS public.agri_forecast_runs (
@@ -107,6 +114,9 @@ CREATE TABLE IF NOT EXISTS public.agri_forecast_runs (
   params         jsonb NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_agri_forecast_runs_product ON public.agri_forecast_runs(product_id, run_at DESC);
+DROP TRIGGER IF EXISTS trg_agri_forecast_runs_same_farm ON public.agri_forecast_runs;
+CREATE TRIGGER trg_agri_forecast_runs_same_farm BEFORE INSERT OR UPDATE ON public.agri_forecast_runs
+  FOR EACH ROW EXECUTE FUNCTION public.agri_orders_same_farm();
 
 CREATE TABLE IF NOT EXISTS public.agri_forecasts (
   run_id      uuid NOT NULL REFERENCES public.agri_forecast_runs(id) ON DELETE CASCADE,
