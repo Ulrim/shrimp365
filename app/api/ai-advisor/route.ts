@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import OpenAI from "openai"
 import { createServerClient } from "@supabase/ssr"
+import { demandAnswer, isDemandQuestion } from "@/lib/agri-forecast/advisor"
 
 // Vercel에서 스트리밍 응답이 기본 함수 시간 제한에 잘리지 않게 한다. 셀프호스팅에서는 무해.
 export const maxDuration = 60
@@ -160,7 +161,10 @@ const SYSTEM_PROMPT = `당신은 흰다리새우(Litopenaeus vannamei) 양식 �
 - 아질산염: 0.1 mg/L 미만
 - 질산염: 20 mg/L 미만
 - 알칼리도: 100~150 mg/L CaCO₃
-- 탁도: 10 NTU 미만`
+- 탁도: 10 NTU 미만
+
+수요 예측(Farm365): 데이터에 [수요 예측] 블록이 있으면 그 줄의 숫자만 인용해 설명하세요.
+예측 수치를 새로 계산하거나 짐작하지 말고, '데이터 부족'인 품목에는 숫자를 만들어 주지 마세요.`
 
 function buildUserMessage(question: string, context: string): string {
   return context ? `[현재 양식장 데이터]\n${context}\n\n[질문]\n${question}` : question
@@ -280,6 +284,8 @@ function buildAnswer(question: string, context: string): string {
   const alertCount = alertMatch ? parseInt(alertMatch[1]) : 0
   const q = question.toLowerCase()
 
+  // 수요·발주 질문 — 계산된 예측(컨텍스트의 [수요 예측])만 옮긴다(lib/agri-forecast/advisor.ts).
+  if (isDemandQuestion(question)) return demandAnswer(ctx)
   if (q.includes("수질 이상") || q.includes("요약")) return buildSummaryResponse(ctx, tankCount, alertCount)
   if (q.includes("do") || q.includes("용존산소")) return buildDoResponse()
   if (q.includes("탁도")) return buildTurbidityResponse()

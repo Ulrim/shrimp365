@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { AlertCircle, BrainCircuit, Loader2, Send } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
+import { forecastContextBlock, type ForecastSummaryItem } from "@/lib/agri-forecast/advisor"
 import { useT } from "@/lib/i18n-context"
 import { getAlerts, getAllTanks, getFarms } from "@/lib/db"
 import { isTestAccount, MOCK_ALERTS, MOCK_FARMS, MOCK_TANKS } from "@/lib/mock-data"
@@ -283,6 +284,17 @@ export function AIAdvisorView() {
         `활성 알림 ${alerts.length}건:`,
         ...alerts.slice(0, 3).map(a => `- ${a.message}`),
       ]
+      // Farm365 농장이 있으면 계산된 수요 예측을 붙인다. 실패하면 조용히 뺀다.
+      if (!mock && farms.some(f => f.farm_type === "agriculture")) {
+        try {
+          const res = await fetch("/api/agri/forecast", { cache: "no-store" })
+          if (res.ok) {
+            const body = (await res.json()) as { products?: ForecastSummaryItem[] }
+            const block = forecastContextBlock(body.products ?? [])
+            if (block) lines.push("", block)
+          }
+        } catch { /* 예측이 없어도 질문은 보낸다 */ }
+      }
       return lines.join("\n")
     } catch {
       return undefined // 현황 조회 실패는 조용히 무시하고 컨텍스트 없이 전송

@@ -35,7 +35,7 @@ function check(name, fn) {
 try {
   execFileSync("npx", [
     "tsc",
-    ...["types", "config", "weeks", "models", "engine", "supply"].map((m) => join(ROOT, "lib/agri-forecast", `${m}.ts`)),
+    ...["types", "config", "weeks", "models", "engine", "supply", "advisor"].map((m) => join(ROOT, "lib/agri-forecast", `${m}.ts`)),
     join(ROOT, "lib/agri-orders.ts"), join(ROOT, "lib/agri-forecast-collect.ts"),
     "--outDir", outDir, "--module", "commonjs", "--target", "es2022",
     "--moduleResolution", "node", "--strict", "--skipLibCheck",
@@ -50,6 +50,7 @@ try {
   const supply = require(join(F, "supply.js"))
   const { FORECAST_CONFIG } = require(join(F, "config.js"))
   const orders = require(join(outDir, "agri-orders.js"))
+  const advisor = require(join(F, "advisor.js"))
   const collect = require(join(outDir, "agri-forecast-collect.js"))
   const fixture = (name) => JSON.parse(readFileSync(join(HERE, "fixtures", name), "utf8"))
 
@@ -395,6 +396,45 @@ try {
     assert.ok(typeof rows[0].tavg === "number" && typeof rows[0].rain === "number")
     assert.equal(rows[0].source, "open-meteo")
     assert.throws(() => collect.parseOpenMeteo({ reason: "x" }, "r"))
+  })
+
+  // ── AI 어드바이저 ───────────────────────────────────────────────────────
+  const item = (over) => ({
+    product: { name: "쪽파", kind: "crop", unit: "단" }, tier: "basic", model: "holt", mape: 0.18,
+    historyWeeks: 12, recentAverage: 30,
+    forecast: [{ week: "2026-12-07", yhat: 32, lower: 25, upper: 40 }, { week: "2026-12-14", yhat: 33, lower: null, upper: null },
+               { week: "2026-12-21", yhat: 34, lower: null, upper: null }, { week: "2026-12-28", yhat: 35, lower: null, upper: null }],
+    gap: [{ week: "2026-12-07", demand: 32, supply: 10, gap: 22, advice: "plant_more", delayRisk: false }],
+    drivers: [{ code: "holiday", direction: "up", weight: 1, value: "크리스마스", basis: "reference" },
+              { code: "trend", direction: "up", weight: 2, value: 1, basis: "model" }],
+    ...over,
+  })
+  check("어드바이저 블록 — 계산된 숫자만 옮긴다", () => {
+    const b = advisor.forecastContextBlock([item({})])
+    assert.ok(b.startsWith("[수요 예측]"))
+    assert.match(b, /다음 주 32단 \(80% 구간 25~40\), 4주 합계 134단/)
+    assert.match(b, /MAPE 18%/)
+    assert.match(b, /크리스마스 주간\(참고\)/)
+    assert.match(b, /2026-12-07 주 부족 22단/)
+  })
+  check("어드바이저 블록 — 데이터 부족이면 숫자를 내지 않는다", () => {
+    const b = advisor.forecastContextBlock([item({ tier: "insufficient", model: null, forecast: [], historyWeeks: 3, recentAverage: 12 })])
+    assert.match(b, /데이터 부족\(발주 이력 3주, 8주부터 예측\) — 예측 수치 없음, 최근 4주 평균 12단/)
+    assert.doesNotMatch(b, /다음 주/)
+    assert.equal(advisor.forecastContextBlock([]), "")
+  })
+  check("어드바이저 블록 — 길이 제한", () => {
+    const many = Array.from({ length: 40 }, (_, i) => item({ product: { name: `품목${i}`, kind: "kit", unit: "개" } }))
+    assert.ok(advisor.forecastContextBlock(many, 900).length <= 900)
+  })
+  check("수요 질문 알아보기와 규칙 기반 답", () => {
+    assert.ok(advisor.isDemandQuestion("다음 달 얼마나 준비해야 해?"))
+    assert.ok(advisor.isDemandQuestion("키트 몇 개 만들어 둘까"))
+    assert.ok(!advisor.isDemandQuestion("pH 가 낮아요"))
+    const ctx = "운영 양식장: 1개\n\n" + advisor.forecastContextBlock([item({})])
+    const a = advisor.demandAnswer(ctx)
+    assert.match(a, /다음 주 32단/)
+    assert.match(advisor.demandAnswer("운영 양식장: 1개"), /아직 계산된 수요 예측이 없습니다/)
   })
 } finally {
   rmSync(outDir, { recursive: true, force: true })
