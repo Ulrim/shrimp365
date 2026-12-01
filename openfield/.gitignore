@@ -29,3 +29,6 @@ credentials*.json
 
 # 화면 서버가 쓰는 상태 — 화면에서 바꾼 설정, 농가 승인·거부 (ofdf.site)
 /state/
+
+# 시연 화면 자료 — 제어기에서 `ofdf demo` 가 그 제어기의 모델로 만든다
+/dashboard/demo.json
