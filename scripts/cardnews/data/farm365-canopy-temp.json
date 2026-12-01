@@ -1,0 +1,16 @@
+{
+  "slug": "farm365-canopy-temp",
+  "locale": "ko",
+  "cards": [
+    { "type": "cover", "label": "온도 두 가지", "title": ["같은 밭에서도", "온도가 다릅니다"], "subtitle": "재는 높이가 다릅니다" },
+    { "type": "point", "index": "01", "label": "기온", "value": "2 m", "caption": "기상센서가 재는 높이입니다" },
+    { "type": "point", "index": "02", "label": "초관부 온도", "value": "10 cm", "caption": "작물이 실제로 겪는 높이" },
+    { "type": "point", "index": "03", "label": "왜 나누나", "valueStyle": "text", "value": ["서리는", "바닥에서"], "caption": "2 m는 영상인데 바닥은 영하" },
+    { "type": "point", "index": "04", "label": "둘 다 있으면", "valueStyle": "text", "value": ["칸을", "나눕니다"], "caption": "기온 칸은 2 m를 먼저 씁니다" },
+    { "type": "point", "index": "05", "label": "하나만 있으면", "valueStyle": "text", "value": ["초관부를", "기온으로"], "caption": "그렇게 쓴다고 밝힙니다" },
+    { "type": "point", "index": "06", "label": "센서 두 대", "value": "평균", "caption": "둘을 더해 나눕니다" },
+    { "type": "outro", "title": ["온도는", "두 칸입니다"],
+      "rows": [["기온", "2 m"], ["초관부", "지상 10 cm"], ["서리 판단", "초관부"], ["둘 다", "칸 나눔"], ["하나만", "밝히고 대체"], ["여러 대", "평균"]],
+      "ctaTitle": "높이별 온도를 따로 기록", "ctaNote": "Farm365 — 현장에서 확인 중입니다", "ctaUrl": "shrimp365.kr" }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "slug": "farm365-power-monitor",
+  "locale": "ko",
+  "cards": [
+    { "type": "cover", "label": "전력 감시", "title": ["안 쓰는 회로도", "보여 줍니다"], "subtitle": "꺼져 있는 것도 상태입니다" },
+    { "type": "point", "index": "01", "label": "보는 것", "valueStyle": "text", "value": ["통전 상태", "선간전압"], "caption": "전력이 0이어도 회로입니다" },
+    { "type": "point", "index": "02", "label": "유효 시간", "value": "75분", "caption": "그동안은 지금 값으로 봅니다" },
+    { "type": "point", "index": "03", "label": "왜 75분", "valueStyle": "text", "value": ["값이 그대로면", "안 보냅니다"], "caption": "길면 한 시간에 한 번입니다" },
+    { "type": "point", "index": "04", "label": "등록만 한 것", "valueStyle": "text", "value": ["수신 대기로", "남깁니다"], "caption": "목록에서 사라지지 않습니다" },
+    { "type": "point", "index": "05", "label": "서버로는", "valueStyle": "text", "value": ["수신 대기를", "빼고"], "caption": "안 온 값을 기록하지 않습니다" },
+    { "type": "point", "index": "06", "label": "쓸모", "valueStyle": "text", "value": ["멈춘 펌프가", "보입니다"], "caption": "0 kW도 알려 주는 사실입니다" },
+    { "type": "outro", "title": ["전력계는", "이렇게 읽습니다"],
+      "rows": [["부하 없어도", "회로로 셈"], ["보는 값", "통전·전압"], ["유효 시간", "75분"], ["미수신", "수신 대기"], ["서버 전송", "받은 것만"], ["밸브 상태", "제외"]],
+      "ctaTitle": "회로마다 켜짐과 전력을 기록", "ctaNote": "Farm365 — 현장에서 확인 중입니다", "ctaUrl": "shrimp365.kr" }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "slug": "farm365-irrigation-valve",
+  "locale": "ko",
+  "cards": [
+    { "type": "cover", "label": "관수 감시", "title": ["물을 준 양이", "남습니다"], "subtitle": "밸브마다 따로 셉니다" },
+    { "type": "point", "index": "01", "label": "보는 것", "valueStyle": "text", "value": ["열림·닫힘", "지금 유량"], "caption": "밸브 하나하나 봅니다" },
+    { "type": "point", "index": "02", "label": "오늘 사용량", "valueStyle": "text", "value": ["그날 흘린", "물의 양"], "caption": "끊겨도 그날 값은 남습니다" },
+    { "type": "point", "index": "03", "label": "올리는 때", "value": "5분", "caption": "열고 닫힐 때는 바로 올립니다" },
+    { "type": "point", "index": "04", "label": "유효 시간", "value": "75분", "caption": "유량계는 바뀔 때만 보냅니다" },
+    { "type": "point", "index": "05", "label": "경보", "valueStyle": "text", "value": ["울리지", "않습니다"], "caption": "켤 때만 흐르는 선입니다" },
+    { "type": "point", "index": "06", "label": "순환 유량", "valueStyle": "text", "value": ["따로", "둡니다"], "caption": "0이어도 멈춤이 아닙니다" },
+    { "type": "outro", "title": ["관수는", "이렇게 셉니다"],
+      "rows": [["단위", "밸브마다"], ["보는 값", "열림·유량"], ["오늘 사용량", "L 적산"], ["올림 주기", "5분"], ["유효 시간", "75분"], ["경보", "없음"]],
+      "ctaTitle": "밸브마다 쓴 물의 양을 기록", "ctaNote": "Farm365 — 현장에서 확인 중입니다", "ctaUrl": "shrimp365.kr" }
+  ]
+}

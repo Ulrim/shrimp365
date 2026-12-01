@@ -1,0 +1,16 @@
+{
+  "slug": "farm365-field-device",
+  "locale": "ko",
+  "cards": [
+    { "type": "cover", "label": "노지 장비", "title": ["물을 안 재도", "돌아갑니다"], "subtitle": "노지에는 수조가 없습니다" },
+    { "type": "point", "index": "01", "label": "쓰는 값", "valueStyle": "text", "value": ["환경·기상", "전력"], "caption": "이것만으로 장비가 돕니다" },
+    { "type": "point", "index": "02", "label": "수질 센서", "valueStyle": "text", "value": ["꺼도", "됩니다"], "caption": "선을 아예 열지 않습니다" },
+    { "type": "point", "index": "03", "label": "잴 것 없으면", "valueStyle": "text", "value": ["측정 대기로", "둡니다"], "caption": "빈 줄을 보내지 않습니다" },
+    { "type": "point", "index": "04", "label": "장비 화면", "valueStyle": "text", "value": ["환경·기상이", "3열로"], "caption": "수질 칸이 없으면 넓게 씁니다" },
+    { "type": "point", "index": "05", "label": "웹 화면", "valueStyle": "text", "value": ["추세 차트를", "감춥니다"], "caption": "못 재는 값은 그리지 않습니다" },
+    { "type": "point", "index": "06", "label": "왜", "valueStyle": "text", "value": ["빈칸도", "기록입니다"], "caption": "없는 값을 0으로 남기지 않습니다" },
+    { "type": "outro", "title": ["노지 장비는", "이렇게 돕니다"],
+      "rows": [["쓰는 값", "환경·전력"], ["수질 센서", "꺼도 됨"], ["잴 것 없으면", "측정 대기"], ["빈 줄", "안 보냄"], ["장비 화면", "환경 3열"], ["웹 차트", "숨김"]],
+      "ctaTitle": "노지 포장의 환경과 전력을 한곳에", "ctaNote": "Farm365 — 현장에서 확인 중입니다", "ctaUrl": "shrimp365.kr" }
+  ]
+}
