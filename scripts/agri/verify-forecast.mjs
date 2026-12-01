@@ -1,0 +1,336 @@
+/**
+ * 수요 예측 엔진 검증 — lib/agri-forecast/*.ts
+ *
+ *   npm run agri:verify-forecast
+ *
+ * TypeScript 를 그대로 실행할 수 없으므로 scripts/mrv/verify-kpi.mjs 와 같이 tsc 로
+ * CommonJS 임시 산출물을 만들어 불러온다(검증이 끝나면 지운다).
+ *
+ * 확인하는 것
+ *   · 주 계산(월요일 시작, 연말·윤년, 틀린 날짜)
+ *   · 데이터 양에 따른 분기 — 8주 미만이면 예측 수치를 내지 않는다
+ *   · 모델별 계산 — 일정한 수요, 선형 추세, 계절, 외부 변수
+ *   · 백테스트에 미래 데이터가 섞이지 않는다(미래 발주·외부 지표를 바꿔도 과거 시점 예측이 같다)
+ *   · 기준선보다 나쁜 모델은 채택되지 않는다
+ *   · 예측 구간, 공급 과부족
+ */
+
+import { execFileSync } from "node:child_process"
+import { createRequire } from "node:module"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, dirname } from "node:path"
+import { fileURLToPath } from "node:url"
+import assert from "node:assert/strict"
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ROOT = join(HERE, "..", "..")
+const outDir = mkdtempSync(join(tmpdir(), "agri-forecast-"))
+let passed = 0
+const failures = []
+function check(name, fn) {
+  try { fn(); passed++ } catch (e) { failures.push(`${name}: ${e.message}`) }
+}
+
+try {
+  execFileSync("npx", [
+    "tsc",
+    ...["types", "config", "weeks", "models", "engine", "supply"].map((m) => join(ROOT, "lib/agri-forecast", `${m}.ts`)),
+    "--outDir", outDir, "--module", "commonjs", "--target", "es2022",
+    "--moduleResolution", "node", "--strict", "--skipLibCheck",
+  ], { stdio: "inherit", cwd: ROOT })
+
+  const require = createRequire(join(outDir, "x.cjs"))
+  const weeks = require(join(outDir, "weeks.js"))
+  const engine = require(join(outDir, "engine.js"))
+  const models = require(join(outDir, "models.js"))
+  const supply = require(join(outDir, "supply.js"))
+  const { FORECAST_CONFIG } = require(join(outDir, "config.js"))
+
+  // ── 도우미 ──────────────────────────────────────────────────────────────
+  const START = "2025-01-06"                       // 월요일
+  /** 주별 수량 목록을 발주(그 주 수요일 하루 한 건)로 바꾼다. */
+  const ordersFrom = (qty, start = START) =>
+    qty.map((q, i) => ({ date: weeks.addDays(weeks.addWeeks(start, i), 2), quantity: q }))
+  /** 마지막 주의 다음 주 화요일 — 그 주는 미완결이라 이력에서 빠진다. */
+  const todayAfter = (n, start = START) => weeks.addDays(weeks.addWeeks(start, n), 1)
+  const ext = (week, over = {}) => ({
+    week, holiday: false, holidayName: null, wholesalePrice: null, volume: null,
+    tavg: null, rainDays: null, searchRatio: null, ...over,
+  })
+
+  // ── 주 계산 ─────────────────────────────────────────────────────────────
+  check("weekStart 월요일", () => {
+    assert.equal(weeks.weekStart("2026-12-01"), "2026-11-30")   // 화 → 월
+    assert.equal(weeks.weekStart("2026-11-30"), "2026-11-30")   // 월
+    assert.equal(weeks.weekStart("2026-12-06"), "2026-11-30")   // 일 → 그 주 월
+    assert.equal(weeks.weekStart("2027-01-01"), "2026-12-28")   // 연말을 넘는다
+    assert.equal(weeks.weekStart("2024-02-29"), "2024-02-26")   // 윤일
+  })
+  check("틀린 날짜", () => {
+    assert.equal(weeks.isValidDate("2026-02-30"), false)
+    assert.equal(weeks.isValidDate("2026/02/01"), false)
+    assert.equal(weeks.isValidDate("2026-02-28"), true)
+  })
+  check("weeksBetween·weekDiff", () => {
+    assert.deepEqual(weeks.weeksBetween("2026-11-26", "2026-12-08"), ["2026-11-23", "2026-11-30", "2026-12-07"])
+    assert.equal(weeks.weekDiff("2026-11-23", "2026-12-08"), 2)
+  })
+  check("서울 날짜", () => {
+    assert.equal(weeks.todayInSeoul(new Date("2026-11-30T15:30:00Z")), "2026-12-01")
+    assert.equal(weeks.todayInSeoul(new Date("2026-11-30T14:59:00Z")), "2026-11-30")
+  })
+
+  // ── 주별 합계 ───────────────────────────────────────────────────────────
+  check("주별 합계와 빈 주, 미완결 주 제외", () => {
+    const orders = [
+      { date: "2026-11-02", quantity: 3 }, { date: "2026-11-04", quantity: 2 },   // 11-02 주
+      { date: "2026-11-18", quantity: 7 },                                          // 11-16 주 (11-09 주는 빔)
+      { date: "2026-12-01", quantity: 100 },                                        // 이번 주 — 미완결
+      { date: "2026-13-01", quantity: 5 },                                          // 틀린 날짜는 버린다
+    ]
+    const s = engine.weeklySeries(orders, "2026-12-01")
+    assert.deepEqual(s.weeks, ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"])
+    assert.deepEqual(s.y, [5, 0, 7, 0])
+    assert.deepEqual(s.empty, ["2026-11-09", "2026-11-23"])
+  })
+
+  // ── 데이터 부족 분기 ────────────────────────────────────────────────────
+  check("발주 없음 — 예측하지 않는다", () => {
+    const r = engine.runForecast({ orders: [], today: "2026-12-01" })
+    assert.equal(r.tier, "insufficient")
+    assert.equal(r.model, null)
+    assert.equal(r.forecast.length, 0)
+    assert.equal(r.recentAverage, null)
+    assert.equal(r.firstForecastWeek, "2026-11-30")
+  })
+  check("7주 — 예측 수치를 내지 않고 최근 평균만", () => {
+    const q = [10, 12, 11, 13, 12, 14, 13]
+    const r = engine.runForecast({ orders: ordersFrom(q), today: todayAfter(7) })
+    assert.equal(r.historyWeeks, 7)
+    assert.equal(r.tier, "insufficient")
+    assert.equal(r.forecast.length, 0)
+    assert.equal(r.score, null)
+    assert.equal(r.recentAverage, (13 + 12 + 14 + 13) / 4)
+  })
+  check("8주 — 기초 예측(baseline·ses·holt)", () => {
+    const q = [10, 12, 11, 13, 12, 14, 13, 15]
+    const r = engine.runForecast({ orders: ordersFrom(q), today: todayAfter(8) })
+    assert.equal(r.tier, "basic")
+    assert.ok(["baseline", "ses", "holt"].includes(r.model))
+    assert.equal(r.forecast.length, FORECAST_CONFIG.horizonWeeks)
+    assert.deepEqual(r.candidates.map((c) => c.model).sort(), ["baseline", "holt", "ses"])
+  })
+  check("26주 — 외부 변수 회귀까지 후보", () => {
+    const q = Array.from({ length: 26 }, (_, i) => 20 + (i % 3))
+    const r = engine.runForecast({ orders: ordersFrom(q), today: todayAfter(26) })
+    assert.equal(r.tier, "full")
+    assert.ok(r.candidates.some((c) => c.model === "ridge"))
+    assert.ok(!r.candidates.some((c) => c.model === "holt_winters"))   // 104주 미만
+  })
+
+  // ── 모델별 계산 ─────────────────────────────────────────────────────────
+  const run = (model, y, start = START, extFn = () => undefined, h = 4) => {
+    const ws = y.map((_, i) => weeks.addWeeks(start, i))
+    const future = Array.from({ length: h }, (_, i) => weeks.addWeeks(start, y.length + i))
+    return models.MODELS[model].run({ y, weeks: ws, future, ext: extFn })
+  }
+  check("기준선 = 직전 4주 평균", () => {
+    assert.deepEqual(run("baseline", [1, 2, 3, 4, 5, 6, 7, 8]).yhat, [6.5, 6.5, 6.5, 6.5])
+  })
+  check("일정한 수요 — 모든 모델이 그 값을 낸다", () => {
+    const y = Array.from({ length: 30 }, () => 20)
+    for (const m of ["baseline", "ses", "holt", "ridge"]) {
+      for (const v of run(m, y).yhat) assert.ok(Math.abs(v - 20) < 0.5, `${m} → ${v}`)
+    }
+  })
+  check("선형 추세 — holt 는 올라가고 ses 는 평평하다", () => {
+    const y = Array.from({ length: 20 }, (_, i) => 10 + 2 * i)          // 마지막 48
+    const h = run("holt", y).yhat
+    assert.ok(h[0] > 48 && h[3] > h[0], `holt ${h}`)
+    const s = run("ses", y).yhat
+    assert.ok(s.every((v) => v === s[0]), `ses ${s}`)
+  })
+  check("음수 예측은 0 으로", () => {
+    const y = Array.from({ length: 12 }, (_, i) => Math.max(0, 40 - 4 * i))   // 0 으로 떨어진다
+    for (const v of run("holt", y).yhat) assert.ok(v >= 0)
+  })
+  check("계절(52주) — holt_winters 가 작년 같은 주의 높이를 따라간다", () => {
+    const y = Array.from({ length: 110 }, (_, i) => (i % 52 >= 38 && i % 52 < 42 ? 60 : 20))
+    // 110 주차 = 110 % 52 = 6 → 평주. 다음 성수기 직전까지 평평해야 한다.
+    const flat = run("holt_winters", y).yhat
+    for (const v of flat) assert.ok(Math.abs(v - 20) < 6, `flat ${flat}`)
+    // 142 주 이력 → 다음 4주가 142..145 = 38..41 주차, 성수기다
+    const y2 = Array.from({ length: 142 }, (_, i) => (i % 52 >= 38 && i % 52 < 42 ? 60 : 20))
+    const peak = run("holt_winters", y2).yhat
+    for (const v of peak) assert.ok(v > 45, `peak ${peak}`)
+  })
+  check("릿지 — 공휴일 주에 수요가 뛰면 다음 공휴일 주를 높게 본다", () => {
+    const n = 40
+    const hol = new Set([5, 13, 21, 29, 37, 42])                       // 42 = 예측 구간 안
+    const y = Array.from({ length: n }, (_, i) => (hol.has(i) ? 50 : 20))
+    const ws = Array.from({ length: n + 4 }, (_, i) => weeks.addWeeks(START, i))
+    const byWeek = new Map(ws.map((w, i) => [w, ext(w, { holiday: hol.has(i), holidayName: hol.has(i) ? "추석" : null })]))
+    const out = run("ridge", y, START, (w) => byWeek.get(w))
+    // 예측 구간: 40, 41, 42(공휴일), 43
+    assert.ok(out.yhat[2] > out.yhat[0] + 15, `ridge ${out.yhat}`)
+    // 요인은 첫 예측 주(40, 평주) 기준이다 — 공휴일 요인은 수요를 내리는 쪽으로 잡힌다
+    const holiday = out.drivers.find((d) => d.code === "holiday")
+    assert.equal(holiday?.basis, "model")
+    assert.equal(holiday?.direction, "down")
+  })
+  check("릿지 — 쓸 수 없는 외부 지표(전부 빈 값)는 빼고 돈다", () => {
+    const y = Array.from({ length: 30 }, (_, i) => 10 + (i % 4))
+    const out = run("ridge", y, START, (w) => ext(w))
+    assert.equal(out.yhat.length, 4)
+    for (const v of out.yhat) assert.ok(Number.isFinite(v) && v >= 0)
+  })
+
+  // ── 미래 데이터 누설 ─────────────────────────────────────────────────────
+  check("백테스트 — 미래 발주를 바꿔도 과거 시점 예측은 같다", () => {
+    const base = Array.from({ length: 30 }, (_, i) => 20 + (i % 5))
+    const spiked = base.map((v, i) => (i >= 20 ? v * 10 : v))
+    const ws = base.map((_, i) => weeks.addWeeks(START, i))
+    for (const name of ["baseline", "ses", "holt", "ridge"]) {
+      const m = models.MODELS[name]
+      const a = engine.backtest(m, base, ws, new Map(), 20, 4).filter((p) => p.origin <= 20)
+      const b = engine.backtest(m, spiked, ws, new Map(), 20, 4).filter((p) => p.origin <= 20)
+      assert.deepEqual(a.map((p) => p.pred), b.map((p) => p.pred), name)
+    }
+  })
+  check("백테스트 — 예측 시점 뒤의 외부 지표(가격·검색·날씨)는 모델에 가지 않는다", () => {
+    const n = 34
+    const y = Array.from({ length: n }, (_, i) => 20 + (i % 3))
+    const ws = Array.from({ length: n + 4 }, (_, i) => weeks.addWeeks(START, i))
+    const mk = (spike) => new Map(ws.map((w, i) => [w, ext(w, {
+      wholesalePrice: i >= 24 && spike ? 99999 : 1000 + 10 * i,
+      searchRatio: i >= 24 && spike ? 100 : 30 + (i % 4),
+      tavg: i >= 24 && spike ? 45 : 10,
+      holiday: i === 26, holidayName: i === 26 ? "설날" : null,
+    })]))
+    const a = engine.backtest(models.ridge, y, ws.slice(0, n), mk(false), 20, 4).filter((p) => p.origin <= 24)
+    const b = engine.backtest(models.ridge, y, ws.slice(0, n), mk(true), 20, 4).filter((p) => p.origin <= 24)
+    assert.deepEqual(a.map((p) => p.pred), b.map((p) => p.pred))
+  })
+  check("knownExternal — 예측 시점부터는 달력만 남는다", () => {
+    const m = new Map([["2026-11-30", ext("2026-11-30", { holiday: true, holidayName: "X", wholesalePrice: 5 })],
+                       ["2026-11-23", ext("2026-11-23", { wholesalePrice: 4 })]])
+    const get = engine.knownExternal(m, "2026-11-30")
+    assert.equal(get("2026-11-23").wholesalePrice, 4)
+    assert.equal(get("2026-11-30").wholesalePrice, null)
+    assert.equal(get("2026-11-30").holiday, true)
+  })
+
+  // ── 모델 선택 ───────────────────────────────────────────────────────────
+  check("기준선보다 나쁜 모델은 채택하지 않는다", () => {
+    // 무작위에 가까운 수요 — 어떤 모델도 기준선을 크게 이기지 못한다
+    let seed = 7
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const q = Array.from({ length: 20 }, () => 10 + Math.round(rnd() * 20))
+    const r = engine.runForecast({ orders: ordersFrom(q), today: todayAfter(20) })
+    const base = r.candidates.find((c) => c.model === "baseline")
+    assert.ok(r.score.mae <= base.mae)
+    if (r.model === "baseline") assert.equal(r.fellBackToBaseline, true)
+  })
+  check("추세가 뚜렷하면 기준선을 이긴 모델을 쓴다", () => {
+    const q = Array.from({ length: 20 }, (_, i) => 10 + 3 * i)
+    const r = engine.runForecast({ orders: ordersFrom(q), today: todayAfter(20) })
+    assert.notEqual(r.model, "baseline")
+    assert.equal(r.fellBackToBaseline, false)
+    assert.ok(r.forecast[0].yhat > 60)
+  })
+  check("모든 후보는 같은 백테스트 시점들에서 잰다", () => {
+    const q = Array.from({ length: 30 }, (_, i) => 20 + (i % 4))
+    const r = engine.runForecast({ orders: ordersFrom(q), today: todayAfter(30) })
+    const counts = new Set(r.candidates.map((c) => c.points))
+    assert.equal(counts.size, 1)
+  })
+  check("MAPE 는 실제값 0 인 주를 빼고 잰다", () => {
+    const s = engine.score("baseline", [{ origin: 0, step: 1, pred: 5, actual: 0 }, { origin: 0, step: 2, pred: 9, actual: 10 }])
+    assert.equal(s.mape, 0.1)
+    assert.equal(s.mae, 3)
+    assert.equal(engine.score("baseline", [{ origin: 0, step: 1, pred: 5, actual: 0 }]).mape, null)
+  })
+
+  // ── 예측 구간 ───────────────────────────────────────────────────────────
+  check("예측 구간은 예측값을 감싸고 0 아래로 내려가지 않는다", () => {
+    let seed = 3
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const q = Array.from({ length: 30 }, () => 5 + Math.round(rnd() * 10))
+    const r = engine.runForecast({ orders: ordersFrom(q), today: todayAfter(30) })
+    for (const f of r.forecast) {
+      assert.ok(f.lower !== null && f.upper !== null)
+      assert.ok(f.lower <= f.yhat + 1e-9 && f.yhat <= f.upper + 1e-9, JSON.stringify(f))
+      assert.ok(f.lower >= 0)
+    }
+  })
+  check("잔차가 모자라면 구간을 내지 않는다", () => {
+    const b = engine.intervals([10, 10], [{ origin: 6, step: 1, pred: 9, actual: 10 }])
+    assert.deepEqual(b, [{ lower: null, upper: null }, { lower: null, upper: null }])
+  })
+
+  // ── 요인 ────────────────────────────────────────────────────────────────
+  check("참고 지표 — 다가오는 명절, 도매가격 상승", () => {
+    const q = [10, 12, 11, 13, 12, 14, 13, 15, 14, 16]
+    const today = todayAfter(10)
+    const first = weeks.addWeeks(START, 10)
+    const external = Array.from({ length: 14 }, (_, i) => {
+      const w = weeks.addWeeks(START, i)
+      return ext(w, { wholesalePrice: i < 6 ? 1000 : 1200, holiday: w === weeks.addWeeks(first, 1), holidayName: w === weeks.addWeeks(first, 1) ? "추석" : null })
+    })
+    const r = engine.runForecast({ orders: ordersFrom(q), today, external })
+    const hol = r.drivers.find((d) => d.code === "holiday")
+    assert.equal(hol?.value, "추석")
+    assert.equal(hol?.basis, "reference")
+    const price = r.drivers.find((d) => d.code === "price")
+    assert.equal(price?.direction, "up")
+    assert.equal(price?.value, 20)
+    assert.ok(r.drivers.length <= 5)
+  })
+  check("데이터 부족이어도 참고 지표는 보여 준다", () => {
+    const today = todayAfter(3)
+    const first = weeks.addWeeks(START, 3)
+    const r = engine.runForecast({ orders: ordersFrom([1, 2, 3]), today,
+      external: [ext(first, { holiday: true, holidayName: "설날" })] })
+    assert.equal(r.tier, "insufficient")
+    assert.equal(r.drivers[0]?.value, "설날")
+  })
+
+  // ── 공급·과부족 ─────────────────────────────────────────────────────────
+  const W = ["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21"]
+  const fc = W.map((week) => ({ week, yhat: 20, lower: null, upper: null }))
+  check("공급 — 수확 예정일(없으면 정식일+재배주기)로 주별 수량", () => {
+    const beds = [
+      { id: "a", name: "A", plantedOn: null, harvestOn: "2026-12-02", anomaly: null },
+      { id: "b", name: "B", plantedOn: "2026-10-12", harvestOn: null, anomaly: "EC 이탈" },   // +60일 = 12-11
+      { id: "c", name: "C", plantedOn: null, harvestOn: null, anomaly: null },                // 계산 불가
+    ]
+    const s = supply.supplyByWeek({ kind: "crop", weeks: W, beds, bedYield: 15, cycleDays: 60 })
+    assert.deepEqual(s.map((x) => x.supply), [15, 15, 0, 0])
+    assert.equal(s[1].delayRisk, true)
+    assert.equal(s[0].delayRisk, false)
+  })
+  check("공급 — 키트·베드 없음·수량 미설정이면 계산하지 않는다", () => {
+    const bed = [{ id: "a", name: "A", plantedOn: null, harvestOn: "2026-12-02", anomaly: null }]
+    assert.ok(supply.supplyByWeek({ kind: "kit", weeks: W, beds: bed, bedYield: 15, cycleDays: null }).every((x) => x.supply === null))
+    assert.ok(supply.supplyByWeek({ kind: "crop", weeks: W, beds: [], bedYield: 15, cycleDays: null }).every((x) => x.supply === null))
+    assert.ok(supply.supplyByWeek({ kind: "crop", weeks: W, beds: bed, bedYield: null, cycleDays: null }).every((x) => x.supply === null))
+  })
+  check("과부족 — 부족·과잉·맞음·키트·예측 없음", () => {
+    const sup = [30, 20, 0, null].map((v, i) => ({ week: W[i], supply: v, beds: [], delayRisk: false }))
+    const g = supply.gapByWeek("crop", fc, sup, W)
+    assert.deepEqual(g.map((x) => x.advice), ["hold", "balanced", "plant_more", "no_supply"])
+    assert.deepEqual(g.map((x) => x.gap), [-10, 0, 20, null])
+    assert.ok(supply.gapByWeek("kit", fc, sup, W).every((x) => x.advice === "produce"))
+    assert.ok(supply.gapByWeek("crop", [], sup, W).every((x) => x.advice === "no_forecast" && x.demand === null))
+  })
+} finally {
+  rmSync(outDir, { recursive: true, force: true })
+}
+
+if (failures.length) {
+  console.error(`[agri-forecast] ${failures.length}건 실패 / ${passed}건 통과`)
+  for (const f of failures) console.error("  ✗ " + f)
+  process.exit(1)
+}
+console.log(`[agri-forecast] ${passed}건 모두 통과`)
