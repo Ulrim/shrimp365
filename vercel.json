@@ -8,6 +8,14 @@
     {
       "path": "/api/mrv/jobs/generate-reports",
       "schedule": "30 0 * * *"
+    },
+    {
+      "path": "/api/agri/jobs/collect-external",
+      "schedule": "10 18 * * *"
+    },
+    {
+      "path": "/api/agri/jobs/run-forecast",
+      "schedule": "40 18 * * 0"
     }
   ]
 }

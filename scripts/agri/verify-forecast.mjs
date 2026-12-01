@@ -17,7 +17,7 @@
 
 import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -36,16 +36,22 @@ try {
   execFileSync("npx", [
     "tsc",
     ...["types", "config", "weeks", "models", "engine", "supply"].map((m) => join(ROOT, "lib/agri-forecast", `${m}.ts`)),
+    join(ROOT, "lib/agri-orders.ts"), join(ROOT, "lib/agri-forecast-collect.ts"),
     "--outDir", outDir, "--module", "commonjs", "--target", "es2022",
     "--moduleResolution", "node", "--strict", "--skipLibCheck",
   ], { stdio: "inherit", cwd: ROOT })
 
   const require = createRequire(join(outDir, "x.cjs"))
-  const weeks = require(join(outDir, "weeks.js"))
-  const engine = require(join(outDir, "engine.js"))
-  const models = require(join(outDir, "models.js"))
-  const supply = require(join(outDir, "supply.js"))
-  const { FORECAST_CONFIG } = require(join(outDir, "config.js"))
+  // 여러 폴더를 함께 컴파일하면 tsc 가 공통 상위(lib/)를 기준으로 폴더 구조를 남긴다.
+  const F = join(outDir, "agri-forecast")
+  const weeks = require(join(F, "weeks.js"))
+  const engine = require(join(F, "engine.js"))
+  const models = require(join(F, "models.js"))
+  const supply = require(join(F, "supply.js"))
+  const { FORECAST_CONFIG } = require(join(F, "config.js"))
+  const orders = require(join(outDir, "agri-orders.js"))
+  const collect = require(join(outDir, "agri-forecast-collect.js"))
+  const fixture = (name) => JSON.parse(readFileSync(join(HERE, "fixtures", name), "utf8"))
 
   // ── 도우미 ──────────────────────────────────────────────────────────────
   const START = "2025-01-06"                       // 월요일
@@ -323,6 +329,72 @@ try {
     assert.deepEqual(g.map((x) => x.gap), [-10, 0, 20, null])
     assert.ok(supply.gapByWeek("kit", fc, sup, W).every((x) => x.advice === "produce"))
     assert.ok(supply.gapByWeek("crop", [], sup, W).every((x) => x.advice === "no_forecast" && x.demand === null))
+  })
+
+  // ── 발주 입력 검사 ──────────────────────────────────────────────────────
+  const PID = "11111111-2222-3333-4444-555555555555"
+  check("날짜 형식 여러 가지", () => {
+    assert.equal(orders.normalizeDate("2026.11.2"), "2026-11-02")
+    assert.equal(orders.normalizeDate("2026/11/02 13:05:00"), "2026-11-02")
+    assert.equal(orders.normalizeDate("20261102"), "2026-11-02")
+    assert.equal(orders.normalizeDate("2026-11-02T10:00:00+09:00"), "2026-11-02")
+    assert.equal(orders.normalizeDate("2026-02-30"), null)
+    assert.equal(orders.normalizeDate("11/02/2026"), null)
+  })
+  check("수량·단가 숫자 읽기", () => {
+    assert.equal(orders.normalizeNumber("1,200"), 1200)
+    assert.equal(orders.normalizeNumber("3개"), 3)
+    assert.equal(orders.normalizeNumber("₩12,000"), 12000)
+    assert.equal(orders.normalizeNumber("삼"), null)
+    assert.equal(orders.normalizeNumber(""), null)
+  })
+  check("발주 검사 — 정상·오류·미래 날짜", () => {
+    const ok = orders.normalizeOrder({ product_id: PID, ordered_at: "2026.11.02", quantity: "3", channel: " 스마트스토어 " }, "2026-12-01")
+    assert.equal(ok.ok, true)
+    assert.equal(ok.order.channel, "스마트스토어")
+    assert.equal(ok.order.unit_price, null)
+    const bad = orders.normalizeOrder({ product_id: "x", ordered_at: "2027-01-01", quantity: 0, unit_price: "-1" }, "2026-12-01")
+    assert.deepEqual(bad.errors.sort(), ["future", "price", "product", "quantity"])
+  })
+  check("중복 열쇠 — 주문번호가 있으면 그것", () => {
+    const a = { product_id: PID, ordered_at: "2026-11-02", quantity: 3, channel: null, external_ref: null }
+    assert.equal(orders.duplicateKey(a), orders.duplicateKey({ ...a }))
+    assert.notEqual(orders.duplicateKey(a), orders.duplicateKey({ ...a, quantity: 4 }))
+    assert.equal(orders.duplicateKey({ ...a, external_ref: "2026110212345" }), "ref:2026110212345")
+  })
+  check("CSV — 따옴표 안 쉼표·줄바꿈, BOM, 탭", () => {
+    const rows = orders.parseCsv('\ufeff주문일,상품명,수량,메모\r\n2026-11-02,"쪽파, 1단",3,"두 줄\n메모"\r\n\r\n2026-11-03,키트,1,""""\n')
+    assert.deepEqual(rows, [["주문일", "상품명", "수량", "메모"], ["2026-11-02", "쪽파, 1단", "3", "두 줄\n메모"], ["2026-11-03", "키트", "1", '"']])
+    assert.deepEqual(orders.parseCsv("a\tb\n1\t2"), [["a", "b"], ["1", "2"]])
+  })
+  check("CSV 머리글로 열 짐작 — 스마트스토어식 이름", () => {
+    const g = orders.guessOrderColumns(["상품주문번호", "주문일시", "상품명", "수량", "판매가", "배송메모"])
+    assert.deepEqual(g, { external_ref: 0, ordered_at: 1, product: 2, quantity: 3, unit_price: 4, note: 5 })
+  })
+  check("외부 지표 — 검색 관심도는 0~100", () => {
+    assert.deepEqual(orders.normalizeIndicator("search", "2026-11-02", "55.5", "2026-12-01"), { date: "2026-11-02", value: 55.5 })
+    assert.equal(orders.normalizeIndicator("search", "2026-11-02", "120", "2026-12-01"), null)
+    assert.deepEqual(orders.normalizeIndicator("wholesale_price", "2026.11.02", "3,450", "2026-12-01"), { date: "2026-11-02", value: 3450 })
+    assert.equal(orders.normalizeIndicator("volume", "2026-12-02", "1", "2026-12-01"), null)
+  })
+
+  // ── 수집기 응답 해석(2026-12-01 실제 응답) ──────────────────────────────
+  check("Nager.Date — 2026 한국 공휴일, 설날·추석 사흘", () => {
+    const h = collect.parseNager(fixture("nager-2026-KR.json"))
+    assert.equal(h.filter((x) => x.localName === "설날").length, 3)
+    assert.equal(h.filter((x) => x.localName === "추석").length, 3)
+    assert.equal(collect.seasonTag(h.find((x) => x.localName === "추석")), "chuseok")
+    assert.equal(collect.seasonTag(h.find((x) => x.localName === "설날")), "seollal")
+    assert.equal(collect.seasonTag(h.find((x) => x.localName === "한글날")), null)
+    assert.throws(() => collect.parseNager({ error: "x" }))
+  })
+  check("Open-Meteo — 일자료를 행으로", () => {
+    const rows = collect.parseOpenMeteo(fixture("open-meteo-archive.json"), "35.0,126.7")
+    assert.equal(rows.length, 7)
+    assert.equal(rows[0].date, "2025-11-01")
+    assert.ok(typeof rows[0].tavg === "number" && typeof rows[0].rain === "number")
+    assert.equal(rows[0].source, "open-meteo")
+    assert.throws(() => collect.parseOpenMeteo({ reason: "x" }, "r"))
   })
 } finally {
   rmSync(outDir, { recursive: true, force: true })
