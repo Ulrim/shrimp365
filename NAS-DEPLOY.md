@@ -229,3 +229,18 @@ Ollama 를 켜지 않거나(모델 미pull 포함) 중간에 꺼져도 AI 어드
 > NAS의 Ollama를 Vercel에서 쓰려면 Cloudflare Tunnel로 공개 HTTPS URL을 만들어
 > AI_BASE_URL에 넣는 방법도 있으나(Ollama 자체 인증이 없어 Access 보호 필수),
 > 운영 기본은 Groq를 권장.
+
+---
+
+## Farm365 수요 예측 배치 (작업 스케줄러)
+
+Vercel 에서는 `vercel.json` 의 crons 가 돌지만 NAS(Docker)에는 스케줄러가 없다.
+Synology DSM → **제어판 → 작업 스케줄러 → 생성 → 예약된 작업 → 사용자 정의 스크립트**로 두 개를 만든다.
+`CRON_SECRET` 은 `.env.local`(7장)에 넣은 값과 같아야 한다. 자세한 내용은 `docs/plans/agri-forecast.md`.
+
+| 작업 | 일정 | 스크립트 |
+|---|---|---|
+| 외부 자료 수집 | 매일 03:10 | `curl -fsS -H "Authorization: Bearer <CRON_SECRET>" http://localhost:3000/api/agri/jobs/collect-external` |
+| 주간 예측 | 매주 월요일 03:40 | `curl -fsS -H "Authorization: Bearer <CRON_SECRET>" http://localhost:3000/api/agri/jobs/run-forecast` |
+
+포트(3000)는 `docker-compose.yml` 의 공개 포트에 맞춘다. 수집이 실패해도 예측과 화면은 마지막 값으로 돈다.
