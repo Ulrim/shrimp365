@@ -27,7 +27,8 @@ export async function GET(req: NextRequest) {
       const lastActual = r.history.length ? r.history[r.history.length - 1].qty : null
       summary.push({
         product: { id: product.id, name: product.name, kind: product.kind, unit: product.unit },
-        tier: r.tier, model: r.model, mape: r.score?.mape ?? null, historyWeeks: r.historyWeeks,
+        // 발주가 실제로 있던 주(엔진의 데이터 부족 판정과 같은 수)
+        tier: r.tier, model: r.model, mape: r.score?.mape ?? null, historyWeeks: r.historyWeeks - r.emptyWeeks.length,
         recentAverage: r.recentAverage, lastActual,
         next: r.forecast[0] ?? null,
         forecast: r.forecast,

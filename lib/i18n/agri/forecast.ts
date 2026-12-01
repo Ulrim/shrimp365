@@ -274,7 +274,7 @@ export const agriForecast: Record<Locale, AgriForecastDict> = {
     kind: { kit: "키트", crop: "작물" },
     genericError: "요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
 
-    nextWeek: "다음 주 예상 수요",
+    nextWeek: "이번 주 예상 수요",
     weekOf: "{{range}} 주",
     vsLastWeek: "지난주 실적 {{n}}{{unit}} 대비",
     noLastWeek: "지난주 실적 없음",
@@ -433,7 +433,7 @@ export const agriForecast: Record<Locale, AgriForecastDict> = {
     productSaved: "품목을 저장했습니다.",
     productDeleted: "품목을 지웠습니다.",
 
-    homeTitle: "다음 주 예상 수요",
+    homeTitle: "이번 주 예상 수요",
     homeInsufficient: "데이터 부족 — {{n}}/{{need}}주 기록",
     homeNoProducts: "품목을 등록하면 다음 주 수요를 내다볼 수 있습니다.",
     homeSetup: "수요 예측은 준비 중입니다.",
@@ -531,7 +531,7 @@ export const agriForecast: Record<Locale, AgriForecastDict> = {
     kind: { kit: "Kit", crop: "Crop" },
     genericError: "Could not complete the request. Please try again shortly.",
 
-    nextWeek: "Expected demand next week",
+    nextWeek: "Expected demand this week",
     weekOf: "Week of {{range}}",
     vsLastWeek: "vs. {{n}}{{unit}} last week",
     noLastWeek: "No orders last week",
@@ -690,7 +690,7 @@ export const agriForecast: Record<Locale, AgriForecastDict> = {
     productSaved: "Product saved.",
     productDeleted: "Product deleted.",
 
-    homeTitle: "Expected demand next week",
+    homeTitle: "Expected demand this week",
     homeInsufficient: "Not enough data — {{n}}/{{need}} weeks recorded",
     homeNoProducts: "Register products to see next week's demand.",
     homeSetup: "Demand forecast is being set up.",
@@ -788,7 +788,7 @@ export const agriForecast: Record<Locale, AgriForecastDict> = {
     kind: { kit: "Bộ kit", crop: "Cây trồng" },
     genericError: "Không xử lý được yêu cầu. Vui lòng thử lại sau.",
 
-    nextWeek: "Nhu cầu dự kiến tuần tới",
+    nextWeek: "Nhu cầu dự kiến tuần này",
     weekOf: "Tuần {{range}}",
     vsLastWeek: "so với {{n}}{{unit}} tuần trước",
     noLastWeek: "Tuần trước không có đơn",
@@ -947,7 +947,7 @@ export const agriForecast: Record<Locale, AgriForecastDict> = {
     productSaved: "Đã lưu sản phẩm.",
     productDeleted: "Đã xóa sản phẩm.",
 
-    homeTitle: "Nhu cầu dự kiến tuần tới",
+    homeTitle: "Nhu cầu dự kiến tuần này",
     homeInsufficient: "Thiếu dữ liệu — đã ghi {{n}}/{{need}} tuần",
     homeNoProducts: "Đăng ký sản phẩm để xem nhu cầu tuần tới.",
     homeSetup: "Dự báo nhu cầu đang được thiết lập.",
@@ -1045,7 +1045,7 @@ export const agriForecast: Record<Locale, AgriForecastDict> = {
     kind: { kit: "Kit", crop: "Tanaman" },
     genericError: "Permintaan tidak dapat diproses. Coba lagi sebentar lagi.",
 
-    nextWeek: "Perkiraan permintaan minggu depan",
+    nextWeek: "Perkiraan permintaan minggu ini",
     weekOf: "Minggu {{range}}",
     vsLastWeek: "dibanding {{n}}{{unit}} minggu lalu",
     noLastWeek: "Tidak ada pesanan minggu lalu",
@@ -1204,7 +1204,7 @@ export const agriForecast: Record<Locale, AgriForecastDict> = {
     productSaved: "Produk disimpan.",
     productDeleted: "Produk dihapus.",
 
-    homeTitle: "Perkiraan permintaan minggu depan",
+    homeTitle: "Perkiraan permintaan minggu ini",
     homeInsufficient: "Data kurang — {{n}}/{{need}} minggu tercatat",
     homeNoProducts: "Daftarkan produk untuk melihat permintaan minggu depan.",
     homeSetup: "Prakiraan permintaan sedang disiapkan.",

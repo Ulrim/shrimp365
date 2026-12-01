@@ -2,6 +2,7 @@
 
 // 수요 예측 화면의 조각들 — 요약(a)·요인(c)·과부족 표(d)·데이터 상태(f).
 // 차트(b)는 forecast-chart.tsx, 외부 지표(e)는 indicator-panel.tsx.
+import { Fragment } from "react"
 import Link from "next/link"
 import { ArrowDownRight, ArrowUpRight, Minus, RefreshCw, AlertTriangle, Info, ClipboardList } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -56,7 +57,9 @@ export function SummaryCard({ view, f, locale, recomputing, onRecompute }: {
 
   // 데이터 부족 — 숫자(예측)를 내지 않는다. 기록한 주 수와 참고값만.
   if (r.tier === "insufficient" || !next) {
-    const pct = Math.min(100, Math.round((r.historyWeeks / NEED) * 100))
+    // 엔진(tierOf)과 같이 발주가 실제로 있던 주를 센다
+    const recorded = r.historyWeeks - r.emptyWeeks.length
+    const pct = Math.min(100, Math.round((recorded / NEED) * 100))
     return (
       <Card className="bg-card border-border">
         <CardContent className="p-4 sm:p-5 space-y-4">
@@ -67,12 +70,12 @@ export function SummaryCard({ view, f, locale, recomputing, onRecompute }: {
           <p className="text-sm text-foreground">{fill(f.insufficientBody, { need: NEED })}</p>
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>{fill(f.weeksProgress, { n: r.historyWeeks, need: NEED })}</span>
+              <span>{fill(f.weeksProgress, { n: recorded, need: NEED })}</span>
               <span className="tabular-nums">{pct}%</span>
             </div>
             <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar"
-              aria-valuemin={0} aria-valuemax={NEED} aria-valuenow={Math.min(r.historyWeeks, NEED)}
-              aria-label={fill(f.weeksProgress, { n: r.historyWeeks, need: NEED })}>
+              aria-valuemin={0} aria-valuemax={NEED} aria-valuenow={Math.min(recorded, NEED)}
+              aria-label={fill(f.weeksProgress, { n: recorded, need: NEED })}>
               <div className="h-full bg-brand rounded-full" style={{ width: `${pct}%` }} />
             </div>
           </div>
@@ -214,14 +217,14 @@ export function GapCard({ view, f, locale }: { view: ProductView; f: AgriForecas
           <p className="text-sm text-muted-foreground">{f.gapEmpty}</p>
         ) : (
           <div className="relative overflow-x-auto -mx-1 px-1">
-            <table className="w-full text-sm min-w-[480px]">
+            <table className="w-full text-sm sm:min-w-[480px]">
               <thead>
                 <tr className="text-left text-xs text-muted-foreground border-b border-border">
                   <th scope="col" className="py-2 pr-3 font-medium whitespace-nowrap">{f.colWeek}</th>
                   <th scope="col" className="py-2 pr-3 font-medium text-right whitespace-nowrap">{f.colDemand}</th>
                   {!kit && <th scope="col" className="py-2 pr-3 font-medium text-right whitespace-nowrap">{f.colSupply}</th>}
                   {!kit && <th scope="col" className="py-2 pr-3 font-medium text-right whitespace-nowrap">{f.colGap}</th>}
-                  <th scope="col" className="py-2 font-medium">{f.colAdvice}</th>
+                  <th scope="col" className="py-2 font-medium hidden sm:table-cell">{f.colAdvice}</th>
                 </tr>
               </thead>
               <tbody>
@@ -231,8 +234,21 @@ export function GapCard({ view, f, locale }: { view: ProductView; f: AgriForecas
                     : g.advice === "plant_more" ? fill(f.gapShort, { n: fmtQty(g.gap, locale) })
                     : g.advice === "hold" ? fill(f.gapOver, { n: fmtQty(Math.abs(g.gap), locale) })
                     : f.gapEven
+                  const advice = (
+                    <>
+                      <p>{adviceText(g, f, locale, unit)}</p>
+                      {g.delayRisk && (
+                        <p className="mt-1 inline-flex items-start gap-1 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2 py-1 text-xs">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />
+                          <span>{f.delayRisk}{beds.length > 0 && ` — ${fill(f.delayRiskBeds, { beds: beds.join(", ") })}`}</span>
+                        </p>
+                      )}
+                    </>
+                  )
+                  // 휴대폰에서는 권고를 숫자 줄 아래 한 줄로 내린다 — 열로 두면 표가 가로로 잘린다.
                   return (
-                    <tr key={g.week} className="border-b border-border last:border-0 align-top">
+                    <Fragment key={g.week}>
+                    <tr className="border-b border-border last:border-0 align-top max-sm:border-b-0">
                       <th scope="row" className="py-2.5 pr-3 font-medium text-foreground whitespace-nowrap">{weekRange(g.week)}</th>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{fmtQty(g.demand, locale)}</td>
                       {!kit && <td className="py-2.5 pr-3 text-right tabular-nums">{fmtQty(g.supply, locale)}</td>}
@@ -243,16 +259,12 @@ export function GapCard({ view, f, locale }: { view: ProductView; f: AgriForecas
                           g.advice === "hold" && "text-amber-600 dark:text-amber-400",
                         )}>{gapLabel}</td>
                       )}
-                      <td className="py-2.5">
-                        <p>{adviceText(g, f, locale, unit)}</p>
-                        {g.delayRisk && (
-                          <p className="mt-1 inline-flex items-start gap-1 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2 py-1 text-xs">
-                            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />
-                            <span>{f.delayRisk}{beds.length > 0 && ` — ${fill(f.delayRiskBeds, { beds: beds.join(", ") })}`}</span>
-                          </p>
-                        )}
-                      </td>
+                      <td className="py-2.5 hidden sm:table-cell">{advice}</td>
                     </tr>
+                    <tr className="sm:hidden border-b border-border last:border-0">
+                      <td colSpan={kit ? 2 : 4} className="pb-2.5 pt-0 text-[13px] text-muted-foreground">{advice}</td>
+                    </tr>
+                    </Fragment>
                   )
                 })}
               </tbody>
@@ -268,7 +280,9 @@ export function GapCard({ view, f, locale }: { view: ProductView; f: AgriForecas
 
 export function DataStatusCard({ view, f }: { view: ProductView; f: AgriForecastDict }) {
   const r = view.result
-  const remaining = Math.max(0, NEED - r.historyWeeks)
+  // 발주가 있던 주 — 엔진의 데이터 부족 판정과 같은 수
+  const recorded = r.historyWeeks - r.emptyWeeks.length
+  const remaining = r.tier === "insufficient" ? Math.max(0, NEED - recorded) : 0
   return (
     <Card className="bg-card border-border">
       <CardHeader className="pb-2"><CardTitle className="text-base text-foreground">{f.statusTitle}</CardTitle></CardHeader>

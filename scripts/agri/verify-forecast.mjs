@@ -28,8 +28,10 @@ const ROOT = join(HERE, "..", "..")
 const outDir = mkdtempSync(join(tmpdir(), "agri-forecast-"))
 let passed = 0
 const failures = []
+/** VERBOSE=1 이면 통과한 항목 이름도 줄마다 찍는다(시험 기록용). */
+const VERBOSE = process.env.VERBOSE === "1"
 function check(name, fn) {
-  try { fn(); passed++ } catch (e) { failures.push(`${name}: ${e.message}`) }
+  try { fn(); passed++; if (VERBOSE) console.log(`  ✓ ${name}`) } catch (e) { failures.push(`${name}: ${e.message}`) }
 }
 
 try {
