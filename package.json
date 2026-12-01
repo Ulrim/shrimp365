@@ -25,7 +25,8 @@
     "cardnews": "node scripts/cardnews/render.mjs",
     "work:test:unit": "vitest run --project unit",
     "work:test:db": "vitest run --project db",
-    "agri:verify-forecast": "node scripts/agri/verify-forecast.mjs"
+    "agri:verify-forecast": "node scripts/agri/verify-forecast.mjs",
+    "agri:verify-rls": "bash scripts/agri/verify-rls.sh"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
