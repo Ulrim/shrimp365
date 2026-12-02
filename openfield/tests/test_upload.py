@@ -150,7 +150,7 @@ def test_build_judgements_follows_contract():
     frost3 = next(j for j in items if j["risk"] == "frost" and j["horizon_h"] == 3)
     assert set(frost3) == {"ts", "risk", "horizon_h", "level", "level_name", "confidence",
                            "model_version", "expected_onset", "evidence", "actions",
-                           "environment"}
+                           "environment", "mode"}      # mode: docs/plans/ofdf-m5-m7.md 4장에서 추가
     assert frost3["ts"] == "2026-10-15T06:00:00+09:00"
     assert frost3["level"] == 2 and frost3["level_name"] == "경계"
     assert frost3["confidence"] == 0.81
@@ -170,6 +170,7 @@ def test_build_judgements_follows_contract():
     actions = frost3["actions"]
     assert [a["device"] for a in actions] == ["cover", "irrigation", "valve"]
     assert actions[0] == {"device": "cover", "command": "close", "layer": 2, "reason": "서리 예상",
+                          "risk_type": "frost",
                           "executed": False, "rejected_by": None, "advisory": True}
     assert actions[1]["rejected_by"] == "L0 비상정지" and actions[1]["executed"] is False
     assert actions[2]["executed"] is True

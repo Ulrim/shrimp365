@@ -1,6 +1,6 @@
 import { ENV_KEYS, type EnvParamKey, type EnvEach } from "@/lib/env-params"
 import { supabase, DbFarm, DbTank, DbWaterQuality, DbJournalEntry, DbSensorDevice, DbProductionCycle, DbGrowthSample, DbCycleCost, DbCycleHarvest, DbInventoryItem, DbInventoryTransaction } from "@/lib/supabase"
-import { Farm, Tank, WaterQualityReading, PowerReading, JournalEntry, DiagnosisResult, Alert, SensorDevice, ProductionCycle, GrowthSample, CycleCost, CycleHarvest, InventoryItem, InventoryTransaction, FieldRiskJudgement } from "@/types"
+import { Farm, Tank, WaterQualityReading, PowerReading, JournalEntry, DiagnosisResult, Alert, SensorDevice, ProductionCycle, GrowthSample, CycleCost, CycleHarvest, InventoryItem, InventoryTransaction, FieldRiskJudgement, FieldMonthlyReport } from "@/types"
 import { checkThresholds, checkRecipe, hasRecipe, resolvableParameters, checkAgriStops, resolvableAgriStops, planMissingInputAlerts, MISSING_INPUT_PARAMETER, type TankRecipe, type FarmProfile } from "@/lib/thresholds"
 import { PLAN_LIMITS, type Plan } from "@/lib/plans"
 import { isTestAccount } from "@/lib/mock-data"
@@ -1401,4 +1401,103 @@ export async function getFieldRiskLatest(tankId: string): Promise<FieldRiskJudge
     out.push(toFieldRisk(row))
   }
   return out
+}
+
+/** field_risk_judgements 가 아직 없는가(field_risk.sql 미실행) — getFieldRiskLatest 와 같은 판정. */
+function isFieldRiskTableMissing(error: { code?: string; message?: string }): boolean {
+  return error.code === "42P01" || error.code === "PGRST205"
+    || (/field_risk_judgements/.test(error.message ?? "") && /(does not exist|not find|schema cache)/i.test(error.message ?? ""))
+}
+
+/** 한 번에 읽는 행 수(API 상한)와 최대 쪽 수 — 위험 사례 조회용. */
+const FIELD_RANGE_PAGE = 1000
+const FIELD_RANGE_MAX_PAGES = 20
+
+/** 이 베드의 **위험 판단(주의 이상)** 을 기간으로 읽는다 — 위험 사례 조회(/daumlabs/field/cases).
+ *
+ *  `ts` 오름차순, `[fromIso, toIso]`. API 가 한 번에 1,000행까지만 주므로 쪽을 넘기며 읽는다.
+ *  20쪽(2만 행)을 넘으면 거기서 멈추고 `truncated: true` — **조용히 자르지 않는다**(화면이
+ *  "기간을 줄여 주세요"를 띄운다). 테이블이 아직 없으면 빈 결과. RLS 적용(소유자·열람자). */
+export async function getFieldRiskRange(
+  tankId: string, fromIso: string, toIso: string,
+): Promise<{ rows: FieldRiskJudgement[]; truncated: boolean }> {
+  const rows: FieldRiskJudgement[] = []
+  for (let page = 0; page < FIELD_RANGE_MAX_PAGES; page++) {
+    const { data, error } = await supabase
+      .from("field_risk_judgements")
+      .select("id, tank_id, device_id, ts, risk, horizon_h, level, level_name, confidence, model_version, expected_onset, evidence, actions, environment, created_at")
+      .eq("tank_id", tankId)
+      .gte("level", 1)
+      .gte("ts", fromIso)
+      .lte("ts", toIso)
+      // id 를 두 번째 정렬로 — 같은 ts 의 행이 쪽 경계에서 빠지거나 두 번 오지 않게.
+      .order("ts", { ascending: true })
+      .order("id", { ascending: true })
+      .range(page * FIELD_RANGE_PAGE, (page + 1) * FIELD_RANGE_PAGE - 1)
+    if (error) {
+      if (isFieldRiskTableMissing(error)) return { rows: [], truncated: false }
+      throw error
+    }
+    const batch = (data ?? []) as Record<string, unknown>[]
+    for (const r of batch) rows.push(toFieldRisk(r))
+    if (batch.length < FIELD_RANGE_PAGE) return { rows, truncated: false }
+  }
+  return { rows, truncated: true }
+}
+
+/** 이 베드에 판단이 한 건이라도 수신됐는가(등급 무관). "위험 사례 없음"과 "판단 자체가 없음"을
+ *  가르는 데 쓴다. 테이블이 없으면 false. */
+export async function hasFieldRiskJudgements(tankId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("field_risk_judgements")
+    .select("id")
+    .eq("tank_id", tankId)
+    .limit(1)
+  if (error) {
+    if (isFieldRiskTableMissing(error)) return false
+    throw error
+  }
+  return (data ?? []).length > 0
+}
+
+/** 이 베드의 한 달 집계 — DB 함수 field_monthly_report. `month` 는 `YYYY-MM`(KST 달).
+ *
+ *  함수가 아직 없으면(field_report.sql 미실행) **null** — 화면이 깨지지 않고 "이 SQL 을
+ *  실행하라"는 안내를 띄운다. 판단이 0건인 달은 null 이 아니라 `cycles: 0` 인 집계다.
+ *  RLS 적용(SECURITY INVOKER) — 소유자·열람자가 아니면 0건으로 나온다. */
+export async function getFieldMonthlyReport(tankId: string, month: string): Promise<FieldMonthlyReport | null> {
+  const { data, error } = await supabase.rpc("field_monthly_report", { p_tank_id: tankId, p_month: `${month}-01` })
+  if (error) {
+    // PGRST202: 스키마 캐시에 함수 없음 · 42883: 함수 없음 · 42P01/PGRST205: 판단 테이블부터 없음.
+    const missing = error.code === "PGRST202" || error.code === "42883" || isFieldRiskTableMissing(error)
+      || (/field_monthly_report/.test(error.message ?? "") && /(does not exist|not find|schema cache)/i.test(error.message ?? ""))
+    if (missing) return null
+    throw error
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null
+  const j = data as Record<string, unknown>
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0)
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null)
+  const counts: Record<string, number> = {}
+  if (j.risk_counts && typeof j.risk_counts === "object" && !Array.isArray(j.risk_counts)) {
+    for (const [k, v] of Object.entries(j.risk_counts as Record<string, unknown>)) counts[k] = num(v)
+  }
+  const basis = j.advisory_basis
+  return {
+    month: str(j.month) ?? month,
+    period_start: str(j.period_start) ?? "",
+    period_end: str(j.period_end) ?? "",
+    in_progress: j.in_progress === true,
+    cycles: num(j.cycles),
+    first_ts: str(j.first_ts),
+    last_ts: str(j.last_ts),
+    hours_with_data: num(j.hours_with_data),
+    hours_total: num(j.hours_total),
+    risk_counts: counts,
+    executed: num(j.executed),
+    rejected: num(j.rejected),
+    advisory_cycles: num(j.advisory_cycles),
+    advisory_basis: basis === "mode" || basis === "derived" || basis === "mixed" ? basis : null,
+    devices: num(j.devices),
+  }
 }

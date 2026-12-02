@@ -118,6 +118,12 @@ def storage_rate(
 
     이력은 JSON Lines 라 한 줄이 판단 하나다. 중간이 깨져도 나머지를
     읽을 수 있으므로, 읽히지 않는 줄은 유실로 세고 넘어간다.
+
+    시각은 저널이 실제로 쓰는 ``timestamp`` 칸에서 읽는다
+    (:class:`ofdf.action.journal.DecisionRecord`). 예전 형식의 ``time`` 칸도
+    받는다. 한 줄도 읽지 못했으면 저장률은 0 이고, 몇 줄이 읽히지 않았는지는
+    그때도 ``by_variable`` 에 남긴다 — 칸 이름이 어긋나 전부 못 읽은 것과
+    파일이 빈 것을 구분할 수 있어야 한다.
     """
     path = Path(journal_path)
     if not path.exists():
@@ -129,12 +135,15 @@ def storage_rate(
         if not line.strip():
             continue
         try:
-            stamps.append(dt.datetime.fromisoformat(json.loads(line)["time"]))
-        except (ValueError, KeyError, json.JSONDecodeError):
+            record = json.loads(line)
+            raw = record["timestamp"] if "timestamp" in record else record["time"]
+            stamps.append(dt.datetime.fromisoformat(raw))
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError):
             broken += 1
 
     if not stamps:
-        return Availability(expected=0, observed=0, rate=0.0)
+        return Availability(expected=0, observed=0, rate=0.0,
+                            by_variable={"읽히지 않은 줄": float(broken)})
 
     first = start or min(stamps)
     last = end or max(stamps)

@@ -348,3 +348,106 @@ def test_once_keeps_queue_when_server_is_down(field_dir, models, tmp_path, monke
     assert len(queued) == len(cli.BASE_RISKS) + 1
     payload = json.loads(dashboard.read_text(encoding="utf-8"))
     assert "실패" in payload["uploadStatus"] and f"대기 {len(queued)}건" in payload["uploadStatus"]
+
+
+# ---------------------------------------------------------------------------
+# 화면 설정 동기화 — run_once 가 받은 값을 decide 에 실제로 넘기는가
+# ---------------------------------------------------------------------------
+
+def _run_with_settings(field_dir, models, tmp_path, monkeypatch, post, *, env=True):
+    from ofdf import settings_sync
+
+    key_file = tmp_path / "device.key"
+    key_file.write_text("abc", encoding="utf-8")
+    monkeypatch.delenv("OFDF_UPLOAD_URL", raising=False)
+    if env:
+        monkeypatch.setenv("OFDF_SETTINGS_URL", "https://example.test/api/field/device/settings")
+        monkeypatch.setenv("OFDF_DEVICE_KEY_FILE", str(key_file))
+    else:
+        monkeypatch.delenv("OFDF_SETTINGS_URL", raising=False)
+        monkeypatch.delenv("OFDF_DEVICE_KEY_FILE", raising=False)
+    monkeypatch.setattr(settings_sync.requests, "post", post)
+
+    seen = {}
+    real_decide = cli.decide
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real_decide(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "decide", spy)
+    journal = tmp_path / "logs" / "journal.jsonl"
+    assert cli.main(["once", "--field", str(field_dir), "--models", str(models),
+                     "--journal", str(journal), "--dashboard", ""]) == 0
+    return seen, journal
+
+
+def test_once_without_settings_env_uses_code_defaults(field_dir, models, tmp_path, monkeypatch):
+    """환경변수가 없으면 서버를 부르지 않고, 기준은 코드 상수(0.70)·자동 그대로다."""
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append(url)
+        raise AssertionError("설정 동기화가 꺼져 있는데 서버를 불렀다")
+
+    seen, journal = _run_with_settings(field_dir, models, tmp_path, monkeypatch, post, env=False)
+    assert calls == []
+    assert seen["confidence_threshold"] == 0.70 and seen["force_advisory"] is False
+    assert not (journal.parent / "remote_settings.json").exists()
+
+
+def test_once_passes_fetched_settings_to_decide(field_dir, models, tmp_path, monkeypatch):
+    """민준이 찾은 문제: run_once 가 신뢰도 기준을 decide 에 넘기지 않아 0.70 만 쓰였다."""
+    class Response:
+        status_code = 200
+        text = '{"version": 2, "confidence_threshold": 0.9, "advisory_only": true}'
+
+    seen, journal = _run_with_settings(field_dir, models, tmp_path, monkeypatch,
+                                       lambda url, **kw: Response())
+    assert seen["confidence_threshold"] == 0.9 and seen["force_advisory"] is True
+    stored = json.loads((journal.parent / "remote_settings.json").read_text(encoding="utf-8"))
+    assert stored == {"version": 2, "confidence_threshold": 0.9, "advisory_only": True}
+
+
+def test_once_keeps_previous_settings_when_server_is_down(field_dir, models, tmp_path, monkeypatch):
+    import requests
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "remote_settings.json").write_text(
+        '{"version": 3, "confidence_threshold": 0.88, "advisory_only": false}', encoding="utf-8")
+
+    def dead(url, **kwargs):
+        raise requests.ConnectionError("down")
+
+    seen, _ = _run_with_settings(field_dir, models, tmp_path, monkeypatch, dead)
+    assert seen["confidence_threshold"] == 0.88 and seen["force_advisory"] is False
+
+
+def test_once_rejects_out_of_range_settings(field_dir, models, tmp_path, monkeypatch):
+    class Response:
+        status_code = 200
+        text = '{"version": 9, "confidence_threshold": 0.3, "advisory_only": false}'
+
+    seen, journal = _run_with_settings(field_dir, models, tmp_path, monkeypatch,
+                                       lambda url, **kw: Response())
+    assert seen["confidence_threshold"] == 0.70 and seen["force_advisory"] is False
+    assert not (journal.parent / "remote_settings.json").exists()
+
+
+def test_upload_carries_mode_and_action_risk_type():
+    """판단마다 그 주기의 운영 모드를, 조치마다 위험유형을 싣는다(월간 리포트·사례 조회용)."""
+    from ofdf import upload
+    from ofdf.action.recommend import decide
+
+    decision = decide({"frost": 2}, SensorState(hour=23), confidence={"frost": 0.5})
+    items = upload.build_judgements(
+        pd.Timestamp("2026-11-10 05:00"), {3: ({"frost": 2}, {"frost": 0.5}, {})},
+        model_version="m", level_names={2: "경계"}, decision=decision,
+    )
+    assert items and all(item["mode"] == "권고(농가 승인 필요)" for item in items)
+    assert all(a["risk_type"] == "frost" for a in items[0]["actions"])
+    # 판단이 없으면(decision None) mode 는 null — 서버가 받아도 깨지지 않는다
+    bare = upload.build_judgements(pd.Timestamp("2026-11-10 05:00"), {3: ({"frost": 0}, {}, {})},
+                                   model_version="m", level_names={0: "정상"})
+    assert bare[0]["mode"] is None
