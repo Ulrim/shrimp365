@@ -11,8 +11,9 @@ import { toCsv } from "@/lib/admin-readings"
 
 /** 한 번에 읽는 행 수 — API(PostgREST) 상한과 같다. */
 export const ENV_CSV_PAGE = 1000
-/** 한 파일의 행 상한. 넘으면 잘린 파일을 만들지 않고 기간을 줄이라고 알린다. */
-export const ENV_CSV_MAX_ROWS = 50_000
+/** 한 파일의 행 상한. 넘으면 잘린 파일을 만들지 않고 기간을 줄이라고 알린다.
+ *  1년치를 받을 수 있게 잡았다 — 5분 간격 기기 한 대가 1년에 약 10.5만 행이다(4대까지). */
+export const ENV_CSV_MAX_ROWS = 500_000
 /** 센서별 값 칸(env_sensors.sql). 따로 생기는 칸이라 없는 DB 에서는 이것만 뗀다. */
 export const ENV_SENSORS_COL = "env_sensors"
 /** 읽으려는 칸 — 환경 13항목 + 센서별 값. id·device_id·recorded_at 은 읽는 쪽이 늘 붙인다. */
