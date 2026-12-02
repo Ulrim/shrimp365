@@ -28,11 +28,12 @@ export const FIELD_ENV_UNITS: Record<FieldEnvKey, string> = {
   soil_moisture: "%", soil_index: "", wind_speed: "m/s",
 }
 
-/** 조치 농가 말 키 — plain.js 의 PLAIN_ACTION 표 순서. 정규식 매칭은
+/** 조치 농가 말 키 — plain.js 의 PLAIN_ACTION 과 같은 집합(매칭 순서는 여기가 아니라 표가 정한다). 정규식 매칭은
  *  components/agri/openfield/field-action-plain.ts 가 맡고, 문구는 여기 사전이 맡는다. */
 export const FIELD_ACTION_KEYS = [
   "coverDeploy", "coverPrepare", "noNightIrrigation", "stopIrrigation", "irrigate", "mistOff",
   "shadeDeploy", "shadeRetract", "noDeploy", "frostCheck", "drainage", "sprayPrep", "machineHalt", "offline",
+  "compoundNotice",
 ] as const
 export type FieldActionKey = (typeof FIELD_ACTION_KEYS)[number]
 
@@ -273,12 +274,13 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       mistOff: { what: "미세살수 끄기", why: "잎이 젖으면 병이 번집니다" },
       shadeDeploy: { what: "차광막 치기", why: "가장 더운 때만, 최대 2시간" },
       shadeRetract: { what: "차광막·피복 걷기", why: "바람에 찢어지거나 시간이 다 됐습니다" },
-      noDeploy: { what: "차광막·피복 펴지 않기", why: "바람이 셉니다" },
+      noDeploy: { what: "차광막·비닐 펴지 말기", why: "돌풍이 붑니다 — 펴면 찢어지거나 날아갑니다" },
       frostCheck: { what: "내일 아침 잎 끝 살펴보기", why: "언 자리가 있으면 사진을 남겨 주세요" },
       drainage: { what: "고랑·배수로 터 주기", why: "물이 고이면 뿌리가 상합니다" },
       sprayPrep: { what: "약 칠 준비", why: "노균병·잎마름병이 번지기 쉽습니다" },
       machineHalt: { what: "기계 멈춤 — 현장 확인 필요", why: "안전장치가 걸렸습니다" },
       offline: { what: "통신 끊김 — 제어기가 혼자 돌고 있음", why: "복구되면 기록이 올라갑니다" },
+      compoundNotice: { what: "약 칠 준비 · 배수로 확인 · 밤에 덮을 준비", why: "위험이 겹쳤습니다 — 셋을 함께 챙겨 주세요" },
     },
     env: {
       t_air: "기온", canopy_temp: "잎 높이 온도", rh: "습도", leaf_wetness: "잎 젖음", solar_w: "햇빛",
@@ -482,12 +484,13 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       mistOff: { what: "Turn off misting", why: "Wet leaves spread disease" },
       shadeDeploy: { what: "Pull the shade net", why: "Hottest hours only, 2 h max" },
       shadeRetract: { what: "Retract shade and covers", why: "Wind damage or time is up" },
-      noDeploy: { what: "Do not deploy shade or covers", why: "Wind is strong" },
+      noDeploy: { what: "Do not unroll shade nets or covers", why: "Gusty wind — they can tear or blow away" },
       frostCheck: { what: "Check leaf tips tomorrow morning", why: "Photograph any frozen spots" },
       drainage: { what: "Open furrows and drains", why: "Standing water rots roots" },
       sprayPrep: { what: "Prepare to spray", why: "Downy mildew and leaf blight spread easily" },
       machineHalt: { what: "Equipment stopped — check on site", why: "A safety interlock tripped" },
       offline: { what: "Link down — controller running alone", why: "Records upload once restored" },
+      compoundNotice: { what: "Prepare to spray · check drains · get covers ready for tonight", why: "Risks are overlapping — do all three" },
     },
     env: {
       t_air: "Air temp", canopy_temp: "Canopy temp", rh: "Humidity", leaf_wetness: "Leaf wetness", solar_w: "Sunlight",
@@ -691,12 +694,13 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       mistOff: { what: "Tắt phun sương", why: "Lá ướt làm bệnh lan" },
       shadeDeploy: { what: "Kéo lưới che nắng", why: "Chỉ lúc nóng nhất, tối đa 2 giờ" },
       shadeRetract: { what: "Thu lưới che và màng phủ", why: "Gió làm rách hoặc đã hết giờ" },
-      noDeploy: { what: "Không kéo lưới che hay màng phủ", why: "Gió mạnh" },
+      noDeploy: { what: "Không được kéo lưới che hay màng phủ", why: "Gió giật mạnh — kéo ra sẽ rách hoặc bị thổi bay" },
       frostCheck: { what: "Sáng mai kiểm tra chóp lá", why: "Có chỗ bị đông thì chụp ảnh lại" },
       drainage: { what: "Khơi rãnh và mương tiêu", why: "Nước đọng làm hỏng rễ" },
       sprayPrep: { what: "Chuẩn bị phun thuốc", why: "Bệnh sương mai, cháy lá dễ lan" },
       machineHalt: { what: "Máy dừng — cần kiểm tra tại chỗ", why: "Thiết bị an toàn đã ngắt" },
       offline: { what: "Mất kết nối — bộ điều khiển chạy độc lập", why: "Khôi phục xong sẽ tải lên bản ghi" },
+      compoundNotice: { what: "Chuẩn bị phun thuốc · kiểm tra mương tiêu · chuẩn bị phủ ban đêm", why: "Các rủi ro đang chồng lên nhau — hãy làm cả ba việc" },
     },
     env: {
       t_air: "Nhiệt độ không khí", canopy_temp: "Nhiệt độ tán lá", rh: "Độ ẩm", leaf_wetness: "Lá ướt", solar_w: "Nắng",
@@ -900,12 +904,13 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       mistOff: { what: "Matikan pengabutan", why: "Daun basah menyebarkan penyakit" },
       shadeDeploy: { what: "Pasang jaring peneduh", why: "Hanya saat terpanas, maksimal 2 jam" },
       shadeRetract: { what: "Gulung jaring peneduh dan penutup", why: "Robek karena angin atau waktunya habis" },
-      noDeploy: { what: "Jangan pasang jaring peneduh atau penutup", why: "Angin kencang" },
+      noDeploy: { what: "Jangan bentangkan jaring peneduh atau penutup", why: "Angin kencang — bisa robek atau terbang" },
       frostCheck: { what: "Periksa ujung daun besok pagi", why: "Foto bagian yang membeku" },
       drainage: { what: "Buka alur dan saluran drainase", why: "Air menggenang merusak akar" },
       sprayPrep: { what: "Siapkan penyemprotan", why: "Embun bulu dan hawar daun mudah menyebar" },
       machineHalt: { what: "Mesin berhenti — periksa di lokasi", why: "Pengaman terpicu" },
       offline: { what: "Koneksi putus — pengendali berjalan sendiri", why: "Catatan diunggah setelah pulih" },
+      compoundNotice: { what: "Siapkan penyemprotan · periksa drainase · siapkan penutup untuk malam", why: "Risiko bertumpuk — lakukan ketiganya" },
     },
     env: {
       t_air: "Suhu udara", canopy_temp: "Suhu tajuk", rh: "Kelembapan", leaf_wetness: "Daun basah", solar_w: "Sinar matahari",
