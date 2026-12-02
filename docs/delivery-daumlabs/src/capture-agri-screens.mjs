@@ -38,7 +38,9 @@ import { chromium } from "playwright-core"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, "..", "..", "..")
-const OUT = path.resolve(HERE, "..", "assets")
+// OUT_DIR 로 출력 폴더를 바꿀 수 있다 — 결과보고서(docs/result-daumlabs)가 같은 화면을
+// 자기 폴더에 다시 뜰 때 쓴다. 주지 않으면 이 납품 패키지의 assets/ 그대로다.
+const OUT = process.env.OUT_DIR ? path.resolve(process.env.OUT_DIR) : path.resolve(HERE, "..", "assets")
 mkdirSync(OUT, { recursive: true })
 
 function findChromium() {

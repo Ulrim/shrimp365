@@ -1,0 +1,29 @@
+시험명   : 엣지 저널 — 같은 판단 시각을 주기마다 다시 세는가 (현 동작 기록)
+실행일시 : 2026-12-02 14:31:42 UTC
+저장소   : ulrim/shrimp365  claude/agriculture-ec-device-ui-seovwl @ 4f698ada2f755bf5de478199db4159291b3f3bd8
+           ⚠ 커밋되지 않은 변경 1 건이 있는 상태에서 돌렸다
+실행환경 : node v22.23.5, Python 3.11.18, psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), Linux 6.18.44-fc-v1098
+실행명령 : cd openfield && python -m pytest -q -s -p no:cacheprovider ../docs/result-daumlabs/src/check_journal_duplicate.py
+────────────────────────────────────────────────────────────────
+
+
+once 실행 횟수            : 2 (같은 현장 자료)
+저널 줄 수                : 2
+판단 시각(timestamp)      : ['2025-11-22T11:00:00', '2025-11-22T11:00:00']
+서로 다른 판단 시각 수    : 1
+monthly_report 판단 건수  : 2
+monthly_report 유효 제어명령: 0  (한 줄의 실행 조치 수 0)
+판정: 같은 판단 시각이 주기마다 한 줄씩 쌓이고, 월간 집계는 줄 수대로 센다.
+.
+=============================== warnings summary ===============================
+docs/result-daumlabs/src/check_journal_duplicate.py::test_same_hour_is_journaled_every_cycle
+docs/result-daumlabs/src/check_journal_duplicate.py::test_same_hour_is_journaled_every_cycle
+docs/result-daumlabs/src/check_journal_duplicate.py::test_same_hour_is_journaled_every_cycle
+  /home/user/shrimp365/openfield/src/ofdf/features/weather.py:104: Pandas4Warning: DatetimeIndex.dayofyear is deprecated and will be removed in a future version. Use DatetimeIndex.day_of_year instead.
+    doy = index.dayofyear.to_numpy()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 3 warnings in 1.40s
+
+────────────────────────────────────────────────────────────────
+종료 코드: 0

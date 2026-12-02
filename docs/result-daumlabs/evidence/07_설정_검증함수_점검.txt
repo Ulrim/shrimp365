@@ -1,0 +1,67 @@
+시험명   : 화면 설정 서버 검증 함수 점검
+실행일시 : 2026-12-02 14:31:40 UTC
+저장소   : ulrim/shrimp365  claude/agriculture-ec-device-ui-seovwl @ 4f698ada2f755bf5de478199db4159291b3f3bd8
+           ⚠ 커밋되지 않은 변경 1 건이 있는 상태에서 돌렸다
+실행환경 : node v22.23.5, Python 3.11.18, psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), Linux 6.18.44-fc-v1098
+실행명령 : node --experimental-strip-types scripts/check-field-settings.mjs
+────────────────────────────────────────────────────────────────
+
+범위 — 0.69 / 0.70 / 0.95 / 0.96
+  ok  0.69 거부
+  ok  0.70 허용
+  ok  0.95 허용
+  ok  0.96 거부
+  ok  0 · 1 · 음수 거부
+  ok  0.7 + 0.1(부동소수 0.7999…)은 0.80 으로 받는다
+  ok  0.01 단위가 아니면 거부(0.705)
+  ok  0.6999 는 0.70 으로 올려 받지 않는다
+형
+  ok  문자열 "0.8" 거부
+  ok  NaN · Infinity · null · true 거부
+  ok  운영 모드 "false"(문자열) 거부
+  ok  운영 모드 1 · null 거부
+  ok  tank_id 가 uuid 가 아니면 거부
+  ok  본문이 객체가 아니면 400
+방향 — 범위 안이면 올리기·내리기 모두 받는다
+  ok  내리는 값 0.79 · 0.70 을 받는다(검증은 현재 값을 묻지 않는다)
+  ok  둘째 인자(현재 값)를 줘도 방향으로 거부하지 않는다
+  ok  내리면서 운영 모드를 바꾸는 것도 받는다
+  ok  내리는 길로도 0.69 는 거부
+  ok  방향 거부 코드는 더 없다
+  ok  DB 함수도 방향으로 거부하지 않는다
+바꿀 수 없는 값 — 모르는 키는 거부
+  ok  'wind_lock' 를 실어 보내면 거부
+  ok  'wind_recover' 를 실어 보내면 거부
+  ok  'field_rules' 를 실어 보내면 거부
+  ok  'installed_devices' 를 실어 보내면 거부
+  ok  'thresholds' 를 실어 보내면 거부
+  ok  'changed_by' 를 실어 보내면 거부
+  ok  'changed_by_email' 를 실어 보내면 거부
+  ok  'version' 를 실어 보내면 거부
+  ok  'user_id' 를 실어 보내면 거부
+  ok  통과한 결과에는 세 값뿐
+엣지 적용 보고
+  ok  정상 보고
+  ok  installed_devices null(전부 설치로 봄)
+  ok  엣지 기본값 0.70 보고도 받는다
+  ok  모양이 어긋나면 null(422 아님)
+  ok  장치 이름은 20개·32자로 자른다
+  ok  보고에 낀 다른 키는 저장하지 않는다
+적용 상태
+  ok  보고 없음 → never
+  ok  같은 버전 → applied
+  ok  뒤처짐 → pending
+  ok  바꾼 적 없고(0) 엣지도 0 → applied
+같은 범위가 세 곳에서 같은가
+  ok  SQL CHECK 하한·상한
+  ok  SQL 함수 하한·상한
+  ok  SQL 기본값 = 하한
+  ok  엣지 상한
+  ok  엣지 하한 = 엔진 기본값 = TS 하한
+  ok  TS 기본값
+  ok  SQL 테이블에 L0·L1 칸 이름이 없다
+
+47 통과, 0 실패
+
+────────────────────────────────────────────────────────────────
+종료 코드: 0
