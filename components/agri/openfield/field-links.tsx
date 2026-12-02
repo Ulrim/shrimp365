@@ -5,7 +5,7 @@
 // 사이드바·하단 메뉴에는 넣지 않는다. 수경재배 농가에게 노지 메뉴가 생기면 회귀다
 // (docs/plans/ofdf-m5-m7.md 1장). 지금 고른 베드를 `?tank=` 로 넘긴다.
 import Link from "next/link"
-import { ListChecks } from "lucide-react"
+import { FileBarChart, ListChecks } from "lucide-react"
 import { useAgriT } from "@/lib/i18n-context"
 import type { IconComponent } from "@/types"
 
@@ -14,6 +14,7 @@ export function FieldLinks({ tankId }: { tankId: string }) {
   const q = `?tank=${encodeURIComponent(tankId)}`
   const items: { href: string; label: string; icon: IconComponent }[] = [
     { href: `/daumlabs/field/cases${q}`, label: of.links.cases, icon: ListChecks },
+    { href: `/daumlabs/field/report${q}`, label: of.links.report, icon: FileBarChart },
   ]
   return (
     <nav aria-label={of.links.heading} className="flex flex-wrap items-center gap-2">

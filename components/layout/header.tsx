@@ -40,6 +40,7 @@ export function Header() {
     "/farms":                   agri.nav.farms,
     "/ai-advisor":              agri.advisor.nav,
     "/field/cases":             agri.openfield.cases.title,
+    "/field/report":            agri.openfield.report.title,
   }
 
   const pageLabels: Record<string, string> = {

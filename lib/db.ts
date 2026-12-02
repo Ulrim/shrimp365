@@ -1,6 +1,6 @@
 import { ENV_KEYS, type EnvParamKey, type EnvEach } from "@/lib/env-params"
 import { supabase, DbFarm, DbTank, DbWaterQuality, DbJournalEntry, DbSensorDevice, DbProductionCycle, DbGrowthSample, DbCycleCost, DbCycleHarvest, DbInventoryItem, DbInventoryTransaction } from "@/lib/supabase"
-import { Farm, Tank, WaterQualityReading, PowerReading, JournalEntry, DiagnosisResult, Alert, SensorDevice, ProductionCycle, GrowthSample, CycleCost, CycleHarvest, InventoryItem, InventoryTransaction, FieldRiskJudgement } from "@/types"
+import { Farm, Tank, WaterQualityReading, PowerReading, JournalEntry, DiagnosisResult, Alert, SensorDevice, ProductionCycle, GrowthSample, CycleCost, CycleHarvest, InventoryItem, InventoryTransaction, FieldRiskJudgement, FieldMonthlyReport } from "@/types"
 import { checkThresholds, checkRecipe, hasRecipe, resolvableParameters, checkAgriStops, resolvableAgriStops, planMissingInputAlerts, MISSING_INPUT_PARAMETER, type TankRecipe, type FarmProfile } from "@/lib/thresholds"
 import { PLAN_LIMITS, type Plan } from "@/lib/plans"
 import { isTestAccount } from "@/lib/mock-data"
@@ -1458,4 +1458,46 @@ export async function hasFieldRiskJudgements(tankId: string): Promise<boolean> {
     throw error
   }
   return (data ?? []).length > 0
+}
+
+/** 이 베드의 한 달 집계 — DB 함수 field_monthly_report. `month` 는 `YYYY-MM`(KST 달).
+ *
+ *  함수가 아직 없으면(field_report.sql 미실행) **null** — 화면이 깨지지 않고 "이 SQL 을
+ *  실행하라"는 안내를 띄운다. 판단이 0건인 달은 null 이 아니라 `cycles: 0` 인 집계다.
+ *  RLS 적용(SECURITY INVOKER) — 소유자·열람자가 아니면 0건으로 나온다. */
+export async function getFieldMonthlyReport(tankId: string, month: string): Promise<FieldMonthlyReport | null> {
+  const { data, error } = await supabase.rpc("field_monthly_report", { p_tank_id: tankId, p_month: `${month}-01` })
+  if (error) {
+    // PGRST202: 스키마 캐시에 함수 없음 · 42883: 함수 없음 · 42P01/PGRST205: 판단 테이블부터 없음.
+    const missing = error.code === "PGRST202" || error.code === "42883" || isFieldRiskTableMissing(error)
+      || (/field_monthly_report/.test(error.message ?? "") && /(does not exist|not find|schema cache)/i.test(error.message ?? ""))
+    if (missing) return null
+    throw error
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null
+  const j = data as Record<string, unknown>
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0)
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null)
+  const counts: Record<string, number> = {}
+  if (j.risk_counts && typeof j.risk_counts === "object" && !Array.isArray(j.risk_counts)) {
+    for (const [k, v] of Object.entries(j.risk_counts as Record<string, unknown>)) counts[k] = num(v)
+  }
+  const basis = j.advisory_basis
+  return {
+    month: str(j.month) ?? month,
+    period_start: str(j.period_start) ?? "",
+    period_end: str(j.period_end) ?? "",
+    in_progress: j.in_progress === true,
+    cycles: num(j.cycles),
+    first_ts: str(j.first_ts),
+    last_ts: str(j.last_ts),
+    hours_with_data: num(j.hours_with_data),
+    hours_total: num(j.hours_total),
+    risk_counts: counts,
+    executed: num(j.executed),
+    rejected: num(j.rejected),
+    advisory_cycles: num(j.advisory_cycles),
+    advisory_basis: basis === "mode" || basis === "derived" || basis === "mixed" ? basis : null,
+    devices: num(j.devices),
+  }
 }

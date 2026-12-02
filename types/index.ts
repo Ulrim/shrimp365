@@ -502,3 +502,28 @@ export interface FieldRiskJudgement {
   environment: Partial<Record<string, number>>
   created_at: string
 }
+
+/** 노지 월간 리포트 — field_monthly_report(supabase/migrations/field_report.sql)가 돌려주는 집계.
+ *  무엇을 어떻게 세는지는 그 SQL 파일 머리에 있다. 월 경계는 KST. */
+export interface FieldMonthlyReport {
+  /** `YYYY-MM`. */
+  month: string
+  period_start: string
+  period_end: string
+  /** 지금이 그 달 안인가(집계 중). */
+  in_progress: boolean
+  /** 판단 건수 — 판단 시각 기준·서버 수신분. 0 이면 화면은 "자료 없음" 한 장만 그린다. */
+  cycles: number
+  first_ts: string | null
+  last_ts: string | null
+  hours_with_data: number
+  hours_total: number
+  /** `"<risk>_<level>"` → 3시간 전망에서의 발생 수. */
+  risk_counts: Record<string, number>
+  executed: number
+  rejected: number
+  advisory_cycles: number
+  /** 권고모드 수의 근거 — mode 칸 기록값 / 신뢰도로 산출 / 섞임. 판단 0건이면 null. */
+  advisory_basis: "mode" | "derived" | "mixed" | null
+  devices: number
+}

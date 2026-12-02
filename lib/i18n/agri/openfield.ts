@@ -90,6 +90,7 @@ export interface AgriOpenfieldDict {
   links: {
     heading: string
     cases: string
+    report: string
   }
   /** 세 화면이 함께 쓰는 문구. */
   shared: {
@@ -132,6 +133,46 @@ export interface AgriOpenfieldDict {
     emptyNoCasesTitle: string
     emptyNoCasesMsg: string
     truncated: string
+    howTitle: string
+    how: string[]
+  }
+  /** 월간 리포트(/daumlabs/field/report). */
+  report: {
+    title: string
+    subtitle: string
+    monthAria: string
+    /** 자료 출처 한 줄. */
+    source: string
+    /** 수신 범위 접두. */
+    received: string
+    /** 장치 `{{n}}`대. */
+    devices: string
+    inProgress: string
+    cycles: string
+    cyclesSub: string
+    executed: string
+    executedSub: string
+    rejected: string
+    rejectedSub: string
+    advisoryRate: string
+    /** 꼬리표 — mode 기록 없이 산출 / 일부만 산출. */
+    tagDerived: string
+    tagMixed: string
+    derivedNote: string
+    mixedNote: string
+    /** "판단 수신 가동률" — 수집·저장률이라고 쓰지 않는다. */
+    uptime: string
+    uptimeNote: string
+    /** `{{n}}` / `{{total}}`. */
+    ofCycles: string
+    ofHours: string
+    riskTableTitle: string
+    riskTableNote: string
+    /** `{{month}}`. 판단 0건인 달 — 타일 없이 이 한 장만. */
+    noDataTitle: string
+    noDataMsg: string
+    notReadyTitle: string
+    notReadyMsg: string
     howTitle: string
     how: string[]
   }
@@ -193,7 +234,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "판단 시각",
     alertLabel: "노지 · {{risk}}",
     empty: "아직 판단이 없습니다",
-    links: { heading: "노지 기록", cases: "위험 사례" },
+    links: { heading: "노지 기록", cases: "위험 사례", report: "월간 리포트" },
     shared: {
       bedSelectAria: "노지 베드 선택",
       noFieldBedsTitle: "노지 베드가 없습니다",
@@ -236,6 +277,46 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "서버는 '정상'과 '수신 없음'을 구분하지 못합니다. 장비가 끊긴 동안은 조용했던 것으로 셉니다.",
         "조치는 사례 구간 안 판단 시각들의 전체 조치를 모은 것입니다.",
         "판단 수는 판단 시각(서버에 수신된 것) 기준입니다.",
+      ],
+    },
+    report: {
+      title: "월간 리포트",
+      subtitle: "서버에 수신된 판단을 달 단위로 셉니다",
+      monthAria: "달 선택",
+      source: "서버에 수신된 판단 기준",
+      received: "수신 범위",
+      devices: "장치 {{n}}대",
+      inProgress: "집계 중(이번 달)",
+      cycles: "판단 건수",
+      cyclesSub: "판단 시각 기준 · 서버 수신분",
+      executed: "유효 제어명령",
+      executedSub: "실행으로 분류된 조치",
+      rejected: "상위계층 거부",
+      rejectedSub: "안전·현장 규칙이 막은 조치",
+      advisoryRate: "권고모드 비율",
+      tagDerived: "산출값",
+      tagMixed: "일부 산출값",
+      derivedNote: "권고모드 비율은 산출값입니다. 이 달에는 운영 모드 기록이 없어, 3시간 전망에서 주의 이상이면서 신뢰도가 0.70 미만인 위험이 있던 판단 시각을 권고모드로 셌습니다. 안전정지·로컬 독립운전 시각을 빼지 못합니다.",
+      mixedNote: "권고모드 비율의 일부는 산출값입니다. 운영 모드 기록이 있는 판단 시각은 기록대로, 없는 시각은 신뢰도 0.70 미만 여부로 셌습니다.",
+      uptime: "판단 수신 가동률",
+      uptimeNote: "판단 수신 가동률은 서버가 판단을 받은 시간의 비율입니다. 사업계획서의 수집·저장률(98%)과 다른 지표입니다 — 그 값은 장비에서 따로 산출합니다.",
+      ofCycles: "{{n}} / {{total}}건",
+      ofHours: "{{n}} / {{total}}시간",
+      riskTableTitle: "위험등급 발생",
+      riskTableNote: "3시간 전망에서 주의 이상으로 판단된 판단 시각 수입니다.",
+      noDataTitle: "{{month}}에 수신된 판단이 없습니다",
+      noDataMsg: "이 달에는 서버가 받은 판단이 없어 보여 드릴 숫자가 없습니다. 장비 안의 기록에만 남아 있을 수 있습니다.",
+      notReadyTitle: "월간 리포트가 아직 준비되지 않았습니다",
+      notReadyMsg: "관리자가 Supabase SQL Editor 에서 아래 파일을 실행하면 이 화면이 열립니다.",
+      howTitle: "숫자를 세는 법",
+      how: [
+        "달은 한국 시간으로 자릅니다(1일 0시부터 다음 달 1일 0시 전까지).",
+        "판단 건수는 판단 시각 기준입니다. 한 판단 시각에는 위험 5종 × 전망 2개의 판단이 있지만 1건으로 셉니다. 장비는 5분마다 돌지만 판단 시각은 정시 단위라 서버에는 한 시간에 한 건이 남습니다 — 장비 안 기록(5분 주기 단위)의 건수와 다를 수 있습니다.",
+        "유효 제어명령과 상위계층 거부는 판단 시각마다 그 시각의 조치를 한 번만 셉니다.",
+        "위험등급 발생은 3시간 전망만 셉니다. 1시간 전망은 세지 않습니다.",
+        "권고모드 비율은 권고모드였던 판단 시각 ÷ 판단 건수입니다.",
+        "판단 수신 가동률은 판단이 수신된 시간 칸 수 ÷ 그 달의 전체 시간 수입니다. 진행 중인 달은 지금까지의 시간으로 나눕니다.",
+        "장비가 7일 넘게 끊기면 그 구간의 판단은 서버에 올라오지 않습니다.",
       ],
     },
   },
@@ -294,7 +375,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "Judged at",
     alertLabel: "Field · {{risk}}",
     empty: "No judgement yet",
-    links: { heading: "Field records", cases: "Risk cases" },
+    links: { heading: "Field records", cases: "Risk cases", report: "Monthly report" },
     shared: {
       bedSelectAria: "Select open-field bed",
       noFieldBedsTitle: "No open-field beds",
@@ -337,6 +418,46 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "The server cannot tell “normal” from “nothing received”. Time while the device was offline counts as quiet.",
         "Actions are everything issued at the judgement times inside the case.",
         "Judgement counts are by judgement time, as received by the server.",
+      ],
+    },
+    report: {
+      title: "Monthly report",
+      subtitle: "Judgements received by the server, counted by month",
+      monthAria: "Select month",
+      source: "Based on judgements received by the server",
+      received: "Received",
+      devices: "{{n}} devices",
+      inProgress: "In progress (this month)",
+      cycles: "Judgements",
+      cyclesSub: "By judgement time · received by server",
+      executed: "Effective control commands",
+      executedSub: "Actions classed as executed",
+      rejected: "Rejected by upper layer",
+      rejectedSub: "Blocked by safety or field rules",
+      advisoryRate: "Advisory-mode share",
+      tagDerived: "Derived",
+      tagMixed: "Partly derived",
+      derivedNote: "The advisory-mode share is derived. No operating mode was recorded this month, so a judgement time counts as advisory when any risk at caution or higher in the 3 h outlook had confidence below 0.70. Safety-stop and local-standalone times cannot be excluded.",
+      mixedNote: "Part of the advisory-mode share is derived. Times with a recorded operating mode use the record; the rest use confidence below 0.70.",
+      uptime: "Judgement reception uptime",
+      uptimeNote: "Judgement reception uptime is the share of hours in which the server received a judgement. It is not the collection-and-storage rate (98%) in the project plan — that figure is produced separately on the device.",
+      ofCycles: "{{n}} of {{total}}",
+      ofHours: "{{n}} of {{total}} h",
+      riskTableTitle: "Risk levels raised",
+      riskTableNote: "Number of judgement times at caution or higher in the 3 h outlook.",
+      noDataTitle: "No judgements received in {{month}}",
+      noDataMsg: "The server received no judgements this month, so there are no figures to show. They may exist only in the device's own log.",
+      notReadyTitle: "The monthly report is not set up yet",
+      notReadyMsg: "This screen opens once an administrator runs the file below in the Supabase SQL Editor.",
+      howTitle: "How the figures are counted",
+      how: [
+        "Months are cut in Korea time (from 00:00 on the 1st to just before 00:00 on the 1st of the next month).",
+        "Judgements are counted by judgement time. One judgement time holds 5 risks × 2 outlooks but counts once. The device runs every 5 minutes, yet judgement times are on the hour, so the server keeps one per hour — this can differ from the device's own log, which counts 5-minute cycles.",
+        "Effective control commands and upper-layer rejections count each judgement time's actions once.",
+        "Risk levels raised count the 3 h outlook only, not the 1 h outlook.",
+        "Advisory-mode share is advisory judgement times ÷ judgements.",
+        "Judgement reception uptime is hours with a judgement ÷ hours in the month. For a month in progress, hours so far.",
+        "If the device is offline for more than 7 days, judgements from that stretch never reach the server.",
       ],
     },
   },
@@ -395,7 +516,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "Thời điểm đánh giá",
     alertLabel: "Ngoài đồng · {{risk}}",
     empty: "Chưa có đánh giá",
-    links: { heading: "Hồ sơ ngoài đồng", cases: "Đợt rủi ro" },
+    links: { heading: "Hồ sơ ngoài đồng", cases: "Đợt rủi ro", report: "Báo cáo tháng" },
     shared: {
       bedSelectAria: "Chọn luống ngoài đồng",
       noFieldBedsTitle: "Không có luống ngoài đồng",
@@ -438,6 +559,46 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "Máy chủ không phân biệt được “bình thường” với “không nhận được gì”. Thời gian thiết bị mất kết nối được tính là yên lặng.",
         "Biện pháp là toàn bộ biện pháp tại các thời điểm đánh giá trong đợt.",
         "Số lần đánh giá tính theo thời điểm đánh giá mà máy chủ nhận được.",
+      ],
+    },
+    report: {
+      title: "Báo cáo tháng",
+      subtitle: "Đếm theo tháng các đánh giá máy chủ đã nhận",
+      monthAria: "Chọn tháng",
+      source: "Dựa trên các đánh giá máy chủ đã nhận",
+      received: "Đã nhận",
+      devices: "{{n}} thiết bị",
+      inProgress: "Đang tổng hợp (tháng này)",
+      cycles: "Số đánh giá",
+      cyclesSub: "Theo thời điểm đánh giá · máy chủ đã nhận",
+      executed: "Lệnh điều khiển hiệu lực",
+      executedSub: "Biện pháp được xếp là đã thực hiện",
+      rejected: "Bị lớp trên từ chối",
+      rejectedSub: "Bị quy tắc an toàn hoặc hiện trường chặn",
+      advisoryRate: "Tỷ lệ chế độ khuyến nghị",
+      tagDerived: "Giá trị suy ra",
+      tagMixed: "Một phần suy ra",
+      derivedNote: "Tỷ lệ chế độ khuyến nghị là giá trị suy ra. Tháng này không có bản ghi chế độ vận hành, nên một thời điểm được tính là khuyến nghị khi có rủi ro từ mức chú ý trở lên ở dự báo 3 giờ với độ tin cậy dưới 0,70. Không loại được các thời điểm dừng an toàn và chạy độc lập.",
+      mixedNote: "Một phần tỷ lệ chế độ khuyến nghị là giá trị suy ra. Thời điểm có bản ghi chế độ vận hành thì theo bản ghi; còn lại theo độ tin cậy dưới 0,70.",
+      uptime: "Tỷ lệ nhận đánh giá",
+      uptimeNote: "Tỷ lệ nhận đánh giá là tỷ lệ số giờ máy chủ nhận được đánh giá. Đây không phải tỷ lệ thu thập và lưu trữ (98%) trong kế hoạch dự án — chỉ số đó được tính riêng trên thiết bị.",
+      ofCycles: "{{n}} / {{total}}",
+      ofHours: "{{n}} / {{total}} giờ",
+      riskTableTitle: "Số lần xuất hiện mức rủi ro",
+      riskTableNote: "Số thời điểm đánh giá từ mức chú ý trở lên ở dự báo 3 giờ.",
+      noDataTitle: "Không nhận được đánh giá nào trong {{month}}",
+      noDataMsg: "Tháng này máy chủ không nhận được đánh giá nào nên không có số liệu để hiển thị. Có thể chúng chỉ còn trong nhật ký của thiết bị.",
+      notReadyTitle: "Báo cáo tháng chưa được thiết lập",
+      notReadyMsg: "Màn hình này sẽ mở khi quản trị viên chạy tệp dưới đây trong Supabase SQL Editor.",
+      howTitle: "Cách đếm số liệu",
+      how: [
+        "Tháng được cắt theo giờ Hàn Quốc (từ 0 giờ ngày 1 đến trước 0 giờ ngày 1 tháng sau).",
+        "Số đánh giá tính theo thời điểm đánh giá. Một thời điểm có 5 loại rủi ro × 2 dự báo nhưng chỉ tính một lần. Thiết bị chạy mỗi 5 phút, nhưng thời điểm đánh giá theo giờ tròn nên máy chủ chỉ giữ một lần mỗi giờ — có thể khác với nhật ký của thiết bị (đếm theo chu kỳ 5 phút).",
+        "Lệnh điều khiển hiệu lực và số bị lớp trên từ chối chỉ đếm biện pháp của mỗi thời điểm một lần.",
+        "Số lần xuất hiện mức rủi ro chỉ tính dự báo 3 giờ, không tính dự báo 1 giờ.",
+        "Tỷ lệ chế độ khuyến nghị = số thời điểm ở chế độ khuyến nghị ÷ số đánh giá.",
+        "Tỷ lệ nhận đánh giá = số giờ có đánh giá ÷ tổng số giờ của tháng. Tháng đang diễn ra thì chia cho số giờ đến hiện tại.",
+        "Nếu thiết bị mất kết nối quá 7 ngày, các đánh giá trong khoảng đó sẽ không lên máy chủ.",
       ],
     },
   },
@@ -496,7 +657,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "Waktu penilaian",
     alertLabel: "Lahan · {{risk}}",
     empty: "Belum ada penilaian",
-    links: { heading: "Catatan lahan", cases: "Kasus risiko" },
+    links: { heading: "Catatan lahan", cases: "Kasus risiko", report: "Laporan bulanan" },
     shared: {
       bedSelectAria: "Pilih bedeng lahan terbuka",
       noFieldBedsTitle: "Tidak ada bedeng lahan terbuka",
@@ -539,6 +700,46 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "Server tidak dapat membedakan “normal” dari “tidak ada yang diterima”. Waktu saat perangkat terputus dihitung sebagai tenang.",
         "Tindakan adalah semua tindakan pada waktu penilaian di dalam kasus.",
         "Jumlah penilaian dihitung per waktu penilaian yang diterima server.",
+      ],
+    },
+    report: {
+      title: "Laporan bulanan",
+      subtitle: "Penilaian yang diterima server, dihitung per bulan",
+      monthAria: "Pilih bulan",
+      source: "Berdasarkan penilaian yang diterima server",
+      received: "Diterima",
+      devices: "{{n}} perangkat",
+      inProgress: "Sedang dihitung (bulan ini)",
+      cycles: "Jumlah penilaian",
+      cyclesSub: "Per waktu penilaian · diterima server",
+      executed: "Perintah kendali efektif",
+      executedSub: "Tindakan yang tergolong dijalankan",
+      rejected: "Ditolak lapisan atas",
+      rejectedSub: "Diblokir aturan keselamatan atau lapangan",
+      advisoryRate: "Porsi mode saran",
+      tagDerived: "Nilai turunan",
+      tagMixed: "Sebagian turunan",
+      derivedNote: "Porsi mode saran adalah nilai turunan. Bulan ini tidak ada catatan mode operasi, jadi satu waktu penilaian dihitung sebagai mode saran bila ada risiko tingkat waspada ke atas pada prakiraan 3 jam dengan keyakinan di bawah 0,70. Waktu henti aman dan operasi mandiri lokal tidak dapat dikecualikan.",
+      mixedNote: "Sebagian porsi mode saran adalah nilai turunan. Waktu yang memiliki catatan mode operasi mengikuti catatan; sisanya memakai keyakinan di bawah 0,70.",
+      uptime: "Ketersediaan penerimaan penilaian",
+      uptimeNote: "Ketersediaan penerimaan penilaian adalah porsi jam saat server menerima penilaian. Ini bukan tingkat pengumpulan dan penyimpanan (98%) dalam rencana proyek — angka itu dihitung terpisah di perangkat.",
+      ofCycles: "{{n}} dari {{total}}",
+      ofHours: "{{n}} dari {{total}} jam",
+      riskTableTitle: "Kemunculan tingkat risiko",
+      riskTableNote: "Jumlah waktu penilaian pada tingkat waspada ke atas dalam prakiraan 3 jam.",
+      noDataTitle: "Tidak ada penilaian yang diterima pada {{month}}",
+      noDataMsg: "Server tidak menerima penilaian bulan ini, jadi tidak ada angka untuk ditampilkan. Mungkin hanya ada di catatan perangkat.",
+      notReadyTitle: "Laporan bulanan belum disiapkan",
+      notReadyMsg: "Layar ini terbuka setelah administrator menjalankan berkas di bawah ini di Supabase SQL Editor.",
+      howTitle: "Cara menghitung angka",
+      how: [
+        "Bulan dipotong menurut waktu Korea (dari pukul 00.00 tanggal 1 hingga sebelum pukul 00.00 tanggal 1 bulan berikutnya).",
+        "Penilaian dihitung per waktu penilaian. Satu waktu berisi 5 risiko × 2 prakiraan tetapi dihitung sekali. Perangkat berjalan tiap 5 menit, namun waktu penilaian tepat per jam sehingga server menyimpan satu per jam — bisa berbeda dari catatan perangkat yang menghitung siklus 5 menit.",
+        "Perintah kendali efektif dan penolakan lapisan atas menghitung tindakan tiap waktu penilaian satu kali.",
+        "Kemunculan tingkat risiko hanya menghitung prakiraan 3 jam, bukan 1 jam.",
+        "Porsi mode saran = waktu penilaian dalam mode saran ÷ jumlah penilaian.",
+        "Ketersediaan penerimaan penilaian = jam yang memiliki penilaian ÷ jumlah jam dalam bulan. Untuk bulan berjalan, jam hingga saat ini.",
+        "Jika perangkat terputus lebih dari 7 hari, penilaian pada rentang itu tidak akan sampai ke server.",
       ],
     },
   },
