@@ -346,8 +346,10 @@ export function AgriDashboardView() {
       {selectedIsField && selectedTank && visibleFieldRisk.length > 0 && (
         <FieldRiskCard judgements={visibleFieldRisk} tankName={selectedTank.name} />
       )}
-      {/* 노지 화면(위험 사례 등)으로 가는 링크 — 노지 베드에서만. 사이드바에는 넣지 않는다 */}
-      {selectedIsField && selectedTank && <FieldLinks tankId={selectedTank.id} />}
+      {/* 노지 화면(위험 사례 등)으로 가는 링크 — 위 카드와 같은 조건(노지 베드이고 판단이 있을 때)으로
+          묻는다. tank_type 은 DB 기본값이 '노지'라, 유형만 보면 OFDF 장비가 없는 베드에도 링크가 뜬다.
+          사이드바에는 넣지 않는다 */}
+      {selectedIsField && selectedTank && visibleFieldRisk.length > 0 && <FieldLinks tankId={selectedTank.id} />}
 
       {/* 환경·기상 — 장비가 지그비·기상센서 값을 올린 베드만. 없으면 카드가 그려지지 않는다 */}
       {selectedTank && featureOn("env", on) && <EnvironmentCard readings={visibleWq} tankId={selectedTank.id} tankName={selectedTank.name} now={now} mock={mock} />}

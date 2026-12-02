@@ -148,7 +148,7 @@ function CasesInner() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <FieldBedSelect beds={fb.beds} selectedId={fb.selected.id} onSelect={fb.select} />
-        <Button type="button" variant="outline" className="min-h-[44px]" onClick={download} disabled={!mine || shown.length === 0}>
+        <Button type="button" variant="outline" className="min-h-[44px]" onClick={download} disabled={!mine || shown.length === 0 || mine.truncated}>
           <Download className="w-4 h-4" aria-hidden="true" />
           {c.exportCsv}
         </Button>
