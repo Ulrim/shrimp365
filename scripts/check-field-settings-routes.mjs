@@ -273,25 +273,27 @@ async function run() {
   check("이력의 '누가'는 세션의 사용자다", log.length === 1 && log[0].changed_by === OWNER && log[0].changed_by_email === EMAIL[OWNER], JSON.stringify(log[0]))
   check("이력: 이전값 → 새값", log[0].old_value === "0.70" && log[0].new_value === "0.80")
 
-  console.log("쓰기 — 내리는 방향 거부")
-  const before = flags.rpcCalls
+  console.log("쓰기 — 내리기(범위 안이면 받고 이력이 남는다)")
   res = await put(good({ confidence_threshold: 0.79 }), OWNER); j = await res.json()
-  check("0.80 → 0.79 는 422(confidence_lower)", res.status === 422 && j.code === "confidence_lower", JSON.stringify(j))
-  res = await put(good({ confidence_threshold: 0.7, advisory_only: true }), OWNER); j = await res.json()
-  check("내리면서 운영 모드를 바꿔도 통째로 422", res.status === 422 && j.code === "confidence_lower", JSON.stringify(j))
-  check("라우트가 먼저 막아 저장 함수까지 가지 않았다", flags.rpcCalls === before)
-  check("값·이력 그대로", settings.get(T_FIELD).confidence_threshold === 0.8 && settings.get(T_FIELD).advisory_only === false && log.length === 1)
-  // 두 저장이 겹쳐 라우트의 사전 확인을 지나친 경우 — DB 함수가 거부한 것을 422 로 옮기는가.
+  check("0.80 → 0.79 는 200", res.status === 200 && j.version === 2 && j.confidence_threshold === 0.79, JSON.stringify(j))
+  check("내린 것도 이력 1줄 — 누가·이전값 → 새값", log.length === 2 && log[1].old_value === "0.80" && log[1].new_value === "0.79" && log[1].changed_by === OWNER, JSON.stringify(log[1]))
+  const before = flags.rpcCalls
+  res = await put(good({ confidence_threshold: 0.69 }), OWNER); j = await res.json()
+  check("0.79 → 0.69 는 422(범위) — 내리는 길로도 0.70 미만은 안 된다", res.status === 422 && j.code === "confidence_range", JSON.stringify(j))
+  check("저장 함수까지 가지 않았고 값·이력 그대로", flags.rpcCalls === before && settings.get(T_FIELD).confidence_threshold === 0.79 && log.length === 2)
+  res = await put(good({ confidence_threshold: 0.79 }), VIEWER)
+  check("열람자는 내리는 것도 못 한다(403)", res.status === 403, st(res))
+  // SQL 을 다시 실행하지 않은 DB(이전 판 함수)는 내림을 거부한다 — 500 이 아니라 "다시 실행하라"로.
   flags.rpcError = "confidence_lower_not_allowed"
-  res = await put(good({ confidence_threshold: 0.85 }), OWNER); j = await res.json()
-  check("DB 가 거부한 내림도 500 이 아니라 422", res.status === 422 && j.code === "confidence_lower", JSON.stringify(j))
+  res = await put(good({ confidence_threshold: 0.75 }), OWNER); j = await res.json()
+  check("이전 판 DB 함수의 거부는 503 + field_settings.sql 재실행 안내", res.status === 503 && j.code === "stale_migration" && /field_settings\.sql/.test(j.error ?? ""), JSON.stringify(j))
   flags.rpcError = "confidence_out_of_range"
   res = await put(good({ confidence_threshold: 0.85 }), OWNER)
   check("DB 가 거부한 범위 밖도 422", res.status === 422, st(res))
   flags.rpcError = null
 
   res = await put(good({ confidence_threshold: 0.95, advisory_only: true }), OWNER); j = await res.json()
-  check("0.95(상한) + 권고 고정 저장 — 이력 두 줄, 같은 버전", res.status === 200 && j.version === 2 && log.filter((l) => l.version === 2).length === 2, JSON.stringify(j))
+  check("0.95(상한) + 권고 고정 저장 — 이력 두 줄, 같은 버전", res.status === 200 && j.version === 3 && log.filter((l) => l.version === 3).length === 2, JSON.stringify(j))
 
   console.log("엣지 — POST /api/field/device/settings")
   res = await device(null, {})
@@ -301,16 +303,16 @@ async function run() {
   res = await device("key-inactive", {})
   check("비활성 기기는 401", res.status === 401, st(res))
   res = await device("key-field", undefined); j = await res.json()
-  check("본문 없이도 설정을 돌려준다", res.status === 200 && j.version === 2 && j.confidence_threshold === 0.95 && j.advisory_only === true, JSON.stringify(j))
+  check("본문 없이도 설정을 돌려준다", res.status === 200 && j.version === 3 && j.confidence_threshold === 0.95 && j.advisory_only === true, JSON.stringify(j))
   check("응답에는 세 값뿐", Object.keys(j).sort().join() === "advisory_only,confidence_threshold,version")
   check("보고가 없으면 applied 를 건드리지 않는다", settings.get(T_FIELD).applied_at === null)
 
   res = await device("key-field", { applied_version: 2, effective: { confidence_threshold: 0.95, advisory_only: true, installed_devices: ["관수밸브", "전 구동부"] } })
   check("적용 보고를 받는다", res.status === 200 && settings.get(T_FIELD).applied_version === 2 && !!settings.get(T_FIELD).applied_at, JSON.stringify(settings.get(T_FIELD)))
-  check("보고가 사람이 정한 값을 바꾸지 못한다", settings.get(T_FIELD).confidence_threshold === 0.95 && settings.get(T_FIELD).version === 2)
+  check("보고가 사람이 정한 값을 바꾸지 못한다", settings.get(T_FIELD).confidence_threshold === 0.95 && settings.get(T_FIELD).version === 3)
   res = await device("key-field", { applied_version: 2, tank_id: T_OTHER, version: 99, confidence_threshold: 0.7, advisory_only: false,
     effective: { confidence_threshold: 0.7, advisory_only: false, installed_devices: null } })
-  check("본문으로 다른 베드를 지목해도 제 베드에만 적힌다", !settings.has(T_OTHER) && settings.get(T_FIELD).version === 2 && settings.get(T_FIELD).confidence_threshold === 0.95)
+  check("본문으로 다른 베드를 지목해도 제 베드에만 적힌다", !settings.has(T_OTHER) && settings.get(T_FIELD).version === 3 && settings.get(T_FIELD).confidence_threshold === 0.95)
   res = await device("key-field", { applied_version: "x", effective: "?" }); j = await res.json()
   check("보고 모양이 어긋나도 설정은 돌려준다", res.status === 200 && j.confidence_threshold === 0.95, JSON.stringify(j))
 
@@ -319,9 +321,9 @@ async function run() {
   check("그 보고는 그 베드 행에만 적힌다", settings.get(T_OTHER)?.applied_version === 0 && settings.get(T_FIELD).applied_version === 2)
 
   res = await get(T_FIELD, OWNER); j = await res.json()
-  check("화면이 적용 상태와 설치 구동부를 읽는다", j.applied.version === 2 && j.applied.values?.installed_devices === null && j.settings.version === 2 && j.log.length === 3, JSON.stringify(j.applied))
+  check("화면이 적용 상태와 설치 구동부를 읽는다", j.applied.version === 2 && j.applied.values?.installed_devices === null && j.settings.version === 3 && j.log.length === 4, JSON.stringify(j.applied))
   res = await get(T_FIELD, VIEWER); j = await res.json()
-  check("열람자도 이력을 읽는다", j.log.length === 3 && j.canEdit === false)
+  check("열람자도 이력을 읽는다", j.log.length === 4 && j.canEdit === false)
 
   console.log("마이그레이션 전 — 깨지지 않고 안내로 떨어진다")
   flags.migrated = false

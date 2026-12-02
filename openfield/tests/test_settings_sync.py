@@ -325,3 +325,29 @@ def test_raised_threshold_only_reduces_automatic_execution(score, threshold, aut
     d = decide({"frost": 2}, SensorState(hour=23), confidence={"frost": score}, confidence_threshold=threshold)
     assert bool(d.executable()) is auto
     assert (d.mode == "자동") is auto
+
+
+def test_lowered_threshold_is_accepted_and_applied(tmp_path):
+    """화면에서 기준을 **내린** 값도 범위 안이면 받는다 — 엣지는 방향이 아니라 범위만 본다.
+
+    0.85 로 돌던 엣지가 0.72 를 받으면 그 주기부터 0.72 로 판단한다. 0.70 미만으로 내린
+    값은(서버가 틀려서 내려보내더라도) 받지 않고 직전 값을 유지한다.
+    """
+    sync = seeded(tmp_path, answering({"version": 5, "confidence_threshold": 0.72, "advisory_only": False}))
+    got = sync.sync()
+    assert got == RemoteSettings(version=5, confidence_threshold=0.72, advisory_only=False)
+    assert sync.load() == got and sync.last_error is None
+
+    # 내린 기준이 실제로 자동 실행을 늘린다: 신뢰도 0.75 는 0.85 에서는 권고, 0.72 에서는 자동
+    before = decide({"frost": 2}, SensorState(hour=23), confidence={"frost": 0.75}, confidence_threshold=0.85)
+    after = decide({"frost": 2}, SensorState(hour=23), confidence={"frost": 0.75},
+                   confidence_threshold=got.confidence_threshold)
+    assert not before.executable() and after.executable()
+
+    # 하한까지 내리는 것은 된다
+    low = make(tmp_path, answering({"version": 6, "confidence_threshold": 0.70, "advisory_only": False}))
+    assert low.sync().confidence_threshold == 0.70
+    # 그 아래는 안 된다 — 직전 값(0.70) 유지
+    below = make(tmp_path, answering({"version": 7, "confidence_threshold": 0.69, "advisory_only": False}))
+    kept = below.sync()
+    assert kept.version == 6 and kept.confidence_threshold == 0.70 and below.last_error == "범위 밖 값"

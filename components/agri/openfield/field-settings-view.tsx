@@ -2,7 +2,7 @@
 
 // 노지 설정 `/daumlabs/field/settings` — docs/plans/ofdf-m5-m7.md 4장.
 //
-// 바꿀 수 있는 값은 **둘뿐**이다: 신뢰도 기준(0.70 ~ 0.95, 올리는 방향만)과 운영 모드(자동 /
+// 바꿀 수 있는 값은 **둘뿐**이다: 신뢰도 기준(0.70 ~ 0.95)과 운영 모드(자동 /
 // 권고 고정). L0·L1 안전규칙, 판정 기준값, 장치 배치, 교정 이력은 여기서 못 바꾼다 — 바뀐 것처럼
 // 보이는 편집기를 만들지 않고, "어디서 바꾸는지 / 왜 여기 없는지"만 읽기 전용으로 적는다.
 //
@@ -129,11 +129,13 @@ function SettingsInner() {
   const savedH = hundredths(data.settings.confidence_threshold)
   const base = `${tankId}:${data.settings.version}`
   const live = draft && draft.base === base ? draft : null
-  // 올리는 방향만 — 고를 수 있는 가장 낮은 값이 지금 저장된 값이다.
-  const floorH = Math.min(MAX_H, Math.max(MIN_H, savedH))
-  const confH = live ? Math.min(MAX_H, Math.max(floorH, live.conf)) : floorH
+  // 고를 수 있는 범위는 늘 0.70 ~ 0.95 다. 내리는 것도 되지만, 내리면 자동 실행이 늘어나므로
+  // 저장 전 확인 창이 그 사실을 따로 적어 묻는다(lowering).
+  const floorH = MIN_H
+  const confH = Math.min(MAX_H, Math.max(MIN_H, live ? live.conf : savedH))
   const advisory = live ? live.advisory : data.settings.advisory_only
   const confChanged = confH !== savedH
+  const lowering = confH < savedH
   const modeChanged = advisory !== data.settings.advisory_only
   const dirty = confChanged || modeChanged
   const canEdit = data.canEdit
@@ -199,7 +201,7 @@ function SettingsInner() {
             max={MAX_H}
             step={1}
             value={confH}
-            disabled={!canEdit || floorH >= MAX_H || saving}
+            disabled={!canEdit || saving}
             onChange={e => edit({ conf: Number(e.target.value) })}
             aria-valuetext={fmt(confH)}
             aria-describedby="fs-conf-help"
@@ -210,7 +212,7 @@ function SettingsInner() {
             <span>{fmt(MAX_H)}</span>
           </div>
           <p id="fs-conf-help" className="text-xs text-muted-foreground leading-relaxed">
-            {s.confidenceHelp} {floorH >= MAX_H ? s.atMax : s.raiseOnly}
+            {s.confidenceHelp} {s.confidenceRange}
           </p>
         </div>
 
@@ -336,8 +338,13 @@ function SettingsInner() {
             )}
           </dl>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            {s.confirmNote}{confChanged && <> <strong className="text-foreground font-semibold">{s.confirmRaiseNote}</strong></>}
+            {s.confirmNote}
           </p>
+          {lowering && (
+            <p role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300 leading-relaxed">
+              {s.confirmLowerNote}
+            </p>
+          )}
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setConfirming(false)} disabled={saving} className="min-h-[44px] border-border">{s.cancel}</Button>
             <Button onClick={save} disabled={saving || !dirty} className="min-h-[44px] bg-brand hover:bg-brand-hover text-white">{saving ? s.saving : s.confirm}</Button>

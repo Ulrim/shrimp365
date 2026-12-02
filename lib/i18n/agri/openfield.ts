@@ -185,8 +185,8 @@ export interface AgriOpenfieldDict {
     editableTitle: string
     confidenceLabel: string
     confidenceHelp: string
-    raiseOnly: string
-    atMax: string
+    /** 고를 수 있는 범위와 올리기·내리기의 뜻. */
+    confidenceRange: string
     modeLabel: string
     modeAuto: string
     modeAutoHelp: string
@@ -197,8 +197,8 @@ export interface AgriOpenfieldDict {
     noChanges: string
     confirmTitle: string
     confirmNote: string
-    /** 신뢰도 기준을 올릴 때만 보이는 경고. */
-    confirmRaiseNote: string
+    /** 신뢰도 기준을 **내릴 때만** 확인 창에 보이는 경고 — 자동 실행이 늘어난다. */
+    confirmLowerNote: string
     confirm: string
     cancel: string
     saved: string
@@ -385,8 +385,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       editableTitle: "바꿀 수 있는 값",
       confidenceLabel: "신뢰도 기준",
       confidenceHelp: "판단 신뢰도가 이 값보다 낮으면 자동으로 실행하지 않고 농가 승인을 기다립니다.",
-      raiseOnly: "올리는 방향으로만 바꿀 수 있습니다. 올리면 자동 실행이 줄어듭니다(더 조심스러운 쪽). 내리면 자동 실행이 늘어나므로 화면에서는 받지 않습니다 — 필요하면 관리자에게 요청하세요.",
-      atMax: "이미 가장 높은 값(0.95)입니다.",
+      confidenceRange: "0.70부터 0.95까지 고를 수 있습니다. 올리면 자동으로 실행되는 조치가 줄고, 내리면 늘어납니다.",
       modeLabel: "운영 모드",
       modeAuto: "자동",
       modeAutoHelp: "신뢰도가 기준 이상이면 AI 조치를 자동으로 실행합니다.",
@@ -397,7 +396,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       noChanges: "바뀐 것이 없습니다",
       confirmTitle: "이대로 바꿀까요?",
       confirmNote: "장비는 다음 판단 주기(5분 이내)에 새 값을 가져갑니다.",
-      confirmRaiseNote: "신뢰도 기준은 올린 뒤에는 화면에서 다시 내릴 수 없습니다.",
+      confirmLowerNote: "기준을 내리면 자동으로 실행되는 조치가 늘어납니다. 지금까지 농가 승인을 기다리던 조치 가운데 일부가 승인 없이 바로 실행됩니다.",
       confirm: "바꾸기",
       cancel: "취소",
       saved: "저장했습니다. 장비가 가져가면 적용 상태가 바뀝니다.",
@@ -595,8 +594,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       editableTitle: "What you can change",
       confidenceLabel: "Confidence threshold",
       confidenceHelp: "When a judgement's confidence is below this value, actions wait for the farmer's approval instead of running automatically.",
-      raiseOnly: "It can only be raised. Raising it reduces automatic execution (the more cautious direction). Lowering it would increase automatic execution, so the screen does not accept it — ask an administrator if needed.",
-      atMax: "Already at the highest value (0.95).",
+      confidenceRange: "You can choose from 0.70 to 0.95. Raising it means fewer actions run automatically; lowering it means more.",
       modeLabel: "Operating mode",
       modeAuto: "Automatic",
       modeAutoHelp: "AI actions run automatically when confidence is at or above the threshold.",
@@ -607,7 +605,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       noChanges: "Nothing has changed",
       confirmTitle: "Apply these changes?",
       confirmNote: "The device picks up the new values on its next judgement cycle (within 5 minutes).",
-      confirmRaiseNote: "Once raised, the confidence threshold cannot be lowered again from this screen.",
+      confirmLowerNote: "Lowering the threshold means more actions run automatically. Some actions that have been waiting for the farmer's approval will run straight away without it.",
       confirm: "Apply",
       cancel: "Cancel",
       saved: "Saved. The applied status changes once the device picks it up.",
@@ -805,8 +803,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       editableTitle: "Những gì có thể thay đổi",
       confidenceLabel: "Ngưỡng độ tin cậy",
       confidenceHelp: "Khi độ tin cậy của đánh giá thấp hơn giá trị này, biện pháp sẽ chờ nông hộ phê duyệt thay vì tự động chạy.",
-      raiseOnly: "Chỉ có thể tăng. Tăng lên thì việc tự động thực hiện giảm đi (hướng thận trọng hơn). Giảm xuống sẽ làm tăng tự động thực hiện nên màn hình không nhận — hãy yêu cầu quản trị viên nếu cần.",
-      atMax: "Đã ở giá trị cao nhất (0,95).",
+      confidenceRange: "Có thể chọn từ 0,70 đến 0,95. Tăng lên thì ít biện pháp tự động chạy hơn; giảm xuống thì nhiều hơn.",
       modeLabel: "Chế độ vận hành",
       modeAuto: "Tự động",
       modeAutoHelp: "Biện pháp AI tự động chạy khi độ tin cậy đạt ngưỡng trở lên.",
@@ -817,7 +814,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       noChanges: "Không có gì thay đổi",
       confirmTitle: "Áp dụng các thay đổi này?",
       confirmNote: "Thiết bị sẽ lấy giá trị mới ở chu kỳ đánh giá kế tiếp (trong vòng 5 phút).",
-      confirmRaiseNote: "Sau khi tăng, không thể giảm ngưỡng độ tin cậy trên màn hình này.",
+      confirmLowerNote: "Giảm ngưỡng thì nhiều biện pháp sẽ tự động chạy hơn. Một số biện pháp trước đây chờ nông hộ phê duyệt sẽ chạy ngay mà không cần phê duyệt.",
       confirm: "Áp dụng",
       cancel: "Hủy",
       saved: "Đã lưu. Trạng thái áp dụng sẽ đổi khi thiết bị lấy về.",
@@ -1015,8 +1012,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       editableTitle: "Yang dapat diubah",
       confidenceLabel: "Ambang keyakinan",
       confidenceHelp: "Jika keyakinan penilaian di bawah nilai ini, tindakan menunggu persetujuan petani dan tidak dijalankan otomatis.",
-      raiseOnly: "Hanya dapat dinaikkan. Menaikkannya mengurangi eksekusi otomatis (arah yang lebih hati-hati). Menurunkannya akan menambah eksekusi otomatis, jadi layar tidak menerimanya — minta administrator bila perlu.",
-      atMax: "Sudah pada nilai tertinggi (0,95).",
+      confidenceRange: "Dapat dipilih dari 0,70 sampai 0,95. Menaikkannya berarti lebih sedikit tindakan yang berjalan otomatis; menurunkannya berarti lebih banyak.",
       modeLabel: "Mode operasi",
       modeAuto: "Otomatis",
       modeAutoHelp: "Tindakan AI dijalankan otomatis bila keyakinan mencapai ambang atau lebih.",
@@ -1027,7 +1023,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       noChanges: "Tidak ada yang berubah",
       confirmTitle: "Terapkan perubahan ini?",
       confirmNote: "Perangkat mengambil nilai baru pada siklus penilaian berikutnya (dalam 5 menit).",
-      confirmRaiseNote: "Setelah dinaikkan, ambang keyakinan tidak dapat diturunkan lagi dari layar ini.",
+      confirmLowerNote: "Menurunkan ambang berarti lebih banyak tindakan berjalan otomatis. Sebagian tindakan yang selama ini menunggu persetujuan petani akan langsung dijalankan tanpa persetujuan.",
       confirm: "Terapkan",
       cancel: "Batal",
       saved: "Tersimpan. Status penerapan berubah setelah perangkat mengambilnya.",

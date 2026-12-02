@@ -1,6 +1,10 @@
 -- 노지 화면 설정(신뢰도 기준 · 운영 모드)과 그 변경 이력 — docs/plans/ofdf-m5-m7.md 4장.
 --
 -- **사람이 Supabase SQL Editor 에서 실행한다.** 재실행 안전하다.
+-- **이전 판을 이미 실행했다면 한 번 더 실행해야 한다** — 이전 판의 field_settings_apply 는
+-- 신뢰도 기준을 내리는 저장을 거부했다. 다시 실행하면 함수만 바뀌고(CREATE OR REPLACE,
+-- 시그니처 동일) 저장된 값·이력은 그대로다. 다시 실행하기 전에는 화면에서 내리려 할 때
+-- "이 파일을 다시 실행하라"는 안내가 뜬다.
 -- 이 파일을 돌리기 전에는 /daumlabs/field/settings 가 깨지지 않고 "이 파일을 실행하라"는
 -- 안내를 띄우고, 엣지의 설정 가져오기(POST /api/field/device/settings)는 503 을 받아
 -- **직전 값(없으면 코드 기본값 0.70 · 자동)으로 그대로 돈다.**
@@ -22,9 +26,8 @@
 -- ── 안전 경계 세 겹 중 가운데 ────────────────────────────────────────────────
 --   ① 화면 입력 제한  ② 서버 라우트 검증 + **이 파일의 CHECK·함수**  ③ 엣지 재검증
 -- 범위(0.70 ~ 0.95)는 CHECK 가 막는다 — 라우트를 거치지 않은 쓰기도 막힌다.
--- "올리는 방향만"은 field_settings_apply 가 막는다: 지금 값보다 낮은 신뢰도 기준은 거부.
--- 신뢰도 기준을 올리면 자동 실행이 줄 뿐이지만(조심스러운 쪽), 내리면 자동 실행이
--- 늘어난다. 내려야 한다면 화면이 아니라 검토를 거쳐 SQL 로 한다(맨 아래 [되돌리기]).
+-- 범위 안에서는 올리는 것도 내리는 것도 받는다(화면은 내릴 때 "자동 실행이 늘어난다"고
+-- 한 번 더 묻는다). 0.70 미만은 어떤 경로로도 안 된다. 내릴 때도 이력이 남는다.
 --
 -- ── 누가 쓰고 누가 읽나 ──────────────────────────────────────────────────────
 -- 쓰기: 서버 라우트의 service_role 만. 쓰기 정책을 두지 않고, authenticated·anon 의
@@ -111,7 +114,7 @@ END $$;
 
 -- 설정 저장 — **한 트랜잭션**으로 값·버전·이력을 함께 쓴다(라우트가 service_role 로 부른다).
 --   · 범위 밖(0.70 ~ 0.95) → 거부            (SQLSTATE 22023, 'confidence_out_of_range')
---   · 지금 값보다 낮은 신뢰도 기준 → 거부     (SQLSTATE 22023, 'confidence_lower_not_allowed')
+--   · 범위 안이면 올리든 내리든 받는다(이전 판은 내리는 저장을 거부했다).
 --   · 바뀐 칸마다 이력 1행, version + 1. 바뀐 것이 없으면 이력도 버전도 그대로.
 -- 신뢰도 기준은 소수 둘째 자리로 맞춘다(화면이 0.01 단위다).
 CREATE OR REPLACE FUNCTION public.field_settings_apply(
@@ -147,11 +150,6 @@ BEGIN
   -- 행이 없으면 기본값(0.70 · 자동 · version 0)으로 만든다.
   INSERT INTO public.field_edge_settings (tank_id) VALUES (p_tank_id) ON CONFLICT (tank_id) DO NOTHING;
   SELECT * INTO v_old FROM public.field_edge_settings WHERE tank_id = p_tank_id FOR UPDATE;
-
-  -- 올리는 방향만. 같은 값은 허용(운영 모드만 바꾸는 저장).
-  IF v_conf < round(v_old.confidence_threshold::numeric, 2)::double precision THEN
-    RAISE EXCEPTION 'confidence_lower_not_allowed' USING ERRCODE = '22023';
-  END IF;
 
   IF v_conf <> round(v_old.confidence_threshold::numeric, 2)::double precision THEN
     v_changed := array_append(v_changed, 'confidence_threshold');
@@ -212,18 +210,3 @@ NOTIFY pgrst, 'reload schema';
 -- [확인] 변경 이력.
 --   SELECT changed_at, changed_by_email, field, old_value, new_value, version
 --   FROM public.field_edge_settings_log ORDER BY changed_at DESC LIMIT 20;
---
--- [되돌리기] 신뢰도 기준을 **내려야** 할 때 — 화면에서는 안 된다. 검토를 거친 뒤 아래를
--- 한 번에 실행한다(이력을 손으로 남긴다). 0.70 미만은 CHECK 가 막는다.
---   BEGIN;
---   WITH old AS (SELECT * FROM public.field_edge_settings WHERE tank_id = '<베드 id>' FOR UPDATE),
---   upd AS (
---     UPDATE public.field_edge_settings s
---        SET confidence_threshold = 0.70, version = s.version + 1, updated_at = now()
---      WHERE s.tank_id = '<베드 id>' RETURNING s.version
---   )
---   INSERT INTO public.field_edge_settings_log (tank_id, version, field, old_value, new_value, changed_by_email)
---   SELECT old.tank_id, upd.version, 'confidence_threshold',
---          to_char(old.confidence_threshold::numeric, 'FM0.00'), '0.70', 'SQL Editor(검토 후 수동)'
---   FROM old, upd;
---   COMMIT;
