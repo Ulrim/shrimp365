@@ -91,6 +91,7 @@ export interface AgriOpenfieldDict {
     heading: string
     cases: string
     report: string
+    settings: string
   }
   /** 세 화면이 함께 쓰는 문구. */
   shared: {
@@ -176,6 +177,63 @@ export interface AgriOpenfieldDict {
     howTitle: string
     how: string[]
   }
+  /** 노지 설정(/daumlabs/field/settings). 바꿀 수 있는 값은 신뢰도 기준·운영 모드 둘뿐이다. */
+  settings: {
+    title: string
+    subtitle: string
+    editableTitle: string
+    confidenceLabel: string
+    confidenceHelp: string
+    raiseOnly: string
+    atMax: string
+    modeLabel: string
+    modeAuto: string
+    modeAutoHelp: string
+    modeAdvisory: string
+    modeAdvisoryHelp: string
+    save: string
+    saving: string
+    noChanges: string
+    confirmTitle: string
+    confirmNote: string
+    /** 신뢰도 기준을 올릴 때만 보이는 경고. */
+    confirmRaiseNote: string
+    confirm: string
+    cancel: string
+    saved: string
+    saveFailed: string
+    viewerNote: string
+    applyTitle: string
+    /** `{{time}}`. */
+    applyApplied: string
+    /** `{{saved}}` · `{{applied}}`. */
+    applyPending: string
+    applyNever: string
+    applyNeverHelp: string
+    effectiveNow: string
+    lastReport: string
+    lockedTitle: string
+    lockedWhy: string
+    l0Title: string
+    l0: string[]
+    l1Title: string
+    l1: string[]
+    installedTitle: string
+    installedAll: string
+    installedWhy: string
+    elsewhereTitle: string
+    elsewhere: { what: string; where: string }[]
+    historyTitle: string
+    historyEmpty: string
+    colWhen: string
+    colWho: string
+    colWhat: string
+    colChange: string
+    colVersion: string
+    unknownUser: string
+    notReadyTitle: string
+    notReadyMsg: string
+  }
 }
 
 export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
@@ -234,7 +292,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "판단 시각",
     alertLabel: "노지 · {{risk}}",
     empty: "아직 판단이 없습니다",
-    links: { heading: "노지 기록", cases: "위험 사례", report: "월간 리포트" },
+    links: { heading: "노지 기록", cases: "위험 사례", report: "월간 리포트", settings: "노지 설정" },
     shared: {
       bedSelectAria: "노지 베드 선택",
       noFieldBedsTitle: "노지 베드가 없습니다",
@@ -319,6 +377,74 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "장비가 7일 넘게 끊기면 그 구간의 판단은 서버에 올라오지 않습니다.",
       ],
     },
+    settings: {
+      title: "노지 설정",
+      subtitle: "판단 신뢰도 기준과 운영 모드",
+      editableTitle: "바꿀 수 있는 값",
+      confidenceLabel: "신뢰도 기준",
+      confidenceHelp: "판단 신뢰도가 이 값보다 낮으면 자동으로 실행하지 않고 농가 승인을 기다립니다.",
+      raiseOnly: "올리는 방향으로만 바꿀 수 있습니다. 올리면 자동 실행이 줄어듭니다(더 조심스러운 쪽). 내리면 자동 실행이 늘어나므로 화면에서는 받지 않습니다 — 필요하면 관리자에게 요청하세요.",
+      atMax: "이미 가장 높은 값(0.95)입니다.",
+      modeLabel: "운영 모드",
+      modeAuto: "자동",
+      modeAutoHelp: "신뢰도가 기준 이상이면 AI 조치를 자동으로 실행합니다.",
+      modeAdvisory: "권고 고정",
+      modeAdvisoryHelp: "AI 조치를 모두 농가 승인 뒤에 실행합니다. 안전장치와 현장 즉응규칙은 그대로 작동합니다.",
+      save: "저장",
+      saving: "저장 중…",
+      noChanges: "바뀐 것이 없습니다",
+      confirmTitle: "이대로 바꿀까요?",
+      confirmNote: "장비는 다음 판단 주기(5분 이내)에 새 값을 가져갑니다.",
+      confirmRaiseNote: "신뢰도 기준은 올린 뒤에는 화면에서 다시 내릴 수 없습니다.",
+      confirm: "바꾸기",
+      cancel: "취소",
+      saved: "저장했습니다. 장비가 가져가면 적용 상태가 바뀝니다.",
+      saveFailed: "저장하지 못했습니다",
+      viewerNote: "열람 계정은 읽기만 할 수 있습니다. 설정은 농장 소유자가 바꿉니다.",
+      applyTitle: "장비 적용 상태",
+      applyApplied: "장비 적용됨 · {{time}}",
+      applyPending: "장비가 아직 가져가지 않음 (저장 버전 {{saved}}, 적용 버전 {{applied}})",
+      applyNever: "장비가 설정 동기화를 쓰지 않음 (적용 보고 없음)",
+      applyNeverHelp: "장비에 설정 동기화가 배포되기 전에는 여기서 저장해도 장비에 적용되지 않습니다. 장비는 기본값(신뢰도 기준 0.70 · 자동)으로 돕니다.",
+      effectiveNow: "장비가 지금 쓰는 값",
+      lastReport: "마지막 보고",
+      lockedTitle: "여기서 바꿀 수 없는 것",
+      lockedWhy: "아래 규칙은 화면 설정으로 끄거나 바꿀 수 없습니다. 권고 고정이어도, 통신이 끊겨도 그대로 작동합니다.",
+      l0Title: "하드웨어 안전 (L0)",
+      l0: [
+        "비상정지 접점이 열리면 모든 구동부의 전원을 끊습니다.",
+        "정격 전류의 1.3배가 3초 넘게 흐르면 그 구동부를 멈추고 경보를 냅니다.",
+      ],
+      l1Title: "현장 즉응규칙 (L1)",
+      l1: [
+        "돌풍 7 m/s 이상 — 차광막·피복을 펴지 않습니다.",
+        "돌풍 9 m/s 이상 — 차광막·피복을 바로 걷습니다(5분 이내).",
+        "돌풍 14 m/s 이상 — 경보를 내고 구동을 잠급니다. 현장 확인 뒤 손으로 풉니다.",
+        "비가 감지되면 — 관수·살수를 바로 멈추고 차광막을 걷습니다.",
+        "토양수분이 농가 상한을 넘으면 — 관수를 금지합니다.",
+        "살수 중 풍속이 4 m/s 를 넘으면 — 살수를 바로 멈춥니다.",
+        "서버 응답이 3분 동안 없으면 — 제어기가 혼자 돕니다.",
+      ],
+      installedTitle: "설치된 구동부 (장비 보고값)",
+      installedAll: "장비 설정에 적지 않음 — 전부 설치된 것으로 봅니다",
+      installedWhy: "장비의 설정 파일(edge.installed_devices)에서 바꿉니다. 없는 장치를 '설치'로 바꾸면 실행되지 않은 명령이 실행으로 기록되므로, 현장 확인이 필요한 값입니다.",
+      elsewhereTitle: "다른 곳에서 바꾸는 것",
+      elsewhere: [
+        { what: "판정 기준값", where: "화면에 없습니다. 학습 정답을 만드는 기준이라 값을 바꿔도 모델을 다시 학습하기 전에는 판단이 달라지지 않습니다." },
+        { what: "장치 배치", where: "장비 화면의 [설정] → [무선 센서]에서 등록하고 뺍니다." },
+        { what: "교정 이력", where: "이 화면에 없습니다. 현장 보정 결과가 서버에 올라오지 않습니다." },
+      ],
+      historyTitle: "변경 이력",
+      historyEmpty: "아직 바꾼 적이 없습니다",
+      colWhen: "언제",
+      colWho: "누가",
+      colWhat: "무엇을",
+      colChange: "이전 → 새 값",
+      colVersion: "버전",
+      unknownUser: "알 수 없음",
+      notReadyTitle: "노지 설정이 아직 준비되지 않았습니다",
+      notReadyMsg: "관리자가 Supabase SQL Editor 에서 아래 파일을 실행하면 이 화면이 열립니다. 그때까지 장비는 기본값(신뢰도 기준 0.70 · 자동)으로 돕니다.",
+    },
   },
   en: {
     title: "Open-field weather risk",
@@ -375,7 +501,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "Judged at",
     alertLabel: "Field · {{risk}}",
     empty: "No judgement yet",
-    links: { heading: "Field records", cases: "Risk cases", report: "Monthly report" },
+    links: { heading: "Field records", cases: "Risk cases", report: "Monthly report", settings: "Field settings" },
     shared: {
       bedSelectAria: "Select open-field bed",
       noFieldBedsTitle: "No open-field beds",
@@ -460,6 +586,74 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "If the device is offline for more than 7 days, judgements from that stretch never reach the server.",
       ],
     },
+    settings: {
+      title: "Field settings",
+      subtitle: "Confidence threshold and operating mode",
+      editableTitle: "What you can change",
+      confidenceLabel: "Confidence threshold",
+      confidenceHelp: "When a judgement's confidence is below this value, actions wait for the farmer's approval instead of running automatically.",
+      raiseOnly: "It can only be raised. Raising it reduces automatic execution (the more cautious direction). Lowering it would increase automatic execution, so the screen does not accept it — ask an administrator if needed.",
+      atMax: "Already at the highest value (0.95).",
+      modeLabel: "Operating mode",
+      modeAuto: "Automatic",
+      modeAutoHelp: "AI actions run automatically when confidence is at or above the threshold.",
+      modeAdvisory: "Advisory only",
+      modeAdvisoryHelp: "Every AI action waits for the farmer's approval. Safety devices and on-site reflex rules keep working.",
+      save: "Save",
+      saving: "Saving…",
+      noChanges: "Nothing has changed",
+      confirmTitle: "Apply these changes?",
+      confirmNote: "The device picks up the new values on its next judgement cycle (within 5 minutes).",
+      confirmRaiseNote: "Once raised, the confidence threshold cannot be lowered again from this screen.",
+      confirm: "Apply",
+      cancel: "Cancel",
+      saved: "Saved. The applied status changes once the device picks it up.",
+      saveFailed: "Could not save",
+      viewerNote: "Viewer accounts are read-only. Settings are changed by the farm owner.",
+      applyTitle: "Device status",
+      applyApplied: "Applied on device · {{time}}",
+      applyPending: "Device has not picked it up yet (saved version {{saved}}, applied version {{applied}})",
+      applyNever: "Device is not using settings sync (no report received)",
+      applyNeverHelp: "Until settings sync is deployed on the device, saving here does not reach it. The device runs on defaults (threshold 0.70, automatic).",
+      effectiveNow: "Values the device is using now",
+      lastReport: "Last report",
+      lockedTitle: "What cannot be changed here",
+      lockedWhy: "The rules below cannot be switched off or changed from this screen. They keep working in advisory-only mode and when the link is down.",
+      l0Title: "Hardware safety (L0)",
+      l0: [
+        "When the emergency-stop contact opens, power to all actuators is cut.",
+        "When current exceeds 1.3× the rating for more than 3 seconds, that actuator stops and an alarm is raised.",
+      ],
+      l1Title: "On-site reflex rules (L1)",
+      l1: [
+        "Gusts of 7 m/s or more — shade nets and covers are not deployed.",
+        "Gusts of 9 m/s or more — shade nets and covers are retracted at once (within 5 minutes).",
+        "Gusts of 14 m/s or more — alarm and actuator lock, released by hand after an on-site check.",
+        "Rain detected — irrigation and misting stop at once and the shade net is retracted.",
+        "Soil moisture above the farm's limit — irrigation is forbidden.",
+        "Wind above 4 m/s while misting — misting stops at once.",
+        "No server response for 3 minutes — the controller runs on its own.",
+      ],
+      installedTitle: "Installed actuators (reported by the device)",
+      installedAll: "Not listed in the device config — all are treated as installed",
+      installedWhy: "Changed in the device's config file (edge.installed_devices). Marking a missing actuator as installed would record commands as executed when nothing ran, so it needs an on-site check.",
+      elsewhereTitle: "Changed elsewhere",
+      elsewhere: [
+        { what: "Risk criteria", where: "Not on this screen. They define the training labels, so changing them does not change judgements until the model is retrained." },
+        { what: "Sensor placement", where: "Registered and removed on the device screen under [Settings] → [Wireless sensors]." },
+        { what: "Calibration history", where: "Not on this screen. Field calibration results are not uploaded to the server." },
+      ],
+      historyTitle: "Change history",
+      historyEmpty: "No changes yet",
+      colWhen: "When",
+      colWho: "Who",
+      colWhat: "What",
+      colChange: "Old → new",
+      colVersion: "Version",
+      unknownUser: "Unknown",
+      notReadyTitle: "Field settings are not set up yet",
+      notReadyMsg: "This screen opens once an administrator runs the file below in the Supabase SQL Editor. Until then the device runs on defaults (threshold 0.70, automatic).",
+    },
   },
   vi: {
     title: "Rủi ro thời tiết ngoài đồng",
@@ -516,7 +710,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "Thời điểm đánh giá",
     alertLabel: "Ngoài đồng · {{risk}}",
     empty: "Chưa có đánh giá",
-    links: { heading: "Hồ sơ ngoài đồng", cases: "Đợt rủi ro", report: "Báo cáo tháng" },
+    links: { heading: "Hồ sơ ngoài đồng", cases: "Đợt rủi ro", report: "Báo cáo tháng", settings: "Cài đặt ngoài đồng" },
     shared: {
       bedSelectAria: "Chọn luống ngoài đồng",
       noFieldBedsTitle: "Không có luống ngoài đồng",
@@ -601,6 +795,74 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "Nếu thiết bị mất kết nối quá 7 ngày, các đánh giá trong khoảng đó sẽ không lên máy chủ.",
       ],
     },
+    settings: {
+      title: "Cài đặt ngoài đồng",
+      subtitle: "Ngưỡng độ tin cậy và chế độ vận hành",
+      editableTitle: "Những gì có thể thay đổi",
+      confidenceLabel: "Ngưỡng độ tin cậy",
+      confidenceHelp: "Khi độ tin cậy của đánh giá thấp hơn giá trị này, biện pháp sẽ chờ nông hộ phê duyệt thay vì tự động chạy.",
+      raiseOnly: "Chỉ có thể tăng. Tăng lên thì việc tự động thực hiện giảm đi (hướng thận trọng hơn). Giảm xuống sẽ làm tăng tự động thực hiện nên màn hình không nhận — hãy yêu cầu quản trị viên nếu cần.",
+      atMax: "Đã ở giá trị cao nhất (0,95).",
+      modeLabel: "Chế độ vận hành",
+      modeAuto: "Tự động",
+      modeAutoHelp: "Biện pháp AI tự động chạy khi độ tin cậy đạt ngưỡng trở lên.",
+      modeAdvisory: "Chỉ khuyến nghị",
+      modeAdvisoryHelp: "Mọi biện pháp AI đều chờ nông hộ phê duyệt. Thiết bị an toàn và quy tắc phản ứng tại chỗ vẫn hoạt động.",
+      save: "Lưu",
+      saving: "Đang lưu…",
+      noChanges: "Không có gì thay đổi",
+      confirmTitle: "Áp dụng các thay đổi này?",
+      confirmNote: "Thiết bị sẽ lấy giá trị mới ở chu kỳ đánh giá kế tiếp (trong vòng 5 phút).",
+      confirmRaiseNote: "Sau khi tăng, không thể giảm ngưỡng độ tin cậy trên màn hình này.",
+      confirm: "Áp dụng",
+      cancel: "Hủy",
+      saved: "Đã lưu. Trạng thái áp dụng sẽ đổi khi thiết bị lấy về.",
+      saveFailed: "Không lưu được",
+      viewerNote: "Tài khoản xem chỉ được đọc. Cài đặt do chủ trang trại thay đổi.",
+      applyTitle: "Trạng thái trên thiết bị",
+      applyApplied: "Thiết bị đã áp dụng · {{time}}",
+      applyPending: "Thiết bị chưa lấy về (phiên bản đã lưu {{saved}}, phiên bản đang áp dụng {{applied}})",
+      applyNever: "Thiết bị không dùng đồng bộ cài đặt (chưa có báo cáo)",
+      applyNeverHelp: "Trước khi triển khai đồng bộ cài đặt lên thiết bị, lưu ở đây sẽ không tới được thiết bị. Thiết bị chạy với mặc định (ngưỡng 0,70, tự động).",
+      effectiveNow: "Giá trị thiết bị đang dùng",
+      lastReport: "Báo cáo gần nhất",
+      lockedTitle: "Những gì không thể thay đổi ở đây",
+      lockedWhy: "Các quy tắc dưới đây không thể tắt hay thay đổi từ màn hình này. Chúng vẫn hoạt động ở chế độ chỉ khuyến nghị và khi mất kết nối.",
+      l0Title: "An toàn phần cứng (L0)",
+      l0: [
+        "Khi tiếp điểm dừng khẩn cấp mở, nguồn của mọi cơ cấu chấp hành bị cắt.",
+        "Khi dòng điện vượt 1,3 lần định mức quá 3 giây, cơ cấu đó dừng và báo động.",
+      ],
+      l1Title: "Quy tắc phản ứng tại chỗ (L1)",
+      l1: [
+        "Gió giật từ 7 m/s — không kéo lưới che và màng phủ.",
+        "Gió giật từ 9 m/s — thu lưới che và màng phủ ngay (trong 5 phút).",
+        "Gió giật từ 14 m/s — báo động và khóa cơ cấu, mở khóa bằng tay sau khi kiểm tra tại chỗ.",
+        "Phát hiện mưa — dừng tưới và phun sương ngay, thu lưới che.",
+        "Ẩm đất vượt giới hạn của trang trại — cấm tưới.",
+        "Gió trên 4 m/s khi đang phun sương — dừng phun ngay.",
+        "Máy chủ không phản hồi trong 3 phút — bộ điều khiển chạy độc lập.",
+      ],
+      installedTitle: "Cơ cấu chấp hành đã lắp (thiết bị báo cáo)",
+      installedAll: "Không ghi trong cấu hình thiết bị — coi như đã lắp tất cả",
+      installedWhy: "Thay đổi trong tệp cấu hình của thiết bị (edge.installed_devices). Nếu đánh dấu cơ cấu chưa có là đã lắp, lệnh chưa chạy sẽ bị ghi là đã chạy, nên cần kiểm tra tại chỗ.",
+      elsewhereTitle: "Thay đổi ở nơi khác",
+      elsewhere: [
+        { what: "Tiêu chí đánh giá", where: "Không có trên màn hình. Đây là tiêu chí tạo nhãn huấn luyện, nên thay đổi cũng không làm đánh giá khác đi cho tới khi huấn luyện lại mô hình." },
+        { what: "Bố trí thiết bị", where: "Đăng ký và gỡ trên màn hình thiết bị, mục [Cài đặt] → [Cảm biến không dây]." },
+        { what: "Lịch sử hiệu chuẩn", where: "Không có trên màn hình này. Kết quả hiệu chỉnh tại hiện trường không được tải lên máy chủ." },
+      ],
+      historyTitle: "Lịch sử thay đổi",
+      historyEmpty: "Chưa có thay đổi nào",
+      colWhen: "Khi nào",
+      colWho: "Ai",
+      colWhat: "Mục",
+      colChange: "Cũ → mới",
+      colVersion: "Phiên bản",
+      unknownUser: "Không rõ",
+      notReadyTitle: "Cài đặt ngoài đồng chưa được thiết lập",
+      notReadyMsg: "Màn hình này sẽ mở khi quản trị viên chạy tệp dưới đây trong Supabase SQL Editor. Cho tới lúc đó thiết bị chạy với mặc định (ngưỡng 0,70, tự động).",
+    },
   },
   id: {
     title: "Risiko cuaca lahan terbuka",
@@ -657,7 +919,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "Waktu penilaian",
     alertLabel: "Lahan · {{risk}}",
     empty: "Belum ada penilaian",
-    links: { heading: "Catatan lahan", cases: "Kasus risiko", report: "Laporan bulanan" },
+    links: { heading: "Catatan lahan", cases: "Kasus risiko", report: "Laporan bulanan", settings: "Pengaturan lahan" },
     shared: {
       bedSelectAria: "Pilih bedeng lahan terbuka",
       noFieldBedsTitle: "Tidak ada bedeng lahan terbuka",
@@ -741,6 +1003,74 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "Ketersediaan penerimaan penilaian = jam yang memiliki penilaian ÷ jumlah jam dalam bulan. Untuk bulan berjalan, jam hingga saat ini.",
         "Jika perangkat terputus lebih dari 7 hari, penilaian pada rentang itu tidak akan sampai ke server.",
       ],
+    },
+    settings: {
+      title: "Pengaturan lahan",
+      subtitle: "Ambang keyakinan dan mode operasi",
+      editableTitle: "Yang dapat diubah",
+      confidenceLabel: "Ambang keyakinan",
+      confidenceHelp: "Jika keyakinan penilaian di bawah nilai ini, tindakan menunggu persetujuan petani dan tidak dijalankan otomatis.",
+      raiseOnly: "Hanya dapat dinaikkan. Menaikkannya mengurangi eksekusi otomatis (arah yang lebih hati-hati). Menurunkannya akan menambah eksekusi otomatis, jadi layar tidak menerimanya — minta administrator bila perlu.",
+      atMax: "Sudah pada nilai tertinggi (0,95).",
+      modeLabel: "Mode operasi",
+      modeAuto: "Otomatis",
+      modeAutoHelp: "Tindakan AI dijalankan otomatis bila keyakinan mencapai ambang atau lebih.",
+      modeAdvisory: "Hanya saran",
+      modeAdvisoryHelp: "Semua tindakan AI menunggu persetujuan petani. Pengaman dan aturan refleks lapangan tetap bekerja.",
+      save: "Simpan",
+      saving: "Menyimpan…",
+      noChanges: "Tidak ada yang berubah",
+      confirmTitle: "Terapkan perubahan ini?",
+      confirmNote: "Perangkat mengambil nilai baru pada siklus penilaian berikutnya (dalam 5 menit).",
+      confirmRaiseNote: "Setelah dinaikkan, ambang keyakinan tidak dapat diturunkan lagi dari layar ini.",
+      confirm: "Terapkan",
+      cancel: "Batal",
+      saved: "Tersimpan. Status penerapan berubah setelah perangkat mengambilnya.",
+      saveFailed: "Gagal menyimpan",
+      viewerNote: "Akun peninjau hanya dapat membaca. Pengaturan diubah oleh pemilik lahan.",
+      applyTitle: "Status di perangkat",
+      applyApplied: "Diterapkan di perangkat · {{time}}",
+      applyPending: "Perangkat belum mengambilnya (versi tersimpan {{saved}}, versi diterapkan {{applied}})",
+      applyNever: "Perangkat tidak memakai sinkronisasi pengaturan (belum ada laporan)",
+      applyNeverHelp: "Sebelum sinkronisasi pengaturan dipasang di perangkat, menyimpan di sini tidak sampai ke perangkat. Perangkat berjalan dengan bawaan (ambang 0,70, otomatis).",
+      effectiveNow: "Nilai yang dipakai perangkat sekarang",
+      lastReport: "Laporan terakhir",
+      lockedTitle: "Yang tidak dapat diubah di sini",
+      lockedWhy: "Aturan di bawah ini tidak dapat dimatikan atau diubah dari layar ini. Aturan tetap bekerja dalam mode hanya saran dan saat koneksi putus.",
+      l0Title: "Keselamatan perangkat keras (L0)",
+      l0: [
+        "Saat kontak henti darurat terbuka, daya semua aktuator diputus.",
+        "Saat arus melebihi 1,3× nilai nominal lebih dari 3 detik, aktuator itu berhenti dan alarm berbunyi.",
+      ],
+      l1Title: "Aturan refleks lapangan (L1)",
+      l1: [
+        "Embusan angin 7 m/s atau lebih — jaring peneduh dan penutup tidak dipasang.",
+        "Embusan angin 9 m/s atau lebih — jaring peneduh dan penutup segera digulung (dalam 5 menit).",
+        "Embusan angin 14 m/s atau lebih — alarm dan kunci aktuator, dibuka manual setelah pemeriksaan di lokasi.",
+        "Hujan terdeteksi — penyiraman dan pengabutan segera berhenti dan jaring peneduh digulung.",
+        "Kelembapan tanah di atas batas lahan — penyiraman dilarang.",
+        "Angin di atas 4 m/s saat pengabutan — pengabutan segera berhenti.",
+        "Server tidak merespons selama 3 menit — pengendali berjalan sendiri.",
+      ],
+      installedTitle: "Aktuator terpasang (dilaporkan perangkat)",
+      installedAll: "Tidak tercantum di konfigurasi perangkat — semua dianggap terpasang",
+      installedWhy: "Diubah di berkas konfigurasi perangkat (edge.installed_devices). Menandai aktuator yang tidak ada sebagai terpasang akan mencatat perintah sebagai dijalankan padahal tidak, jadi perlu pemeriksaan di lokasi.",
+      elsewhereTitle: "Diubah di tempat lain",
+      elsewhere: [
+        { what: "Kriteria penilaian", where: "Tidak ada di layar. Ini kriteria pembuat label pelatihan, jadi mengubahnya tidak mengubah penilaian sampai model dilatih ulang." },
+        { what: "Penempatan perangkat", where: "Didaftarkan dan dilepas di layar perangkat pada [Pengaturan] → [Sensor nirkabel]." },
+        { what: "Riwayat kalibrasi", where: "Tidak ada di layar ini. Hasil kalibrasi lapangan tidak diunggah ke server." },
+      ],
+      historyTitle: "Riwayat perubahan",
+      historyEmpty: "Belum ada perubahan",
+      colWhen: "Kapan",
+      colWho: "Siapa",
+      colWhat: "Apa",
+      colChange: "Lama → baru",
+      colVersion: "Versi",
+      unknownUser: "Tidak diketahui",
+      notReadyTitle: "Pengaturan lahan belum disiapkan",
+      notReadyMsg: "Layar ini terbuka setelah administrator menjalankan berkas di bawah ini di Supabase SQL Editor. Sampai saat itu perangkat berjalan dengan bawaan (ambang 0,70, otomatis).",
     },
   },
 }
