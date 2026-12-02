@@ -7,6 +7,7 @@ import { isTestAccount } from "@/lib/mock-data"
 import { isMissingColumnError } from "@/lib/wq-source"
 import type { ControlStateRow } from "@/lib/power-remote"
 import type { IrrigationReading } from "@/lib/irrigation"
+import { readEnvRows, type EnvPageResult, type EnvReadResult } from "@/lib/env-csv"
 
 // ─────────────────────────────────────────────
 // 타입 변환 헬퍼
@@ -369,6 +370,44 @@ export async function getEnvSensorSeries(tankId: string, hours = 24): Promise<{ 
     .filter(r => r.env_sensors)
     .map(r => ({ each: r.env_sensors as EnvEach, recorded_at: r.recorded_at }))
     .reverse()
+}
+
+/** 베드의 환경·기상 **원자료 행**을 기간으로 읽는다 — 환경·기상 카드의 CSV 내려받기.
+ *
+ *  화면 추세(getWaterQuality)와 달리 wq_series 를 쓰지 않는다 — 구간 평균이 아니라 장비가 올린
+ *  줄 그대로다. 환경 값이 하나라도 있는 줄만, `[fromIso, toIso]`, 측정시각 오름차순.
+ *  API 가 한 번에 1,000행까지만 주므로 (측정시각, id) 다음부터 쪽을 넘기며 빈 쪽이 올 때까지 읽고, 상한(5만 행)을 넘으면
+ *  행 없이 `too_many` 를 돌려준다(조용히 자르지 않는다 — lib/env-csv.ts readEnvRows).
+ *  canopy_temp·env_sensors 칸이 아직 없는 DB 에서는 그 칸만 빼고 읽는다.
+ *  RLS 적용 — 로그인한 사용자가 볼 수 있는 줄만 온다(소유자·열람자). */
+export async function getEnvRawRange(
+  tankId: string, fromIso: string, toIso: string,
+  onProgress?: (read: number, total: number | null) => void,
+): Promise<EnvReadResult> {
+  // or= 안의 값은 따옴표로 싼다 — 시각의 `:` `.` `+`, id 의 `-` 가 PostgREST 구분자와 섞이지 않게.
+  const q = (v: string) => `"${v.replace(/["\\]/g, "\\$&")}"`
+  return readEnvRows(async (cols, after, limit) => {
+    const envCols = cols.filter(c => (ENV_KEYS as readonly string[]).includes(c))
+    let query = supabase
+      .from("water_quality_readings")
+      // 전체 행 수는 첫 쪽에서만 센다 — 상한을 넘으면 읽기 전에 그만두고, 진행 표시의 분모로 쓴다.
+      .select(["id", "device_id", "recorded_at", ...cols].join(","), after === null ? { count: "exact" } : undefined)
+      .eq("tank_id", tankId)
+      .gte("recorded_at", fromIso)
+      .lte("recorded_at", toIso)
+      // 수질 값만 있는 줄은 서버에서 거른다 — 수질을 자주 올리는 베드에서 상한을 헛되이 채우지 않게.
+      .or(envCols.map(c => `${c}.not.is.null`).join(","))
+    // 마지막으로 읽은 줄 다음부터 — 자리(offset)로 넘기면 읽는 사이 끼어든 줄만큼 끝이 빠진다.
+    if (after) {
+      const at = q(after.recorded_at), id = q(after.id)
+      query = query.or(`recorded_at.gt.${at},and(recorded_at.eq.${at},id.gt.${id})`)
+    }
+    const res = await query
+      .order("recorded_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(limit)
+    return res as unknown as EnvPageResult
+  }, { onProgress })
 }
 
 export async function getLatestWaterQuality(tankId: string, deviceId?: string | null): Promise<WaterQualityReading | null> {
