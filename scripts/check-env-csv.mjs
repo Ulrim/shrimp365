@@ -8,8 +8,9 @@
 //   1부  행 → CSV 줄 — 칸 순서·단위 머리, 빈칸(0 아님), 환경 값 없는 줄 제외, 이슬점은
 //        기온·습도가 둘 다 있을 때만, 값은 반올림 없이 그대로, 센서별 값 칸
 //   2부  CSV 글 — BOM·CRLF, 수식 주입 방지(= + - @), 쉼표·따옴표, 파일 이름
-//   3부  쪽 읽기 — 끝나는 조건(정확히 한 쪽, 서버 상한이 쪽보다 작을 때, 전체 수를 못 셀 때),
-//        겹친 줄 거르기, 상한(넘으면 행 없이 too_many), 오류는 던진다
+//   3부  쪽 읽기 — (측정시각, id) 다음부터 빈 쪽이 올 때까지. 서버 상한이 쪽보다 작을 때, 전체 수를
+//        못 셀 때, **읽는 도중 줄이 끼어들거나 지워질 때**(있던 줄이 빠지거나 겹치지 않는다),
+//        상한(넘으면 행 없이 too_many), 오류는 던진다
 //   4부  없는 칸 — canopy_temp·env_sensors 만 떼고 읽기, 환경 칸 자체가 없으면 빈 결과
 //
 //   실행:  node --experimental-strip-types scripts/check-env-csv.mjs
@@ -34,7 +35,7 @@ registerHooks({
 
 const {
   ENV_CSV_PAGE, ENV_CSV_MAX_ROWS, ENV_CSV_COLUMNS, ENV_SENSORS_COL,
-  columnsAfterMissing, envPageDone, readEnvRows, hasEnvValue, envCsvTable, envCsvText, envCsvFilename,
+  columnsAfterMissing, kstSecond, readEnvRows, hasEnvValue, envCsvTable, envCsvText, envCsvFilename,
 } = await import("../lib/env-csv.ts")
 const { ENV_PARAMS, ENV_KEYS, dewPoint } = await import("../lib/env-params.ts")
 
@@ -69,7 +70,9 @@ console.log("1부 — 행 → CSV 줄")
     t.header[3] === "기온 (°C)" && t.header.includes("일사 (W/m²)") && t.header.includes("기압 (hPa)"))
   check("단위 없는 항목(자외선)은 괄호 없이", t.header.includes("자외선"))
   check("이슬점 머리에 계산값 표시", t.header[16] === "이슬점 (°C · 계산값)", t.header[16])
-  check("측정시각은 KST YYYY-MM-DD HH:mm", t.rows[0][0] === "2026-12-01 00:00", String(t.rows[0][0]))
+  check("측정시각은 KST YYYY-MM-DD HH:mm:ss", t.rows[0][0] === "2026-12-01 00:00:00", String(t.rows[0][0]))
+  check("초까지 — 같은 분의 두 줄이 다른 시각으로", kstSecond("2026-12-01T03:04:05.900Z") === "2026-12-01 12:04:05" && kstSecond("2026-12-01T03:04:59+00:00") === "2026-12-01 12:04:59")
+  check("자정 넘김(UTC 15시 = KST 다음 날 0시)·틀린 시각은 빈칸", kstSecond("2026-12-31T15:00:01Z") === "2027-01-01 00:00:01" && kstSecond("x") === "")
   check("베드·기기 이름", t.rows[0][1] === "노지 1구역" && t.rows[0][2] === "나주 1호기")
   check("값은 저장된 그대로(반올림 없음)", t.rows[0][3] === 3.25 && t.rows[0][5] === 81.5)
   check("없는 값은 빈칸(null) — 0 이 아니다",
@@ -136,36 +139,45 @@ console.log("2부 — CSV 글")
     envCsvFilename("환경기상", "노지 1/구역", iso(-60), iso(0)))
 }
 
-/** 가짜 읽기 함수 — rows 를 offset·limit 로 잘라 준다. serverMax 는 서버의 행 상한. */
-function fakeFetch(rows, { serverMax = Infinity, count = true, calls = [] } = {}) {
-  return async (cols, offset, limit) => {
-    calls.push({ cols: [...cols], offset, limit })
-    return { data: rows.slice(offset, offset + Math.min(limit, serverMax)), error: null, count: count && offset === 0 ? rows.length : null }
+/** (측정시각, id) 순서 비교 — 서버의 ORDER BY recorded_at, id 와 같다. */
+const cmp = (a, b) => (a.recorded_at < b.recorded_at ? -1 : a.recorded_at > b.recorded_at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+/** 가짜 읽기 함수 — store.rows 에서 after 다음 줄부터 limit 행. serverMax 는 서버의 행 상한.
+ *  before(n번째 요청) 로 요청 직전에 store 를 바꿀 수 있다(읽는 도중의 삽입·삭제). */
+function fakeFetch(rows, { serverMax = Infinity, count = true, calls = [], before } = {}) {
+  const store = { rows: [...rows].sort(cmp) }
+  const fn = async (cols, after, limit) => {
+    before?.(calls.length, store)
+    calls.push({ cols: [...cols], after, limit })
+    const rest = after ? store.rows.filter((r) => cmp(r, after) > 0) : store.rows
+    return { data: rest.slice(0, Math.min(limit, serverMax)), error: null, count: count && !after ? rest.length : null }
   }
+  fn.store = store
+  return fn
 }
-const many = (n) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, device_id: "d1", recorded_at: iso(i * 5), air_temp: i % 30 }))
+const many = (n) => Array.from({ length: n }, (_, i) => ({ id: `m${String(i).padStart(6, "0")}`, device_id: "d1", recorded_at: iso(i * 5), air_temp: i % 30 }))
+const ids = (res) => res.rows.map((r) => r.id)
+const noDup = (res) => new Set(ids(res)).size === res.rows.length
 
 console.log("3부 — 쪽 읽기")
 {
   check("쪽 크기 1,000 · 상한 50,000", ENV_CSV_PAGE === 1000 && ENV_CSV_MAX_ROWS === 50_000)
-  check("envPageDone — 빈 쪽이면 끝", envPageDone(0, 500, null) && envPageDone(0, 0, 0))
-  check("envPageDone — 전체 수만큼 읽었으면 끝", envPageDone(1000, 2000, 2000) && !envPageDone(1000, 1000, 2000))
-  check("envPageDone — 덜 찬 쪽이어도 전체 수에 못 미치면 계속", !envPageDone(500, 500, 2000))
-  check("envPageDone — 전체 수를 모르면 빈 쪽이 올 때까지", !envPageDone(300, 300, null))
 
   for (const n of [0, 1, 999, 1000, 1001, 2500]) {
     const calls = []
     const res = await readEnvRows(fakeFetch(many(n), { calls }))
-    const want = Math.max(1, Math.ceil(n / 1000))
-    check(`${n}행 → 모두 읽는다(요청 ${want}번)`, res.status === "ok" && res.rows.length === n && calls.length === want, `${res.rows?.length}행 ${calls.length}번`)
+    const want = Math.ceil(n / 1000) + 1   // 마지막은 빈 쪽
+    check(`${n}행 → 모두 읽는다(요청 ${want}번 — 빈 쪽에서 끝)`, res.status === "ok" && res.rows.length === n && calls.length === want, `${res.rows?.length}행 ${calls.length}번`)
   }
   {
-    const res = await readEnvRows(fakeFetch(many(2500)))
-    check("읽은 순서 그대로, 빠진 줄 없음", res.rows.every((r, i) => r.id === `m${i}`))
+    const calls = []
+    const res = await readEnvRows(fakeFetch(many(2500), { calls }))
+    check("읽은 순서 그대로, 빠진 줄 없음", res.rows.every((r, i) => r.id === many(2500)[i].id))
+    check("둘째 쪽부터는 마지막으로 읽은 (측정시각, id) 다음부터",
+      calls[0].after === null && calls[1].after.id === "m000999" && calls[1].after.recorded_at === iso(999 * 5) && calls[2].after.id === "m001999")
   }
   {
-    const res = await readEnvRows(fakeFetch(many(2500), { serverMax: 400 }))
-    check("서버 상한(400)이 쪽보다 작아도 끝까지", res.status === "ok" && res.rows.length === 2500, `${res.rows?.length}`)
+    const res = await readEnvRows(fakeFetch(many(2500), { serverMax: 300 }))
+    check("서버 상한(300)이 쪽보다 작아도 끝까지", res.status === "ok" && res.rows.length === 2500 && noDup(res), `${res.rows?.length}`)
   }
   {
     const calls = []
@@ -173,20 +185,49 @@ console.log("3부 — 쪽 읽기")
     check("전체 수를 못 세도 빈 쪽이 올 때까지 읽는다", res.status === "ok" && res.rows.length === 2500 && calls.length === 4, `${res.rows?.length}행 ${calls.length}번`)
   }
   {
-    // 전체 수를 못 센 서버가 끝을 지난 요청에 416(PGRST103)을 준다.
-    const rows = many(2000)
-    const res = await readEnvRows(async (cols, offset, limit) => offset >= rows.length
-      ? { data: null, error: { code: "PGRST103", message: "Requested range not satisfiable" }, count: null }
-      : { data: rows.slice(offset, offset + limit), error: null, count: null })
-    check("끝을 지난 요청의 416 은 끝으로 본다", res.status === "ok" && res.rows.length === 2000)
+    // 같은 측정시각의 줄이 쪽 경계에 걸친다 — id 로 이어 읽어야 빠지지 않는다.
+    const same = Array.from({ length: 25 }, (_, i) => ({ id: `s${String(i).padStart(2, "0")}`, device_id: "d1", recorded_at: iso(0), air_temp: i }))
+    const res = await readEnvRows(fakeFetch(same), { page: 10 })
+    check("같은 시각 25줄을 10줄씩 — 모두, 한 번씩", res.status === "ok" && res.rows.length === 25 && noDup(res))
   }
   {
-    // 읽는 사이 앞쪽에 줄이 끼어들어 자리가 밀렸다 — 둘째 쪽이 첫 쪽의 마지막 줄부터 다시 온다.
-    const rows = many(1500)
-    const res = await readEnvRows(async (cols, offset, limit) => ({
-      data: offset === 0 ? rows.slice(0, limit) : rows.slice(offset - 1, offset - 1 + limit), error: null, count: offset === 0 ? 1500 : null,
-    }))
-    check("겹쳐 온 줄은 한 번만", res.status === "ok" && new Set(res.rows.map((r) => r.id)).size === res.rows.length)
+    // 읽는 도중 삽입 — 첫 쪽을 읽은 뒤, 이미 지나온 앞쪽에 밀린 줄 7개가 들어온다(통신 복구).
+    const orig = many(3000)
+    const late = Array.from({ length: 7 }, (_, i) => ({ id: `late${i}`, device_id: "d1", recorded_at: iso(i * 5 + 1), air_temp: 1 }))
+    const f = fakeFetch(orig, { before: (n, store) => { if (n === 1) store.rows = [...store.rows, ...late].sort(cmp) } })
+    const res = await readEnvRows(f)
+    const got = new Set(ids(res))
+    check("읽는 도중 삽입(앞쪽 7줄) — 원래 있던 3,000줄이 하나도 빠지지 않는다", res.status === "ok" && orig.every((r) => got.has(r.id)), `${orig.filter((r) => !got.has(r.id)).length}줄 빠짐`)
+    check("읽는 도중 삽입 — 중복 없음, 마지막 줄까지", noDup(res) && got.has("m002999") && res.rows.length === 3000, `${res.rows.length}`)
+  }
+  {
+    // 읽는 도중 삽입 — 아직 안 읽은 뒤쪽에 들어온 줄은 그대로 받는다(세어 둔 3,000 에서 멈추지 않는다).
+    const orig = many(3000)
+    const tail = Array.from({ length: 5 }, (_, i) => ({ id: `tail${i}`, device_id: "d1", recorded_at: iso(2500 * 5 + i + 1), air_temp: 1 }))
+    const res = await readEnvRows(fakeFetch(orig, { before: (n, store) => { if (n === 1) store.rows = [...store.rows, ...tail].sort(cmp) } }))
+    const got = new Set(ids(res))
+    check("읽는 도중 삽입(뒤쪽 5줄) — 원래 줄 모두 + 새 줄, 중복 없음", orig.every((r) => got.has(r.id)) && res.rows.length === 3005 && noDup(res), `${res.rows.length}`)
+  }
+  {
+    // 읽는 도중 삭제 — 첫 쪽을 읽은 뒤, 이미 읽은 앞쪽 줄 7개가 지워진다. 자리로 넘기면 뒤의 7줄을 건너뛴다.
+    const orig = many(3000)
+    const res = await readEnvRows(fakeFetch(orig, { before: (n, store) => { if (n === 1) store.rows = store.rows.slice(7) } }))
+    const got = new Set(ids(res))
+    check("읽는 도중 삭제(앞쪽 7줄) — 원래 있던 줄이 하나도 빠지지 않는다", res.status === "ok" && orig.every((r) => got.has(r.id)) && res.rows.length === 3000, `${orig.filter((r) => !got.has(r.id)).length}줄 빠짐`)
+    check("읽는 도중 삭제 — 중복 없음", noDup(res))
+  }
+  {
+    // 읽는 도중 삭제 — 아직 안 읽은 뒤쪽 줄이 지워지면 그 줄만 없다(남은 줄은 모두, 세어 둔 수를 기다리지 않는다).
+    const orig = many(3000)
+    const gone = new Set(orig.slice(1500, 1510).map((r) => r.id))
+    const res = await readEnvRows(fakeFetch(orig, { before: (n, store) => { if (n === 1) store.rows = store.rows.filter((r) => !gone.has(r.id)) } }))
+    const got = new Set(ids(res))
+    check("읽는 도중 삭제(뒤쪽 10줄) — 남아 있는 줄은 모두, 중복 없음", orig.every((r) => gone.has(r.id) || got.has(r.id)) && res.rows.length === 2990 && noDup(res), `${res.rows.length}`)
+  }
+  {
+    let threw = null
+    try { await readEnvRows(async () => ({ data: many(1000), error: null, count: 3000 })) } catch (e) { threw = e }
+    check("서버가 '다음부터'를 무시하고 같은 쪽을 주면 던진다(끝없이 읽지 않는다)", threw !== null)
   }
   {
     const seen = []
@@ -209,13 +250,19 @@ console.log("3부 — 쪽 읽기")
     check("전체 수를 못 세도 상한을 넘으면 too_many(잘린 5만 행을 주지 않는다)", res.status === "too_many" && res.total === null && !("rows" in res))
   }
   {
+    // 셀 때는 상한 안이었는데 읽는 사이 늘어 넘었다.
+    const extra = Array.from({ length: 5 }, (_, i) => ({ id: `x${i}`, device_id: "d1", recorded_at: iso(49_999 * 5 + i + 1), air_temp: 1 }))
+    const res = await readEnvRows(fakeFetch(many(49_998), { before: (n, store) => { if (n === 1) store.rows = [...store.rows, ...extra].sort(cmp) } }))
+    check("읽는 사이 늘어 상한을 넘어도 too_many", res.status === "too_many" && !("rows" in res))
+  }
+  {
     const res = await readEnvRows(fakeFetch(many(31)), { page: 10, maxRows: 30 })
     check("상한·쪽 크기를 바꿔도 같은 규칙", res.status === "too_many")
   }
   {
     let threw = null
     try {
-      await readEnvRows(async (cols, offset) => offset === 0
+      await readEnvRows(async (cols, after) => !after
         ? { data: many(1000), error: null, count: 3000 }
         : { data: null, error: { code: "57014", message: "canceling statement due to statement timeout" }, count: null })
     } catch (e) { threw = e }
@@ -241,15 +288,21 @@ console.log("4부 — 없는 칸(마이그레이션 전 DB)")
   check("PostgREST 스키마 캐시 문구도 알아본다",
     !columnsAfterMissing(ENV_CSV_COLUMNS, { code: "PGRST204", message: "Could not find the 'canopy_temp' column of 'water_quality_readings' in the schema cache" }).includes("canopy_temp"))
   check("다른 오류는 null", columnsAfterMissing(ENV_CSV_COLUMNS, { code: "57014", message: "statement timeout" }) === null)
+  check("코드로만 판정 — 문구에 칸 이름·'does not exist' 가 있어도 코드가 다르면 null",
+    columnsAfterMissing(ENV_CSV_COLUMNS, { code: "42501", message: "permission denied for column air_temp of relation water_quality_readings" }) === null
+    && columnsAfterMissing(ENV_CSV_COLUMNS, { code: "42P01", message: "relation \"water_quality_readings\" does not exist (air_temp)" }) === null
+    && columnsAfterMissing(ENV_CSV_COLUMNS, { message: "column water_quality_readings.air_temp does not exist" }) === null)
   check("이름을 못 집으면 null", columnsAfterMissing(ENV_CSV_COLUMNS, { code: "42703", message: "column x.foo does not exist" }) === null)
   check("부분 문자열은 집지 않는다(air_temp_max)", columnsAfterMissing(ENV_CSV_COLUMNS, missing("air_temp_max")) === null)
 
   /** 없는 칸을 고르면 400 을 주는 가짜 DB. */
-  const dbWithout = (absent, rows, calls = []) => async (cols, offset, limit) => {
-    calls.push([...cols])
-    const bad = cols.find((c) => absent.includes(c))
-    if (bad) return { data: null, error: missing(bad), count: null }
-    return { data: rows.slice(offset, offset + limit), error: null, count: offset === 0 ? rows.length : null }
+  const dbWithout = (absent, rows, calls = []) => {
+    const f = fakeFetch(rows)
+    return async (cols, after, limit) => {
+      calls.push([...cols])
+      const bad = cols.find((c) => absent.includes(c))
+      return bad ? { data: null, error: missing(bad), count: null } : f(cols, after, limit)
+    }
   }
   {
     const calls = []

@@ -7,7 +7,7 @@
 // 쪽 하나를 읽는 함수만 넘기고, 쪽 넘기기·상한·없는 칸 처리는 여기서 한다 —
 // scripts/check-env-csv.mjs 가 가짜 읽기 함수로 그대로 돌려 본다.
 import { ENV_PARAMS, ENV_KEYS, ENV_LATER_KEYS, dewPoint, parseEnvEach, type EnvParamKey, type EachKey } from "@/lib/env-params"
-import { formatKst, toCsv } from "@/lib/admin-readings"
+import { toCsv } from "@/lib/admin-readings"
 
 /** 한 번에 읽는 행 수 — API(PostgREST) 상한과 같다. */
 export const ENV_CSV_PAGE = 1000
@@ -31,8 +31,11 @@ export interface EnvPageResult {
   /** 조건에 맞는 전체 행 수(첫 쪽에서만 센다). 못 셌으면 null. */
   count: number | null
 }
-/** 쪽 하나를 읽는다 — `cols` 칸을, `offset` 부터 `limit` 행. recorded_at·id 오름차순이어야 한다. */
-export type EnvPageFetcher = (cols: readonly string[], offset: number, limit: number) => Promise<EnvPageResult>
+/** 어디까지 읽었나 — 마지막으로 받은 줄의 (측정시각, id). 다음 쪽은 이 줄 **다음**부터다. */
+export interface EnvCursor { recorded_at: string; id: string }
+/** 쪽 하나를 읽는다 — `cols` 칸을, `after` 다음 줄부터(null 이면 처음부터) `limit` 행.
+ *  (recorded_at, id) 오름차순이어야 한다. 전체 행 수는 첫 쪽(after === null)에서만 세면 된다. */
+export type EnvPageFetcher = (cols: readonly string[], after: EnvCursor | null, limit: number) => Promise<EnvPageResult>
 
 export type EnvReadResult =
   | { status: "ok"; rows: EnvRawRow[] }
@@ -48,10 +51,10 @@ export type EnvReadResult =
 export function columnsAfterMissing(
   cols: readonly string[], error: { code?: string; message?: string },
 ): readonly string[] | null {
+  // 코드로만 판정한다 — select·filter 는 Postgres 42703, 스키마 캐시는 PGRST204(lib/wq-source.ts 와 같은 코드).
+  // 문구("does not exist"·"not found")까지 보면 권한 오류나 없는 테이블이 "받을 자료 없음"으로 삼켜진다.
+  if (error.code !== "42703" && error.code !== "PGRST204") return null
   const msg = error.message ?? ""
-  const missingColumn = error.code === "42703" || error.code === "PGRST204"
-    || /(column|schema cache|does not exist|not found)/i.test(msg)
-  if (!missingColumn) return null
   // 앞뒤가 단어 문자면 다른 칸 이름의 부분 문자열일 수 있다(air_temp ⊂ air_temp_max) — 경계를 본다.
   const named = cols.find(c => new RegExp(`(^|[^A-Za-z0-9_])${c}([^A-Za-z0-9_]|$)`, "i").test(msg))
   if (!named) return null
@@ -60,15 +63,13 @@ export function columnsAfterMissing(
   return cols.filter(c => c === ENV_SENSORS_COL)
 }
 
-/** 쪽 읽기를 끝낼 때인가.
- *  전체 수를 알면 그만큼 읽었을 때, 모르면 빈 쪽이 올 때까지. "쪽이 덜 찼으면 끝"으로 보지 않는다 —
- *  서버의 행 상한이 우리 쪽 크기보다 작으면 모든 쪽이 덜 차서, 첫 쪽만 받고 끝난 줄 알게 된다. */
-export function envPageDone(batchLength: number, read: number, total: number | null): boolean {
-  if (batchLength === 0) return true
-  return total !== null && read >= total
-}
-
-/** 기간의 원자료 행을 끝까지 읽는다. 상한을 넘으면 `too_many`(행 없이), 읽기 오류는 던진다. */
+/** 기간의 원자료 행을 끝까지 읽는다. 상한을 넘으면 `too_many`(행 없이), 읽기 오류는 던진다.
+ *
+ *  자리(offset)가 아니라 **마지막으로 읽은 줄의 (측정시각, id) 다음부터** 읽는다. 읽는 사이
+ *  앞쪽에 줄이 끼어들거나(통신이 돌아온 장비가 밀린 줄을 보낸다) 지워져도 자리가 밀리지 않아,
+ *  처음부터 있던 줄이 빠지거나 두 번 들어가지 않는다.
+ *  끝은 **빈 쪽**이다. "쪽이 덜 찼으면 끝"도 "센 수만큼 읽었으면 끝"도 쓰지 않는다 — 서버의
+ *  행 상한이 쪽 크기보다 작을 수 있고, 읽는 사이 줄이 늘 수 있다. */
 export async function readEnvRows(
   fetchPage: EnvPageFetcher,
   opts: { page?: number; maxRows?: number; onProgress?: (read: number, total: number | null) => void } = {},
@@ -79,34 +80,36 @@ export async function readEnvRows(
   const rows: EnvRawRow[] = []
   const seen = new Set<string>()
   let total: number | null = null
-  let offset = 0
+  let after: EnvCursor | null = null
   for (;;) {
-    const res = await fetchPage(cols, offset, page)
+    const res = await fetchPage(cols, after, page)
     if (res.error) {
       // 마이그레이션 전 DB — 없는 칸을 떼고 처음부터 다시 읽는다(첫 쪽에서만 일어난다).
-      const next = offset === 0 ? columnsAfterMissing(cols, res.error) : null
+      const next = after === null ? columnsAfterMissing(cols, res.error) : null
       if (next && next.length < cols.length) {
         if (!next.some(c => (ENV_KEYS as readonly string[]).includes(c))) return { status: "ok", rows: [] }
         cols = next
         continue
       }
-      // 끝을 지나 읽었다(전체 수를 못 센 서버) — 오류가 아니라 끝이다.
-      if (res.error.code === "PGRST103" && offset > 0) break
       throw res.error
     }
-    if (typeof res.count === "number") total = res.count
+    if (after === null && typeof res.count === "number") total = res.count
     if (total !== null && total > maxRows) return { status: "too_many", total }
     const batch = res.data ?? []
-    // 읽는 사이 장비가 밀린 줄을 다시 보내면 자리가 밀려 같은 줄이 두 번 올 수 있다 — id 로 거른다.
+    if (batch.length === 0) break
+    let fresh = 0
     for (const r of batch) {
       if (seen.has(r.id)) continue
       seen.add(r.id)
       rows.push(r)
+      fresh++
     }
-    offset += batch.length
-    if (rows.length > maxRows || offset > maxRows) return { status: "too_many", total }
+    // 새 줄이 하나도 없으면 서버가 "다음부터"를 지키지 않은 것이다 — 같은 쪽을 끝없이 읽지 않는다.
+    if (fresh === 0) throw new Error("env csv: page did not advance")
+    if (rows.length > maxRows) return { status: "too_many", total }
+    const last = batch[batch.length - 1]
+    after = { recorded_at: last.recorded_at, id: last.id }
     opts.onProgress?.(rows.length, total)
-    if (envPageDone(batch.length, offset, total)) break
   }
   return { status: "ok", rows }
 }
@@ -126,6 +129,16 @@ export interface EnvCsvLabels {
   dewPoint: string
   calc: string
   param: Record<EnvParamKey, string>
+}
+
+/** 측정시각 — KST `YYYY-MM-DD HH:mm:ss`. 초까지 적는다: 같은 분에 온 두 줄(기기 둘, 밀린 줄 재전송)이
+ *  같은 시각으로 찍히지 않게. 관리자 CSV 의 formatKst(분까지)와는 따로 둔다. 한국은 일광절약시간이 없다. */
+export function kstSecond(iso: string): string {
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return ""
+  const d = new Date(t + 9 * 3_600_000)
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
 }
 
 const withUnit = (label: string, unit: string) => (unit ? `${label} (${unit})` : label)
@@ -170,7 +183,7 @@ export function envCsvTable(
   const body = kept.map(({ r, each }) => {
     const dew = isNum(r.air_temp) && isNum(r.humidity) ? dewPoint(r.air_temp, r.humidity) : null
     return [
-      formatKst(r.recorded_at),
+      kstSecond(r.recorded_at),
       tankName,
       r.device_id ? (deviceNames.get(r.device_id) ?? r.device_id) : "",
       ...ENV_KEYS.map(k => (isNum(r[k]) ? r[k] as number : null)),
@@ -190,5 +203,5 @@ export function envCsvText(table: { header: string[]; rows: (string | number | n
 /** `<머리말>_<베드>_<from>_<to>.csv` — 날짜는 KST. 파일 이름에 못 쓰는 글자는 `_`. */
 export function envCsvFilename(prefix: string, tankName: string, fromIso: string, toIso: string): string {
   const safe = tankName.replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "") || "bed"
-  return `${prefix}_${safe}_${formatKst(fromIso).slice(0, 10)}_${formatKst(toIso).slice(0, 10)}.csv`
+  return `${prefix}_${safe}_${kstSecond(fromIso).slice(0, 10)}_${kstSecond(toIso).slice(0, 10)}.csv`
 }

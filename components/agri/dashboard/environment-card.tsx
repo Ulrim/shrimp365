@@ -46,7 +46,7 @@ const STALE_MIN = 30
 interface Latest { value: number; at: string }
 
 /** CSV 내려받기의 상태 — 어느 베드에서 누른 것인지 같이 둔다(베드를 바꾸면 이전 안내가 안 보이게). */
-type CsvState = { tankId: string; range: string } & (
+type CsvState = { tankId: string; name: string; range: string } & (
   | { phase: "busy"; n: number; total: number | null }
   | { phase: "done"; n: number }
   | { phase: "too_many"; total: number | null }
@@ -213,7 +213,7 @@ export function EnvironmentCard({ readings: rawReadings, tankId, tankName, now, 
   async function downloadCsv() {
     if (csvBusy.current) return
     csvBusy.current = true
-    const at = { tankId, range: rangeLabel }
+    const at = { tankId, name: tankName, range: rangeLabel }
     const to = Date.now()
     const fromIso = new Date(to - hours * 3_600_000).toISOString()
     const toIso = new Date(to).toISOString()
@@ -244,10 +244,12 @@ export function EnvironmentCard({ readings: rawReadings, tankId, tankName, now, 
     }
   }
 
-  const csvBusyNow = csvMine?.phase === "busy"
-  const csvNote = !csvMine ? ed.csvHint
-    : csvMine.phase === "busy"
-      ? (csvMine.total === null ? ed.csvProgress : ed.csvProgressOf.replace("{{total}}", count(csvMine.total))).replace("{{n}}", count(csvMine.n))
+  // 읽는 중에는 어느 베드를 보고 있든 단추를 끈다(한 번에 하나만 받는다) — 베드를 바꿔도
+  // 켜진 단추가 눌러도 반응 없는 일이 없게. 진행 문구에는 받고 있는 베드 이름을 붙인다.
+  const csvBusyNow = csv?.phase === "busy"
+  const csvNote = csv?.phase === "busy"
+      ? `${csv.name} · ${(csv.total === null ? ed.csvProgress : ed.csvProgressOf.replace("{{total}}", count(csv.total))).replace("{{n}}", count(csv.n))}`
+    : !csvMine ? ed.csvHint
     : csvMine.phase === "done" ? ed.csvDone.replace("{{n}}", count(csvMine.n)).replace("{{range}}", csvMine.range)
     : csvMine.phase === "empty" ? ed.csvEmpty.replace("{{range}}", csvMine.range)
     : csvMine.phase === "too_many"
