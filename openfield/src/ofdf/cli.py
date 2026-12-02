@@ -37,6 +37,7 @@ from ofdf.features.derived import add_derived
 from ofdf.features.weather import build_features
 from ofdf.models import weather_risk
 from ofdf.labels.risk import RISK_LABELS_KO, compose_compound, compound_reasons
+from ofdf import settings_sync as settings_mod
 from ofdf import upload as upload_mod
 
 LOG = logging.getLogger("ofdf.edge")
@@ -483,11 +484,16 @@ def run_once(
     config: EdgeConfig, models: dict, journal: Journal,
     forecast_gate: "ForecastGateway | None" = None,
     uploader: "upload_mod.Uploader | None" = None,
+    settings: "settings_mod.SettingsSync | None" = None,
 ) -> bool:
     """한 주기를 수행한다. 성공하면 True.
 
     ``uploader`` 가 있으면 끝에서 판단을 Farm365 서버로 올린다(``ofdf.upload``).
     없으면(환경변수 미설정) 원본과 똑같이 로컬 기록만 한다.
+
+    ``settings`` 가 있으면 판단 전에 화면 설정(신뢰도 기준·권고 고정)을 가져온다
+    (``ofdf.settings_sync``). 가져오기에 실패하면 직전 값으로 돈다. 없으면
+    코드 기본값(0.70 · 자동) — 기존 동작이다.
     """
     observations = read_window(config)
     if observations is None or observations.empty:
@@ -514,7 +520,15 @@ def run_once(
         levels.get("rain_wet", 0), levels.get("disease", 0), levels.get("frost", 0)
     )
     sensors = sensors_from(observations, now)
+    # 화면 설정 — 판단 직전에 가져온다. 실패·범위 밖이면 sync 가 직전 값을 돌려준다.
+    remote = settings_mod.DEFAULTS
+    if settings is not None:
+        remote = settings.sync(config.installed_devices)
+    # 신뢰도 기준을 **명시해서** 넘긴다. 예전에는 넘기지 않아 엔진의 기본 인자(코드 상수)만
+    # 쓰였고, 값을 바꿀 길이 없었다.
     decision = decide(levels, sensors, confidence=confidences, compound_reasons=reasons,
+                      confidence_threshold=remote.confidence_threshold,
+                      force_advisory=remote.advisory_only,
                       installed_devices=config.installed_devices)
 
     judgements = [
@@ -713,8 +727,19 @@ def main(argv: list[str] | None = None) -> int:
     else:
         LOG.info("서버 업로드 미설정 — 로컬 기록만 한다")
 
+    # 화면 설정 동기화 — OFDF_SETTINGS_URL / OFDF_DEVICE_KEY_FILE 둘이 다 있을 때만.
+    # 받은 값은 저널 옆(logs/remote_settings.json)에 둔다.
+    settings = settings_mod.SettingsSync.from_env(
+        config.journal_path.parent / "remote_settings.json",
+        agent_version=f"ofdf-{__version__}",
+    )
+    if settings is not None:
+        LOG.info("화면 설정 동기화: %s (저장 %s)", settings.url, settings.store_path)
+    else:
+        LOG.info("화면 설정 동기화 미설정 — 코드 기본값으로 돈다")
+
     if args.command == "once":
-        return 0 if run_once(config, models, journal, gate, uploader) else 1
+        return 0 if run_once(config, models, journal, gate, uploader, settings) else 1
 
     stopping = False
 
@@ -729,7 +754,7 @@ def main(argv: list[str] | None = None) -> int:
     while not stopping:
         started = time.monotonic()
         try:
-            run_once(config, models, journal, gate, uploader)
+            run_once(config, models, journal, gate, uploader, settings)
         except Exception:                                  # noqa: BLE001
             # 한 주기가 실패해도 멈추지 않는다. 통신이 끊겨도 혼자 돌아야 한다.
             LOG.exception("주기 수행 실패 — 다음 주기에 다시 시도한다")

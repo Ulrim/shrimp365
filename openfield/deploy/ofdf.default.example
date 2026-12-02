@@ -24,5 +24,11 @@ OPENBLAS_NUM_THREADS=1
 OFDF_UPLOAD_URL=https://www.shrimp365.kr/api/field/device/judgements
 OFDF_DEVICE_KEY_FILE=/etc/ofdf/device.key
 
+# OFDF_SETTINGS_URL    Farm365 [노지 설정] 화면의 값(신뢰도 기준·권고 고정)을 5분마다
+#                      가져오는 엔드포인트. 기기 키는 위의 OFDF_DEVICE_KEY_FILE 을 같이 쓴다.
+#                      비우면 설정 동기화가 꺼지고 코드 기본값(0.70 · 자동)으로 돈다.
+#                      가져오기에 실패하면 직전 값을 유지하고, 0.70~0.95 밖의 값은 거부한다.
+OFDF_SETTINGS_URL=https://www.shrimp365.kr/api/field/device/settings
+
 # 기상청 단기예보 인증키 (선택). 비우면 예보 없이 관측만으로 판단한다.
 #OFDF_KMA_SERVICE_KEY=
