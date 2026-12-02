@@ -84,6 +84,57 @@ export interface AgriOpenfieldDict {
   alertLabel: string
   /** 판단이 아직 없음(카드 자체는 숨지만 aria·빈 격자에 쓴다). */
   empty: string
+
+  // ── 노지 화면 3종(docs/plans/ofdf-m5-m7.md) ────────────────────────────────
+  /** 모니터링의 노지 베드 아래 링크 줄. */
+  links: {
+    heading: string
+    cases: string
+  }
+  /** 세 화면이 함께 쓰는 문구. */
+  shared: {
+    bedSelectAria: string
+    noFieldBedsTitle: string
+    noFieldBedsMsg: string
+    backToMonitoring: string
+  }
+  /** 위험 사례 조회(/daumlabs/field/cases). */
+  cases: {
+    title: string
+    subtitle: string
+    /** 기간 단추 — 7일·30일·90일·1년. */
+    ranges: [string, string, string, string]
+    rangeAria: string
+    riskFilterAria: string
+    allRisks: string
+    exportCsv: string
+    /** `{{n}}` 건. */
+    count: string
+    peak: string
+    /** `{{h}}` 시간. */
+    durationHours: string
+    durationUnder1: string
+    /** `{{n}}` 회. */
+    judged: string
+    ongoing: string
+    openStart: string
+    peakAt: string
+    confidence: string
+    expectedOnset: string
+    envAtPeak: string
+    actionsNote: string
+    executed: string
+    advisory: string
+    rejected: string
+    noActions: string
+    emptyNoDataTitle: string
+    emptyNoDataMsg: string
+    emptyNoCasesTitle: string
+    emptyNoCasesMsg: string
+    truncated: string
+    howTitle: string
+    how: string[]
+  }
 }
 
 export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
@@ -142,6 +193,51 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "판단 시각",
     alertLabel: "노지 · {{risk}}",
     empty: "아직 판단이 없습니다",
+    links: { heading: "노지 기록", cases: "위험 사례" },
+    shared: {
+      bedSelectAria: "노지 베드 선택",
+      noFieldBedsTitle: "노지 베드가 없습니다",
+      noFieldBedsMsg: "베드 유형이 '노지'인 베드에서만 볼 수 있는 화면입니다.",
+      backToMonitoring: "모니터링으로",
+    },
+    cases: {
+      title: "위험 사례",
+      subtitle: "주의 이상 판단을 사례 단위로 묶어 봅니다",
+      ranges: ["7일", "30일", "90일", "1년"],
+      rangeAria: "조회 기간",
+      riskFilterAria: "위험 유형",
+      allRisks: "전체",
+      exportCsv: "CSV 내보내기",
+      count: "사례 {{n}}건",
+      peak: "최고 등급",
+      durationHours: "{{h}}시간",
+      durationUnder1: "1시간 미만",
+      judged: "판단 {{n}}회",
+      ongoing: "진행 중",
+      openStart: "기간 밖으로 이어질 수 있음",
+      peakAt: "최고 등급 시각",
+      confidence: "신뢰도 최저 / 평균",
+      expectedOnset: "예상 발생시각",
+      envAtPeak: "최고 등급 시각의 날씨",
+      actionsNote: "조치는 그 시각의 전체 조치입니다. 위험 유형별로 가르지 못합니다.",
+      executed: "실행",
+      advisory: "권고",
+      rejected: "거부",
+      noActions: "없음",
+      emptyNoDataTitle: "아직 수신된 판단이 없습니다",
+      emptyNoDataMsg: "장비가 판단을 올리기 시작하면 여기에 사례가 쌓입니다.",
+      emptyNoCasesTitle: "이 기간에는 위험 사례가 없습니다",
+      emptyNoCasesMsg: "판단은 수신되고 있습니다. 주의 이상으로 판단된 때가 없었습니다.",
+      truncated: "판단이 너무 많아 앞부분만 읽었습니다. 아래 사례는 전부가 아닙니다 — 기간을 줄여 주세요.",
+      howTitle: "사례를 묶는 법",
+      how: [
+        "한 사례는 한 베드의 한 위험 유형에서 주의 이상 판단이 이어진 구간입니다. 한 시각의 등급은 1시간·3시간 전망 중 높은 쪽입니다.",
+        "위험이 풀린 뒤 정해진 시간(더위·가뭄 6시간, 병 4시간, 그 밖 12시간)을 넘겨 조용해야 다음 위험을 새 사례로 셉니다.",
+        "서버는 '정상'과 '수신 없음'을 구분하지 못합니다. 장비가 끊긴 동안은 조용했던 것으로 셉니다.",
+        "조치는 사례 구간 안 판단 시각들의 전체 조치를 모은 것입니다.",
+        "판단 수는 판단 시각(서버에 수신된 것) 기준입니다.",
+      ],
+    },
   },
   en: {
     title: "Open-field weather risk",
@@ -198,6 +294,51 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "Judged at",
     alertLabel: "Field · {{risk}}",
     empty: "No judgement yet",
+    links: { heading: "Field records", cases: "Risk cases" },
+    shared: {
+      bedSelectAria: "Select open-field bed",
+      noFieldBedsTitle: "No open-field beds",
+      noFieldBedsMsg: "This screen is only for beds whose type is open field.",
+      backToMonitoring: "Back to monitoring",
+    },
+    cases: {
+      title: "Risk cases",
+      subtitle: "Caution-or-higher judgements grouped into cases",
+      ranges: ["7 days", "30 days", "90 days", "1 year"],
+      rangeAria: "Period",
+      riskFilterAria: "Risk type",
+      allRisks: "All",
+      exportCsv: "Export CSV",
+      count: "{{n}} cases",
+      peak: "Peak level",
+      durationHours: "{{h}} h",
+      durationUnder1: "under 1 h",
+      judged: "{{n}} judgements",
+      ongoing: "Ongoing",
+      openStart: "May extend before this period",
+      peakAt: "Peak time",
+      confidence: "Confidence min / mean",
+      expectedOnset: "Expected onset",
+      envAtPeak: "Weather at peak",
+      actionsNote: "Actions are all actions issued at those times. They cannot be split by risk type.",
+      executed: "Run",
+      advisory: "Advised",
+      rejected: "Rejected",
+      noActions: "None",
+      emptyNoDataTitle: "No judgements received yet",
+      emptyNoDataMsg: "Cases will appear here once the device starts uploading judgements.",
+      emptyNoCasesTitle: "No risk cases in this period",
+      emptyNoCasesMsg: "Judgements are arriving. None reached caution or higher.",
+      truncated: "Too many judgements — only the first part was read, so the list below is incomplete. Choose a shorter period.",
+      howTitle: "How cases are grouped",
+      how: [
+        "A case is a run of caution-or-higher judgements for one risk type on one bed. The level at a time is the higher of the 1 h and 3 h outlooks.",
+        "After a risk clears, a set quiet time must be exceeded (heat & drought 6 h, disease 4 h, others 12 h) before the next risk counts as a new case.",
+        "The server cannot tell “normal” from “nothing received”. Time while the device was offline counts as quiet.",
+        "Actions are everything issued at the judgement times inside the case.",
+        "Judgement counts are by judgement time, as received by the server.",
+      ],
+    },
   },
   vi: {
     title: "Rủi ro thời tiết ngoài đồng",
@@ -254,6 +395,51 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "Thời điểm đánh giá",
     alertLabel: "Ngoài đồng · {{risk}}",
     empty: "Chưa có đánh giá",
+    links: { heading: "Hồ sơ ngoài đồng", cases: "Đợt rủi ro" },
+    shared: {
+      bedSelectAria: "Chọn luống ngoài đồng",
+      noFieldBedsTitle: "Không có luống ngoài đồng",
+      noFieldBedsMsg: "Màn hình này chỉ dành cho luống có loại là ngoài đồng.",
+      backToMonitoring: "Về giám sát",
+    },
+    cases: {
+      title: "Đợt rủi ro",
+      subtitle: "Gom các đánh giá từ mức chú ý trở lên thành từng đợt",
+      ranges: ["7 ngày", "30 ngày", "90 ngày", "1 năm"],
+      rangeAria: "Khoảng thời gian",
+      riskFilterAria: "Loại rủi ro",
+      allRisks: "Tất cả",
+      exportCsv: "Xuất CSV",
+      count: "{{n}} đợt",
+      peak: "Mức cao nhất",
+      durationHours: "{{h}} giờ",
+      durationUnder1: "dưới 1 giờ",
+      judged: "{{n}} lần đánh giá",
+      ongoing: "Đang diễn ra",
+      openStart: "Có thể bắt đầu trước khoảng này",
+      peakAt: "Thời điểm cao nhất",
+      confidence: "Độ tin cậy thấp nhất / trung bình",
+      expectedOnset: "Thời điểm dự kiến",
+      envAtPeak: "Thời tiết lúc cao nhất",
+      actionsNote: "Đây là toàn bộ biện pháp tại các thời điểm đó, không tách được theo loại rủi ro.",
+      executed: "Thực hiện",
+      advisory: "Khuyến nghị",
+      rejected: "Từ chối",
+      noActions: "Không có",
+      emptyNoDataTitle: "Chưa nhận được đánh giá nào",
+      emptyNoDataMsg: "Khi thiết bị bắt đầu gửi đánh giá, các đợt sẽ hiện ở đây.",
+      emptyNoCasesTitle: "Không có đợt rủi ro trong khoảng này",
+      emptyNoCasesMsg: "Vẫn đang nhận đánh giá. Không có lần nào từ mức chú ý trở lên.",
+      truncated: "Quá nhiều đánh giá — chỉ đọc được phần đầu nên danh sách dưới đây chưa đầy đủ. Hãy chọn khoảng ngắn hơn.",
+      howTitle: "Cách gom thành đợt",
+      how: [
+        "Một đợt là chuỗi đánh giá từ mức chú ý trở lên của một loại rủi ro trên một luống. Mức tại một thời điểm là mức cao hơn giữa dự báo 1 giờ và 3 giờ.",
+        "Sau khi rủi ro hết, phải yên lặng quá một khoảng định sẵn (nóng & hạn 6 giờ, bệnh 4 giờ, còn lại 12 giờ) thì rủi ro kế tiếp mới tính là đợt mới.",
+        "Máy chủ không phân biệt được “bình thường” với “không nhận được gì”. Thời gian thiết bị mất kết nối được tính là yên lặng.",
+        "Biện pháp là toàn bộ biện pháp tại các thời điểm đánh giá trong đợt.",
+        "Số lần đánh giá tính theo thời điểm đánh giá mà máy chủ nhận được.",
+      ],
+    },
   },
   id: {
     title: "Risiko cuaca lahan terbuka",
@@ -310,5 +496,50 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
     judgedAt: "Waktu penilaian",
     alertLabel: "Lahan · {{risk}}",
     empty: "Belum ada penilaian",
+    links: { heading: "Catatan lahan", cases: "Kasus risiko" },
+    shared: {
+      bedSelectAria: "Pilih bedeng lahan terbuka",
+      noFieldBedsTitle: "Tidak ada bedeng lahan terbuka",
+      noFieldBedsMsg: "Layar ini hanya untuk bedeng bertipe lahan terbuka.",
+      backToMonitoring: "Kembali ke pemantauan",
+    },
+    cases: {
+      title: "Kasus risiko",
+      subtitle: "Penilaian tingkat waspada ke atas dikelompokkan per kasus",
+      ranges: ["7 hari", "30 hari", "90 hari", "1 tahun"],
+      rangeAria: "Periode",
+      riskFilterAria: "Jenis risiko",
+      allRisks: "Semua",
+      exportCsv: "Ekspor CSV",
+      count: "{{n}} kasus",
+      peak: "Tingkat tertinggi",
+      durationHours: "{{h}} jam",
+      durationUnder1: "kurang dari 1 jam",
+      judged: "{{n}} penilaian",
+      ongoing: "Berlangsung",
+      openStart: "Mungkin dimulai sebelum periode ini",
+      peakAt: "Waktu puncak",
+      confidence: "Keyakinan terendah / rata-rata",
+      expectedOnset: "Perkiraan waktu terjadi",
+      envAtPeak: "Cuaca saat puncak",
+      actionsNote: "Ini semua tindakan pada waktu-waktu tersebut, tidak dapat dipisah per jenis risiko.",
+      executed: "Dijalankan",
+      advisory: "Disarankan",
+      rejected: "Ditolak",
+      noActions: "Tidak ada",
+      emptyNoDataTitle: "Belum ada penilaian yang diterima",
+      emptyNoDataMsg: "Kasus akan muncul di sini setelah perangkat mulai mengunggah penilaian.",
+      emptyNoCasesTitle: "Tidak ada kasus risiko pada periode ini",
+      emptyNoCasesMsg: "Penilaian tetap diterima. Tidak ada yang mencapai tingkat waspada ke atas.",
+      truncated: "Penilaian terlalu banyak — hanya bagian awal yang dibaca, jadi daftar di bawah belum lengkap. Pilih periode yang lebih pendek.",
+      howTitle: "Cara mengelompokkan kasus",
+      how: [
+        "Satu kasus adalah rangkaian penilaian tingkat waspada ke atas untuk satu jenis risiko pada satu bedeng. Tingkat pada satu waktu adalah yang lebih tinggi antara prakiraan 1 jam dan 3 jam.",
+        "Setelah risiko reda, masa tenang yang ditentukan harus terlampaui (panas & kering 6 jam, penyakit 4 jam, lainnya 12 jam) sebelum risiko berikutnya dihitung sebagai kasus baru.",
+        "Server tidak dapat membedakan “normal” dari “tidak ada yang diterima”. Waktu saat perangkat terputus dihitung sebagai tenang.",
+        "Tindakan adalah semua tindakan pada waktu penilaian di dalam kasus.",
+        "Jumlah penilaian dihitung per waktu penilaian yang diterima server.",
+      ],
+    },
   },
 }

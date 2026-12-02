@@ -35,6 +35,7 @@ import { RecentAlerts } from "@/components/agri/dashboard/recent-alerts"
 import { agoLabel } from "@/components/agri/dashboard/time-ago"
 import { FieldRiskCard } from "@/components/agri/openfield/field-risk-card"
 import { isFieldAlert, fieldAlertLabel } from "@/components/agri/openfield/field-alert-label"
+import { FieldLinks } from "@/components/agri/openfield/field-links"
 import { LayoutDashboard, Building2, Sprout, AlertTriangle, FlaskConical, ArrowRight, ClipboardList } from "lucide-react"
 import type { Farm, Tank, Alert, WaterQualityReading, SensorDevice, FieldRiskJudgement } from "@/types"
 
@@ -345,6 +346,8 @@ export function AgriDashboardView() {
       {selectedIsField && selectedTank && visibleFieldRisk.length > 0 && (
         <FieldRiskCard judgements={visibleFieldRisk} tankName={selectedTank.name} />
       )}
+      {/* 노지 화면(위험 사례 등)으로 가는 링크 — 노지 베드에서만. 사이드바에는 넣지 않는다 */}
+      {selectedIsField && selectedTank && <FieldLinks tankId={selectedTank.id} />}
 
       {/* 환경·기상 — 장비가 지그비·기상센서 값을 올린 베드만. 없으면 카드가 그려지지 않는다 */}
       {selectedTank && featureOn("env", on) && <EnvironmentCard readings={visibleWq} tankId={selectedTank.id} tankName={selectedTank.name} now={now} mock={mock} />}

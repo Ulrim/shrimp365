@@ -39,6 +39,7 @@ export function Header() {
     "/journal":                 agri.nav.journal,
     "/farms":                   agri.nav.farms,
     "/ai-advisor":              agri.advisor.nav,
+    "/field/cases":             agri.openfield.cases.title,
   }
 
   const pageLabels: Record<string, string> = {

@@ -1402,3 +1402,60 @@ export async function getFieldRiskLatest(tankId: string): Promise<FieldRiskJudge
   }
   return out
 }
+
+/** field_risk_judgements 가 아직 없는가(field_risk.sql 미실행) — getFieldRiskLatest 와 같은 판정. */
+function isFieldRiskTableMissing(error: { code?: string; message?: string }): boolean {
+  return error.code === "42P01" || error.code === "PGRST205"
+    || (/field_risk_judgements/.test(error.message ?? "") && /(does not exist|not find|schema cache)/i.test(error.message ?? ""))
+}
+
+/** 한 번에 읽는 행 수(API 상한)와 최대 쪽 수 — 위험 사례 조회용. */
+const FIELD_RANGE_PAGE = 1000
+const FIELD_RANGE_MAX_PAGES = 20
+
+/** 이 베드의 **위험 판단(주의 이상)** 을 기간으로 읽는다 — 위험 사례 조회(/daumlabs/field/cases).
+ *
+ *  `ts` 오름차순, `[fromIso, toIso]`. API 가 한 번에 1,000행까지만 주므로 쪽을 넘기며 읽는다.
+ *  20쪽(2만 행)을 넘으면 거기서 멈추고 `truncated: true` — **조용히 자르지 않는다**(화면이
+ *  "기간을 줄여 주세요"를 띄운다). 테이블이 아직 없으면 빈 결과. RLS 적용(소유자·열람자). */
+export async function getFieldRiskRange(
+  tankId: string, fromIso: string, toIso: string,
+): Promise<{ rows: FieldRiskJudgement[]; truncated: boolean }> {
+  const rows: FieldRiskJudgement[] = []
+  for (let page = 0; page < FIELD_RANGE_MAX_PAGES; page++) {
+    const { data, error } = await supabase
+      .from("field_risk_judgements")
+      .select("id, tank_id, device_id, ts, risk, horizon_h, level, level_name, confidence, model_version, expected_onset, evidence, actions, environment, created_at")
+      .eq("tank_id", tankId)
+      .gte("level", 1)
+      .gte("ts", fromIso)
+      .lte("ts", toIso)
+      // id 를 두 번째 정렬로 — 같은 ts 의 행이 쪽 경계에서 빠지거나 두 번 오지 않게.
+      .order("ts", { ascending: true })
+      .order("id", { ascending: true })
+      .range(page * FIELD_RANGE_PAGE, (page + 1) * FIELD_RANGE_PAGE - 1)
+    if (error) {
+      if (isFieldRiskTableMissing(error)) return { rows: [], truncated: false }
+      throw error
+    }
+    const batch = (data ?? []) as Record<string, unknown>[]
+    for (const r of batch) rows.push(toFieldRisk(r))
+    if (batch.length < FIELD_RANGE_PAGE) return { rows, truncated: false }
+  }
+  return { rows, truncated: true }
+}
+
+/** 이 베드에 판단이 한 건이라도 수신됐는가(등급 무관). "위험 사례 없음"과 "판단 자체가 없음"을
+ *  가르는 데 쓴다. 테이블이 없으면 false. */
+export async function hasFieldRiskJudgements(tankId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("field_risk_judgements")
+    .select("id")
+    .eq("tank_id", tankId)
+    .limit(1)
+  if (error) {
+    if (isFieldRiskTableMissing(error)) return false
+    throw error
+  }
+  return (data ?? []).length > 0
+}
