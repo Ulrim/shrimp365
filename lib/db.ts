@@ -376,7 +376,7 @@ export async function getEnvSensorSeries(tankId: string, hours = 24): Promise<{ 
  *
  *  화면 추세(getWaterQuality)와 달리 wq_series 를 쓰지 않는다 — 구간 평균이 아니라 장비가 올린
  *  줄 그대로다. 환경 값이 하나라도 있는 줄만, `[fromIso, toIso]`, 측정시각 오름차순.
- *  API 가 한 번에 1,000행까지만 주므로 (측정시각, id) 다음부터 쪽을 넘기며 빈 쪽이 올 때까지 읽고, 상한(5만 행)을 넘으면
+ *  API 가 한 번에 1,000행까지만 주므로 (측정시각, id) 다음부터 쪽을 넘기며 빈 쪽이 올 때까지 읽고, 상한(50만 행)을 넘으면
  *  행 없이 `too_many` 를 돌려준다(조용히 자르지 않는다 — lib/env-csv.ts readEnvRows).
  *  canopy_temp·env_sensors 칸이 아직 없는 DB 에서는 그 칸만 빼고 읽는다.
  *  RLS 적용 — 로그인한 사용자가 볼 수 있는 줄만 온다(소유자·열람자). */

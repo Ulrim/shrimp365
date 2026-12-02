@@ -160,7 +160,7 @@ const noDup = (res) => new Set(ids(res)).size === res.rows.length
 
 console.log("3부 — 쪽 읽기")
 {
-  check("쪽 크기 1,000 · 상한 50,000", ENV_CSV_PAGE === 1000 && ENV_CSV_MAX_ROWS === 50_000)
+  check("쪽 크기 1,000 · 상한 500,000", ENV_CSV_PAGE === 1000 && ENV_CSV_MAX_ROWS === 500_000)
 
   for (const n of [0, 1, 999, 1000, 1001, 2500]) {
     const calls = []
@@ -237,22 +237,22 @@ console.log("3부 — 쪽 읽기")
 
   {
     const calls = []
-    const res = await readEnvRows(fakeFetch(many(50_001), { calls }))
+    const res = await readEnvRows(fakeFetch(many(50_001), { calls }), { maxRows: 50_000 })
     check("50,001행 → too_many, 행을 돌려주지 않는다", res.status === "too_many" && res.total === 50_001 && !("rows" in res))
     check("상한을 넘으면 첫 쪽에서 그만둔다(나머지를 읽지 않는다)", calls.length === 1, `${calls.length}번`)
   }
   {
-    const res = await readEnvRows(fakeFetch(many(50_000)))
+    const res = await readEnvRows(fakeFetch(many(50_000)), { maxRows: 50_000 })
     check("정확히 50,000행은 받는다", res.status === "ok" && res.rows.length === 50_000)
   }
   {
-    const res = await readEnvRows(fakeFetch(many(50_001), { count: false }))
+    const res = await readEnvRows(fakeFetch(many(50_001), { count: false }), { maxRows: 50_000 })
     check("전체 수를 못 세도 상한을 넘으면 too_many(잘린 5만 행을 주지 않는다)", res.status === "too_many" && res.total === null && !("rows" in res))
   }
   {
     // 셀 때는 상한 안이었는데 읽는 사이 늘어 넘었다.
     const extra = Array.from({ length: 5 }, (_, i) => ({ id: `x${i}`, device_id: "d1", recorded_at: iso(49_999 * 5 + i + 1), air_temp: 1 }))
-    const res = await readEnvRows(fakeFetch(many(49_998), { before: (n, store) => { if (n === 1) store.rows = [...store.rows, ...extra].sort(cmp) } }))
+    const res = await readEnvRows(fakeFetch(many(49_998), { before: (n, store) => { if (n === 1) store.rows = [...store.rows, ...extra].sort(cmp) } }), { maxRows: 50_000 })
     check("읽는 사이 늘어 상한을 넘어도 too_many", res.status === "too_many" && !("rows" in res))
   }
   {
