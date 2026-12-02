@@ -78,24 +78,36 @@ select chk('이력 그대로', logs1(), 1);
 select chk('0.804 는 0.80 으로 맞춰져 바뀐 것 없음', apply1(0.804, false)->'changed', '[]'::jsonb);
 
 \echo ''
-\echo '── 내리는 방향 거부 ─────────────────────────────────────'
-select chk('0.80 → 0.79 는 거부', try($$select apply1(0.79, false)$$), 'confidence_lower_not_allowed');
-select chk('0.80 → 0.70 도 거부(범위 안이어도)', try($$select apply1(0.70, false)$$), 'confidence_lower_not_allowed');
-select chk('내리면서 운영 모드를 바꿔도 통째로 거부', try($$select apply1(0.75, true)$$), 'confidence_lower_not_allowed');
-select chk('값은 그대로', conf1(), 0.80::numeric);
-select chk('운영 모드도 그대로', (select advisory_only from field_edge_settings where tank_id = :T1), false);
-select chk('버전 그대로', ver1(), 1);
-select chk('이력 그대로', logs1(), 1);
+\echo '── 내리기 — 범위 안이면 받고 이력이 남는다 ─────────────'
+select chk('0.80 → 0.79 는 받는다', apply1(0.79, false)->'changed', '["confidence_threshold"]'::jsonb);
+select chk('저장된 값 0.79', conf1(), 0.79::numeric);
+select chk('버전 2', ver1(), 2);
+select chk('이력 1줄 더(모두 2줄)', logs1(), 2);
+select chk('이력: 이전값 → 새값', (select old_value || '→' || new_value from field_edge_settings_log where tank_id = :T1 and version = 2), '0.80→0.79');
+select chk('이력: 내릴 때도 누가', (select changed_by_email from field_edge_settings_log where tank_id = :T1 and version = 2), 'owner@example.test');
+select chk('0.79 → 0.70(하한) + 권고 고정을 한 번에', apply1(0.70, true)->'changed', '["confidence_threshold", "advisory_only"]'::jsonb);
+select chk('버전 3', ver1(), 3);
+select chk('이력: 같은 버전으로 두 줄', (select count(*)::int from field_edge_settings_log where tank_id = :T1 and version = 3), 2);
+select chk('하한 0.70 저장됨', conf1(), 0.70::numeric);
+
+\echo ''
+\echo '── 0.70 미만은 내리는 길로도 안 된다 ────────────────────'
+select chk('0.70 → 0.69 는 거부', try($$select apply1(0.69, true)$$), 'confidence_out_of_range');
+select chk('0.70 → 0.694(0.69 로 맞춰짐)도 거부', try($$select apply1(0.694, true)$$), 'confidence_out_of_range');
+select chk('0.70 → 0.50 거부', try($$select apply1(0.50, false)$$), 'confidence_out_of_range');
+select chk('값은 그대로', conf1(), 0.70::numeric);
+select chk('운영 모드도 그대로', (select advisory_only from field_edge_settings where tank_id = :T1), true);
+select chk('버전 그대로', ver1(), 3);
+select chk('이력 그대로', logs1(), 4);
 
 \echo ''
 \echo '── 운영 모드 · 두 칸 함께 ───────────────────────────────'
-select chk('자동 → 권고 고정', apply1(0.80, true)->'changed', '["advisory_only"]'::jsonb);
-select chk('버전 2', ver1(), 2);
-select chk('이력: 운영 모드 한 줄만', (select string_agg(field || ':' || old_value || '→' || new_value, ',') from field_edge_settings_log where tank_id = :T1 and version = 2), 'advisory_only:false→true');
-select chk('권고 고정 → 자동 + 0.80 → 0.95 를 한 번에', apply1(0.95, false)->'changed', '["confidence_threshold", "advisory_only"]'::jsonb);
-select chk('버전 3', ver1(), 3);
-select chk('이력: 같은 버전으로 두 줄', (select count(*)::int from field_edge_settings_log where tank_id = :T1 and version = 3), 2);
-select chk('이력: 정확한 이전값', (select old_value || '→' || new_value from field_edge_settings_log where tank_id = :T1 and version = 3 and field = 'confidence_threshold'), '0.80→0.95');
+select chk('권고 고정 → 자동 + 0.70 → 0.95 를 한 번에', apply1(0.95, false)->'changed', '["confidence_threshold", "advisory_only"]'::jsonb);
+select chk('버전 4', ver1(), 4);
+select chk('이력: 정확한 이전값', (select old_value || '→' || new_value from field_edge_settings_log where tank_id = :T1 and version = 4 and field = 'confidence_threshold'), '0.70→0.95');
+select chk('자동 → 권고 고정', apply1(0.95, true)->'changed', '["advisory_only"]'::jsonb);
+select chk('버전 5', ver1(), 5);
+select chk('이력: 운영 모드 한 줄만', (select string_agg(field || ':' || old_value || '→' || new_value, ',') from field_edge_settings_log where tank_id = :T1 and version = 5), 'advisory_only:false→true');
 select chk('상한 0.95 저장됨', conf1(), 0.95::numeric);
 select chk('0.95 에서 0.96 은 거부', try($$select apply1(0.96, false)$$), 'confidence_out_of_range');
 
@@ -103,7 +115,7 @@ select chk('0.95 에서 0.96 은 거부', try($$select apply1(0.96, false)$$), '
 \echo '── 다른 베드와 섞이지 않는다 ────────────────────────────'
 select chk('노지 2 는 아직 행이 없다', (select count(*)::int from field_edge_settings where tank_id = :T2), 0);
 select chk('노지 2 를 0.75 로', field_settings_apply(:T2, 0.75, false, :OWNER, 'owner@example.test')->>'version', '1');
-select chk('노지 1 은 그대로 0.95 · v3', conf1()::text || ' v' || ver1(), '0.95 v3');
+select chk('노지 1 은 그대로 0.95 · v5', conf1()::text || ' v' || ver1(), '0.95 v5');
 select chk('노지 2 의 이력은 제 것만', (select count(*)::int from field_edge_settings_log where tank_id = :T2), 1);
 
 \echo ''
@@ -143,10 +155,11 @@ reset role;
 
 set role service_role;
 select chk('service_role 은 저장 함수를 부른다', (field_settings_apply('10000000-0000-0000-0000-000000000002', 0.75, true, 'a0000000-0000-0000-0000-000000000001', 'owner@example.test')->>'version'), '2');
-select chk('service_role 로도 내리지는 못한다', try($$select field_settings_apply('10000000-0000-0000-0000-000000000002', 0.74, true, null, 'x')$$), 'confidence_lower_not_allowed');
+select chk('service_role 로 내리는 것도 받는다', (field_settings_apply('10000000-0000-0000-0000-000000000002', 0.74, true, 'a0000000-0000-0000-0000-000000000001', 'owner@example.test')->>'version'), '3');
+select chk('service_role 로도 0.70 미만은 안 된다', try($$select field_settings_apply('10000000-0000-0000-0000-000000000002', 0.69, true, null, 'x')$$), 'confidence_out_of_range');
 reset role;
 
-select chk('아무도 못 건드린 뒤 값 그대로', conf1()::text || ' v' || ver1() || ' 이력 ' || logs1(), '0.95 v3 이력 4');
+select chk('아무도 못 건드린 뒤 값 그대로', conf1()::text || ' v' || ver1() || ' 이력 ' || logs1(), '0.95 v5 이력 7');
 
 \echo ''
 \echo '── 베드를 지우면 설정·이력도 지워진다 ───────────────────'

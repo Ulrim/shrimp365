@@ -132,17 +132,8 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "노지 베드에서만 쓰는 설정입니다." }, { status: 422 })
   }
 
-  // 올리는 방향만 — 현재 값과 견준다. (DB 함수가 한 번 더 막는다: 두 저장이 겹쳐도 안전하다.)
-  const { data: current, error: readError } = await admin
-    .from("field_edge_settings").select("confidence_threshold").eq("tank_id", shape.tankId).maybeSingle()
-  if (readError) {
-    if (isNotMigrated(readError)) return NextResponse.json({ error: MIGRATION_HINT }, { status: 503 })
-    console.error("[field/settings] read error:", readError)
-    return NextResponse.json({ error: "설정을 읽지 못했습니다." }, { status: 500 })
-  }
-  const parsed = parseSettingsPut(body, { confidence_threshold: Number(current?.confidence_threshold ?? DEFAULT_FIELD_SETTINGS.confidence_threshold) })
-  if (!parsed.ok) return NextResponse.json({ error: parsed.error, code: parsed.code, field: parsed.field }, { status: parsed.status })
-
+  // 범위 안에서는 올리기·내리기 모두 받는다. 범위·이력·버전은 DB 함수가 한 트랜잭션으로 맡는다.
+  const parsed = shape
   const { data, error } = await admin.rpc("field_settings_apply", {
     p_tank_id: parsed.tankId,
     p_confidence: parsed.confidenceThreshold,
@@ -153,8 +144,12 @@ export async function PUT(req: NextRequest) {
   if (error) {
     if (isNotMigrated(error)) return NextResponse.json({ error: MIGRATION_HINT }, { status: 503 })
     const message = error.message ?? ""
+    // 이전 판의 DB 함수는 내리는 저장을 거부했다. 그 오류가 오면 SQL 을 다시 실행하지 않은 것이다.
     if (message.includes("confidence_lower_not_allowed")) {
-      return NextResponse.json({ error: "신뢰도 기준은 올리는 방향으로만 바꿀 수 있습니다.", code: "confidence_lower", field: "confidence_threshold" }, { status: 422 })
+      return NextResponse.json({
+        error: "DB 함수가 이전 판이라 신뢰도 기준을 내릴 수 없습니다. supabase/migrations/field_settings.sql 을 SQL Editor 에서 다시 실행하세요.",
+        code: "stale_migration",
+      }, { status: 503 })
     }
     if (message.includes("confidence_out_of_range") || message.includes("invalid_arguments") || error.code === "23514") {
       return NextResponse.json({ error: "허용 범위를 벗어난 값입니다.", code: "confidence_range", field: "confidence_threshold" }, { status: 422 })

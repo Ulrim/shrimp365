@@ -6,7 +6,7 @@
 // 이 파일은 런타임 import 가 없다.
 //
 // 바꿀 수 있는 값은 **둘뿐**이다(docs/plans/ofdf-m5-m7.md 4장).
-//   confidence_threshold  0.70 ~ 0.95, 0.01 단위, **올리는 방향만**
+//   confidence_threshold  0.70 ~ 0.95, 0.01 단위(범위 안에서는 올리기·내리기 모두 받는다)
 //   advisory_only         참/거짓(권고 고정)
 // L0(하드웨어 안전)·L1(현장 즉응규칙)은 여기 키가 없다. 모르는 키가 오면 조용히 버리지 않고
 // **거부한다** — "바뀐 줄 알았는데 안 바뀐" 상태를 만들지 않으려는 것이다.
@@ -36,15 +36,15 @@ export const hundredths = (v: number): number => Math.round(v * 100)
 
 export type SettingsError =
   | "body" | "unknown_key" | "tank_id" | "confidence_type" | "confidence_step"
-  | "confidence_range" | "confidence_lower" | "advisory_type"
+  | "confidence_range" | "advisory_type"
 
 export type ParsedSettings =
   | { ok: true; tankId: string; confidenceThreshold: number; advisoryOnly: boolean }
   | { ok: false; status: 400 | 422; code: SettingsError; field?: string; error: string }
 
-/** PUT /api/field/settings 본문 검증. `current` 를 주면 "올리는 방향만"까지 본다
- *  (라우트는 본문 모양을 먼저 보고, 소유권을 확인한 뒤 현재 값과 함께 다시 부른다). */
-export function parseSettingsPut(body: unknown, current?: { confidence_threshold: number }): ParsedSettings {
+/** PUT /api/field/settings 본문 검증. 범위(0.70 ~ 0.95)·형·모르는 키를 본다. 방향은 보지 않는다 —
+ *  범위 안에서는 내리는 것도 받는다(내릴 때 묻는 것은 화면의 확인 창이 한다). */
+export function parseSettingsPut(body: unknown): ParsedSettings {
   const bad = (status: 400 | 422, code: SettingsError, error: string, field?: string): ParsedSettings =>
     ({ ok: false, status, code, field, error })
 
@@ -70,11 +70,6 @@ export function parseSettingsPut(body: unknown, current?: { confidence_threshold
   }
   if (typeof body.advisory_only !== "boolean") {
     return bad(422, "advisory_type", "운영 모드(advisory_only)는 true 또는 false 여야 합니다.", "advisory_only")
-  }
-  if (current && h < hundredths(current.confidence_threshold)) {
-    return bad(422, "confidence_lower",
-      `신뢰도 기준은 올리는 방향으로만 바꿀 수 있습니다(지금 ${current.confidence_threshold.toFixed(2)}). 내리면 자동 실행이 늘어나므로 화면에서는 받지 않습니다.`,
-      "confidence_threshold")
   }
   return { ok: true, tankId: body.tank_id, confidenceThreshold: h / 100, advisoryOnly: body.advisory_only }
 }

@@ -49,15 +49,13 @@ check("운영 모드 1 · null 거부", [1, null, undefined].every((v) => reject
 check("tank_id 가 uuid 가 아니면 거부", rejected(put({ tank_id: "1; drop table tanks" }), "tank_id"))
 check("본문이 객체가 아니면 400", [null, [], "x", 3].every((b) => parseSettingsPut(b).status === 400))
 
-console.log("올리는 방향만")
-const at = (v) => ({ confidence_threshold: v })
-check("0.80 → 0.79 거부", rejected(put({ confidence_threshold: 0.79 }, at(0.8)), "confidence_lower"))
-check("0.80 → 0.70 거부(범위 안이어도)", rejected(put({ confidence_threshold: 0.7 }, at(0.8)), "confidence_lower"))
-check("0.80 → 0.80 허용(운영 모드만 바꾸는 저장)", put({ confidence_threshold: 0.8, advisory_only: true }, at(0.8)).ok === true)
-check("0.80 → 0.81 허용", put({ confidence_threshold: 0.81 }, at(0.8)).ok === true)
-check("저장값이 0.8000000001 이어도 0.80 은 같은 값으로 본다", put({ confidence_threshold: 0.8 }, at(0.8000000001)).ok === true)
-check("0.95 → 0.95 허용, 0.95 → 0.94 거부", put({ confidence_threshold: 0.95 }, at(0.95)).ok === true && rejected(put({ confidence_threshold: 0.94 }, at(0.95)), "confidence_lower"))
-check("내리면서 운영 모드를 바꿔도 통째로 거부", rejected(put({ confidence_threshold: 0.75, advisory_only: true }, at(0.8)), "confidence_lower"))
+console.log("방향 — 범위 안이면 올리기·내리기 모두 받는다")
+check("내리는 값 0.79 · 0.70 을 받는다(검증은 현재 값을 묻지 않는다)", put({ confidence_threshold: 0.79 }).ok === true && put({ confidence_threshold: 0.7 }).ok === true)
+check("둘째 인자(현재 값)를 줘도 방향으로 거부하지 않는다", parseSettingsPut({ tank_id: TANK, confidence_threshold: 0.79, advisory_only: false }, { confidence_threshold: 0.8 }).ok === true)
+check("내리면서 운영 모드를 바꾸는 것도 받는다", put({ confidence_threshold: 0.75, advisory_only: true }).ok === true)
+check("내리는 길로도 0.69 는 거부", rejected(put({ confidence_threshold: 0.69 }), "confidence_range"))
+check("방향 거부 코드는 더 없다", !readFileSync(resolve(ROOT, "app/api/field/_lib/settings.ts"), "utf8").includes("confidence_lower"))
+check("DB 함수도 방향으로 거부하지 않는다", !/RAISE EXCEPTION 'confidence_lower_not_allowed'/.test(readFileSync(resolve(ROOT, "supabase/migrations/field_settings.sql"), "utf8")))
 
 console.log("바꿀 수 없는 값 — 모르는 키는 거부")
 for (const key of ["wind_lock", "wind_recover", "field_rules", "installed_devices", "thresholds", "changed_by", "changed_by_email", "version", "user_id"]) {
