@@ -33,7 +33,8 @@
 //
 // 실행 (저장소 뿌리에서, 3~6분):
 //
-//     OUT_DIR=docs/result-daumlabs/assets node docs/delivery-daumlabs/src/capture-agri-screens.mjs   # 제1부 16장 + 빌드
+//     FARM_NAME=… FARM_LOCATION=… FARM_OWNER=… FARM_NO_COORDS=1 OUT_DIR=docs/result-daumlabs/assets \
+//       node docs/delivery-daumlabs/src/capture-agri-screens.mjs   # 제1부 16장 + 빌드(견본 값은 README 부록 C)
 //     SKIP_BUILD=1 node docs/result-daumlabs/src/capture-screens.mjs                                # 제2부 11장
 //     node docs/result-daumlabs/src/capture-screens.mjs                                             # 이것만 (빌드 포함)
 //     PRINT_DATA=1 node docs/result-daumlabs/src/capture-screens.mjs   # 자료만 확인

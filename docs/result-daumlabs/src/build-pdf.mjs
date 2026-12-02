@@ -174,6 +174,8 @@ body { font-family: PretendardX, system-ui, sans-serif; color: #0F172A; font-siz
        -webkit-print-color-adjust: exact; print-color-adjust: exact; word-break: keep-all; overflow-wrap: break-word; }
 .page { break-after: page; }
 .page:last-child { break-after: auto; }
+.page:has(+ .cont) { break-after: auto; }
+.cont { margin-top: 26px; break-after: page; }
 
 .cover { height: 247mm; display: flex; flex-direction: column; justify-content: center; }
 .cover .kicker { font-size: 11pt; color: #166534; font-weight: 700; letter-spacing: .5px; }
@@ -212,7 +214,7 @@ td:first-child { min-width: 6.4em; }
 
 .fig { margin-top: 14px; break-inside: avoid; text-align: center; }
 /* 긴 화면도 한 쪽을 넘지 않게 높이를 묶는다(쪽 안쪽 높이 265mm 에서 장 제목·주의 상자·캡션 자리를 뺀 값). */
-.fig img { max-width: 100%; max-height: 196mm; border: 1px solid #E2E8F0; border-radius: 5px; }
+.fig img { max-width: 100%; max-height: 180mm; border: 1px solid #E2E8F0; border-radius: 5px; }
 .fig.phone img { max-height: 200mm; }
 .fig.wide img { max-height: 104mm; }
 .strips { display: flex; justify-content: center; gap: 5mm; }
@@ -228,6 +230,10 @@ td:first-child { min-width: 6.4em; }
 .toc div span.pg { color: #475569; font-variant-numeric: tabular-nums; }
 .toc-note { margin-top: 16px; font-size: 9pt; color: #64748B; line-height: 1.7; }
 `
+
+// 앞 장의 마지막 쪽이 몇 줄뿐이라 거의 빈 쪽이 생기는 자리 — 이 장은 새 쪽에서 시작하지 않고
+// 앞 장 바로 아래에 잇는다. (장 제목은 README 의 `## ` 글자 그대로.)
+const CONTINUES = new Set(["7. 남은 결정 사항"])
 
 function documentHtml(pages) {
   const toc = chapters.map((c, n) =>
@@ -256,7 +262,7 @@ function documentHtml(pages) {
   <div class="toc-note">${lead}</div>
   ${preface.filter((h) => h.startsWith('<div class="callout">')).join("\n")}
 </section>
-${chapters.map((c) => `<section class="page"><h2>${esc(c.title)}</h2>\n${c.html.join("\n")}</section>`).join("\n")}
+${chapters.map((c) => `<section class="${CONTINUES.has(c.title) ? "cont" : "page"}"><h2>${esc(c.title)}</h2>\n${c.html.join("\n")}</section>`).join("\n")}
 </html>`
 }
 
@@ -286,7 +292,8 @@ function chapterPages() {
   const norm = (s) => s.replace(/\s+/g, "")
   return chapters.map((c) => {
     for (let p = 2; p < pages.length; p++) {
-      if (pages[p].split("\n").slice(0, 4).some((l) => norm(l) === norm(c.title))) return p + 1
+      const lines = pages[p].split("\n")
+      if ((CONTINUES.has(c.title) ? lines : lines.slice(0, 4)).some((l) => norm(l) === norm(c.title))) return p + 1
     }
     return ""
   })

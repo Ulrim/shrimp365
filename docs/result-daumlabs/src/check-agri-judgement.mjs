@@ -13,7 +13,7 @@
 //   lib/thresholds.ts       checkThresholds · checkRecipe · checkAgriStops ·
 //                           resolvableAgriStops · resolvableParameters · hasThresholdLine
 //   lib/agri-standards.ts   getAgriStatus · agriEcToMicroSiemens · agriNumOrNull
-//   lib/agri-anomaly.ts     detectAgriAnomalies (펌프 재가동 맥락)
+//   lib/agri-anomaly.ts     detectAgriAnomalies (급변·연속 악화·평소 범위 이탈, 펌프 재가동 맥락)
 //
 //   실행:  node --experimental-strip-types docs/result-daumlabs/src/check-agri-judgement.mjs
 import { registerHooks } from "node:module"
@@ -139,6 +139,14 @@ check("양액 온도 22 정상 · 14 주의 · 28 주의 · 11 위험 · 31 위�
 check("DO 6 정상 · 3 주의 · 1.5 위험", [band("do_level", 6), band("do_level", 3), band("do_level", 1.5)].join(" ")
   === "정상/ok 주의/warning 위험/danger")
 check("DO 에는 상한이 없다 — 14 ppm(과포화)도 정상", band("do_level", 14) === "정상/ok")
+// 경계값 — 선 위의 값은 안쪽이다(5.5 는 정상, 5.0 은 주의이지 위험이 아니다).
+check("pH 경계: 5.5·6.5 는 정상, 5.0·7.0 은 주의(위험 아님)",
+  [band("ph", 5.5), band("ph", 6.5), band("ph", 5.0), band("ph", 7.0)].join(" ") === "정상/ok 정상/ok 주의/warning 주의/warning")
+check("양액 온도 경계: 16·26 은 정상, 12·30 은 주의(위험 아님)",
+  [band("temperature", 16), band("temperature", 26), band("temperature", 12), band("temperature", 30)].join(" ")
+  === "정상/ok 정상/ok 주의/warning 주의/warning")
+check("DO 경계: 4.0 은 정상, 2.0 은 주의(위험 아님), 1.9 는 위험",
+  [band("do_level", 4.0), band("do_level", 2.0), band("do_level", 1.9)].join(" ") === "정상/ok 주의/warning 위험/danger")
 check("pH 레시피가 있으면 레시피가 우선한다 — 목표 6.2 ±0.4 에서 6.7 은 주의(공통 기준으로도 주의), 5.9 는 정상",
   S.getAgriStatus("ph", 6.7, { target_ph: 6.2, ph_tolerance: 0.4 }) === "주의"
   && S.getAgriStatus("ph", 5.9, { target_ph: 6.2, ph_tolerance: 0.4 }) === "정상")
@@ -192,6 +200,47 @@ try {
     const r = A.detectAgriAnomalies(series(99, 99).slice(0, 3))
     return r.anomalies.length === 0 && r.analyzable === 0
   })())
+
+  // ── 8. AI 이상감지의 세 판정 — 급변 · 연속 악화 · 평소 범위 이탈 ─────────────────
+  console.log("8부 — AI 이상감지 세 판정")
+  /** 한 센서의 기록을 만든다. values[i] 는 그 시각의 항목별 값(없는 항목은 평탄한 기본값). */
+  const rows = (stepMin, values) => values.map((v, i) => ({
+    id: `x${i}`, tank_id: "t", device_id: "d",
+    temperature: 22, ph: 6.0, do_level: 7, conductivity: 1800, flow_rate: 12, diff_pressure: 12,
+    ...v,
+    recorded_at: new Date(now - (values.length - 1 - i) * stepMin * MIN).toISOString(),
+    created_at: new Date(now - (values.length - 1 - i) * stepMin * MIN).toISOString(),
+  }))
+  const only = (res, key) => res.anomalies.filter((a) => a.parameter === key)
+
+  // 급변 — 10분 사이 EC 1.80 → 2.20 mS/cm(기준폭 0.3 초과, 2배인 0.6 미만 → 주의).
+  const surge = A.detectAgriAnomalies(rows(10, [...Array(7).fill({}), { conductivity: 2200 }]))
+  check("급변: EC 가 10분 사이 0.40 mS/cm 뛰면 '급변' 주의", only(surge, "conductivity")[0]?.kind === "surge"
+    && only(surge, "conductivity")[0]?.type === "warning", JSON.stringify(surge.anomalies))
+  const surge2 = A.detectAgriAnomalies(rows(10, [...Array(7).fill({}), { conductivity: 2500 }]))
+  check("급변: 기준폭의 2배(0.60)를 넘으면 위험", only(surge2, "conductivity")[0]?.type === "danger", JSON.stringify(surge2.anomalies))
+  const small = A.detectAgriAnomalies(rows(10, [...Array(7).fill({}), { conductivity: 2000 }]))
+  check("급변: 기준폭(0.30)에 못 미치는 변화(0.20)는 잡지 않는다", only(small, "conductivity").length === 0, JSON.stringify(small.anomalies))
+
+  // 연속 악화 — 10분마다 EC 가 0.04 씩 2시간 동안 오른다(한 걸음은 급변이 아니고 합계 0.48 ≥ 0.30).
+  const drift = A.detectAgriAnomalies(rows(10, Array.from({ length: 13 }, (_, i) => ({ conductivity: 1800 + i * 40 }))))
+  check("연속 악화: EC 가 2시간 동안 한 방향으로 0.48 mS/cm 오르면 '연속 악화'",
+    only(drift, "conductivity")[0]?.kind === "drift", JSON.stringify(drift.anomalies))
+  const shortDrift = A.detectAgriAnomalies(rows(10, Array.from({ length: 7 }, (_, i) => ({ conductivity: 1800 + i * 40 }))))
+  check("연속 악화: 이어진 구간이 2시간에 못 미치면(1시간) 세지 않는다", only(shortDrift, "conductivity").length === 0, JSON.stringify(shortDrift.anomalies))
+  // 하루 주기가 큰 항목(양액 온도)은 같은 모양으로 올라도 연속 악화로 세지 않는다.
+  const diurnal = A.detectAgriAnomalies(rows(10, Array.from({ length: 13 }, (_, i) => ({ temperature: 22 + i * 0.15 }))))
+  check("연속 악화: 양액 온도(하루 주기 항목)는 같은 모양으로 올라도 세지 않는다",
+    only(diurnal, "temperature").length === 0, JSON.stringify(diurnal.anomalies))
+
+  // 평소 범위 이탈 — 150분 간격(급변을 논할 수 없는 간격) 14점. 1.79~1.81 을 오가다 마지막에 1.90.
+  const dev = A.detectAgriAnomalies(rows(150, [...Array.from({ length: 13 }, (_, i) => ({ conductivity: i % 2 ? 1810 : 1790 })), { conductivity: 1900 }]))
+  check("평소 범위 이탈: 평소 1.79~1.81 이던 EC 가 1.90 이면 '평소 범위 이탈' 주의",
+    only(dev, "conductivity")[0]?.kind === "deviation" && only(dev, "conductivity")[0]?.type === "warning", JSON.stringify(dev.anomalies))
+  const devFew = A.detectAgriAnomalies(rows(150, [...Array.from({ length: 8 }, (_, i) => ({ conductivity: i % 2 ? 1810 : 1790 })), { conductivity: 1900 }]))
+  check("평소 범위 이탈: 기록이 12건에 못 미치면(9건) 판정하지 않는다", only(devFew, "conductivity").length === 0, JSON.stringify(devFew.anomalies))
+  const devTiny = A.detectAgriAnomalies(rows(150, [...Array.from({ length: 13 }, (_, i) => ({ conductivity: i % 2 ? 1801 : 1799 })), { conductivity: 1820 }]))
+  check("평소 범위 이탈: 통계로는 벗어나도 실무상 작은 차이(0.02 mS/cm)는 잡지 않는다", only(devTiny, "conductivity").length === 0, JSON.stringify(devTiny.anomalies))
 } catch (e) {
   check("lib/agri-anomaly.ts 를 불러 재가동 맥락을 확인한다", false, String(e?.message ?? e).split("\n")[0])
 }

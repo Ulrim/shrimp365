@@ -98,7 +98,7 @@ run "$OUT/07_설정_검증함수_점검.txt" "화면 설정 서버 검증 함수
     "node --experimental-strip-types scripts/check-field-settings.mjs" \
     node --experimental-strip-types scripts/check-field-settings.mjs || fails=$((fails+1))
 
-run "$OUT/08_설정_라우트_점검.txt" "화면 설정 라우트 인증·소유권 점검 (실서버 HTTP)" \
+run "$OUT/08_설정_라우트_점검.txt" "화면 설정 라우트 인증·소유권 점검 (로컬 서버 HTTP, 흉내 Supabase)" \
     "node scripts/check-field-settings-routes.mjs" \
     node scripts/check-field-settings-routes.mjs || fails=$((fails+1))
 

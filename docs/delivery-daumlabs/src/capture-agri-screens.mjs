@@ -158,12 +158,16 @@ const READINGS = Object.fromEntries(BEDS.map((b) => [b.tankId, readingsFor(b)]))
 const LAST = Object.fromEntries(BEDS.map((b) => [b.tankId, READINGS[b.tankId].at(-1)]))
 
 // ── 베드·농장·기기 ─────────────────────────────────────────────────────────
+// 농장 이름·주소·대표자·좌표는 환경변수로 바꿔 끼울 수 있다 — 결과보고서
+// (docs/result-daumlabs)처럼 밖으로 나가는 문서가 같은 화면을 **견본 값**으로 다시 뜰 때 쓴다.
+// 주지 않으면 이 납품 패키지의 값 그대로다. FARM_NO_COORDS=1 이면 좌표를 비운다.
 const farm = {
   id: FARM_ID, user_id: USER_ID,
-  name: "다움랩스 쪽파 수경재배 시험포",
-  location: "전라남도 나주시 남평읍",
-  owner_name: "노현승", area: 330,
-  latitude: 35.0292, longitude: 126.8483,
+  name: process.env.FARM_NAME ?? "다움랩스 쪽파 수경재배 시험포",
+  location: process.env.FARM_LOCATION ?? "전라남도 나주시 남평읍",
+  owner_name: process.env.FARM_OWNER ?? "노현승", area: 330,
+  latitude: process.env.FARM_NO_COORDS ? null : 35.0292,
+  longitude: process.env.FARM_NO_COORDS ? null : 126.8483,
   farm_type: "agriculture",
   created_at: iso(NOW - 120 * 24 * HOUR),
 }
