@@ -230,9 +230,10 @@ export function kstMinute(iso: string | null): string {
 const round = (v: number | null, digits: number): number | null =>
   v === null || !Number.isFinite(v) ? null : Number(v.toFixed(digits))
 
-function evidenceText(e: FieldRiskEvidence | undefined): string {
+function evidenceText(e: FieldRiskEvidence | undefined, names?: Record<string, string>): string {
   if (!e) return ""
-  const name = e.label ?? e.feature
+  // 엣지가 붙인 말 → 환경 항목 사전 → 피처 이름 그대로.
+  const name = e.label ?? names?.[e.feature] ?? e.feature
   return e.value === null || !Number.isFinite(e.value) ? name : `${name} ${Number(e.value.toFixed(2))}`
 }
 
@@ -241,6 +242,8 @@ export interface CasesCsvLabels {
   /** ko 고정 — 위험유형·등급 이름. */
   risk: Record<FieldRiskType, string>
   level: readonly string[]
+  /** 근거에 엣지가 붙인 말이 없을 때 쓰는 환경 항목 이름(ko). */
+  env?: Record<string, string>
 }
 
 /** 사례 → CSV 줄(머리 제외). 줄 순서는 받은 그대로, 사례번호는 1부터.
@@ -259,9 +262,9 @@ export function casesCsvRows(cases: FieldCase[], labels: CasesCsvLabels): (strin
     round(c.confidenceMin, 3),
     round(c.confidenceMean, 3),
     kstMinute(c.firstExpectedOnset),
-    evidenceText(c.evidence[0]),
-    evidenceText(c.evidence[1]),
-    evidenceText(c.evidence[2]),
+    evidenceText(c.evidence[0], labels.env),
+    evidenceText(c.evidence[1], labels.env),
+    evidenceText(c.evidence[2], labels.env),
     ...CSV_ENV_KEYS.map((k) => {
       const v = c.environmentAtPeak[k]
       return typeof v === "number" && Number.isFinite(v) ? v : null

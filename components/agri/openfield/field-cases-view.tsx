@@ -103,7 +103,7 @@ function CasesInner() {
     if (!mine || !fb.selected) return
     // CSV 는 ko 고정(설계서) — 화면 언어와 무관하게 같은 머리·같은 이름으로 나간다.
     const ko = agriOpenfield.ko
-    const rows = casesCsvRows(shown, { tankName: fb.selected.name, risk: ko.risk, level: ko.level })
+    const rows = casesCsvRows(shown, { tankName: fb.selected.name, risk: ko.risk, level: ko.level, env: ko.env })
     saveBlob(
       new Blob([toCsv([...CASES_CSV_HEADER], rows)], { type: "text/csv;charset=utf-8" }),
       casesCsvFilename(fb.selected.name, mine.from, mine.to),
@@ -302,10 +302,12 @@ function ActionList({ label, actions, rejected = false }: { label: string; actio
         <ul className="min-w-0 space-y-0.5">
           {actions.map((a, i) => {
             const plain = plainAction(a)
-            const what = plain?.kind === "key" ? of.action[plain.key].what : actionText(a)
+            const raw = actionText(a)
             return (
               <li key={i} className={cn("break-words", rejected ? "text-muted-foreground" : "text-foreground")}>
-                {what}
+                {/* 기록 화면이다 — 농가 말로 바꿔 보이되 엣지가 보낸 원문을 함께 둔다. 바꾼 말이
+                    원문과 어긋나도(농가 말 표의 한계) 무엇이 실제로 내려졌는지 읽을 수 있어야 한다. */}
+                {plain?.kind === "key" ? <>{of.action[plain.key].what} <span className="text-muted-foreground">· {raw}</span></> : raw}
                 {rejected && a.rejected_by && <span className="ml-1">({of.rejectedBy.replace("{{by}}", a.rejected_by)})</span>}
               </li>
             )

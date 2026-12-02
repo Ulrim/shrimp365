@@ -24,11 +24,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AgriPageHeader } from "@/components/agri/agri-page-header"
 import { AgriEmptyState } from "@/components/agri/agri-empty-state"
 import { AgriLoadError, AgriSpinner } from "@/components/agri/agri-load-state"
-import { StatCard } from "@/components/agri/dashboard/stat-card"
 import { FieldBedSelect, useFieldBeds } from "./field-beds"
 import { FIELD_LEVEL_STYLES } from "./field-risk-model"
 import { kstMinute } from "./field-cases"
-import type { FieldMonthlyReport } from "@/types"
+import type { FieldMonthlyReport, IconComponent } from "@/types"
 
 /** 고를 수 있는 달 수 — 이번 달 포함 최근 13개월. */
 const MONTHS_BACK = 13
@@ -154,6 +153,22 @@ function ReportInner() {
   )
 }
 
+/** 리포트 타일. 모니터링의 StatCard 는 이름·설명을 한 줄로 **자른다** — 여기서는 "판단 시각 기준"·
+ *  "산출값" 같은 말이 잘리면 숫자의 뜻이 달라지므로 줄을 바꿔 끝까지 보인다. */
+function Tile({ icon: Icon, label, value, sub, tag }: { icon: IconComponent; label: string; value: string; sub: string; tag?: string | null }) {
+  return (
+    <div className="bg-card border border-border rounded-xl p-4 min-w-0 shadow-sm space-y-1">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs sm:text-sm text-muted-foreground break-keep">{label}</p>
+        <Icon className="w-4 h-4 shrink-0 text-brand-fg mt-0.5" aria-hidden="true" />
+      </div>
+      <p className="text-2xl font-bold tabular-nums text-foreground">{value}</p>
+      {tag && <p><span className="rounded border border-amber-500/50 text-amber-600 dark:text-amber-400 text-[10px] font-bold px-1.5 py-px">{tag}</span></p>}
+      <p className="text-xs text-muted-foreground break-keep">{sub}</p>
+    </div>
+  )
+}
+
 function ReportBody({ report }: { report: FieldMonthlyReport }) {
   const { openfield: of } = useAgriT()
   const r = of.report
@@ -175,16 +190,17 @@ function ReportBody({ report }: { report: FieldMonthlyReport }) {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <StatCard icon={ClipboardCheck} label={r.cycles} value={report.cycles.toLocaleString()} sub={r.cyclesSub} />
-        <StatCard icon={Zap} label={r.executed} value={report.executed.toLocaleString()} sub={r.executedSub} />
-        <StatCard icon={Ban} label={r.rejected} value={report.rejected.toLocaleString()} sub={r.rejectedSub} iconColor="text-amber-500" iconBg="bg-amber-500/10" />
-        <StatCard
+        <Tile icon={ClipboardCheck} label={r.cycles} value={report.cycles.toLocaleString()} sub={r.cyclesSub} />
+        <Tile icon={Zap} label={r.executed} value={report.executed.toLocaleString()} sub={r.executedSub} />
+        <Tile icon={Ban} label={r.rejected} value={report.rejected.toLocaleString()} sub={r.rejectedSub} />
+        <Tile
           icon={Hand}
-          label={advisoryTag ? `${r.advisoryRate} · ${advisoryTag}` : r.advisoryRate}
+          label={r.advisoryRate}
+          tag={advisoryTag}
           value={percent(report.advisory_cycles, report.cycles)}
           sub={r.ofCycles.replace("{{n}}", report.advisory_cycles.toLocaleString()).replace("{{total}}", report.cycles.toLocaleString())}
         />
-        <StatCard
+        <Tile
           icon={Activity}
           label={r.uptime}
           value={percent(report.hours_with_data, report.hours_total)}
