@@ -12,13 +12,18 @@
 // 같은 칸에 센서가 2대 이상이면 칸에는 평균을 두고 "평균 · N대" 를 붙인다. 칸을 누르면
 // 센서마다 한 줄씩 24시간 그래프와 마지막 값을 펼친다(env_sensors — 장비 화면의 같은 칸을
 // 눌렀을 때와 같다). 센서 색은 이름순 자리로 정해 목록의 점과 그래프 선이 같은 색이다.
-import { useEffect, useState } from "react"
+//
+// 카드 아래 "CSV 내려받기"는 추세의 기간 단추와 같은 기간(안 골랐으면 24시간)의 **원자료 행**을
+// 받는다 — 그래프의 구간 평균이 아니다(lib/env-csv.ts). 데모 계정은 DB 행이 없어 단추가 없다.
+import { useEffect, useRef, useState } from "react"
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useT, useAgriT } from "@/lib/i18n-context"
-import { Droplet } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Download, Droplet, Loader2 } from "lucide-react"
 import { ENV_PARAMS, compassIndex, dewPoint, type EnvParam, type EnvParamKey, type EnvEach } from "@/lib/env-params"
-import { getEnvSensorSeries, getWaterQuality } from "@/lib/db"
+import { getEnvRawRange, getEnvSensorSeries, getSensorDevices, getWaterQuality } from "@/lib/db"
+import { ENV_CSV_MAX_ROWS, envCsvFilename, envCsvTable, envCsvText } from "@/lib/env-csv"
 import { agoLabel } from "@/components/agri/dashboard/time-ago"
 import type { WaterQualityReading } from "@/types"
 
@@ -39,6 +44,25 @@ const COLS = [
 const STALE_MIN = 30
 
 interface Latest { value: number; at: string }
+
+/** CSV 내려받기의 상태 — 어느 베드에서 누른 것인지 같이 둔다(베드를 바꾸면 이전 안내가 안 보이게). */
+type CsvState = { tankId: string; range: string } & (
+  | { phase: "busy"; n: number; total: number | null }
+  | { phase: "done"; n: number }
+  | { phase: "too_many"; total: number | null }
+  | { phase: "empty" | "failed" }
+)
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 function latestOf(readings: WaterQualityReading[], key: EnvParamKey): Latest | null {
   for (let i = readings.length - 1; i >= 0; i--) {
@@ -94,6 +118,9 @@ export function EnvironmentCard({ readings: rawReadings, tankId, tankName, now, 
   // 펼친 그래프의 기간. 24시간은 대시보드가 이미 읽은 값을 쓰고, 다른 기간은 여기서 따로 읽는다.
   const [hours, setHours] = useState<RangeHours>(24)
   const [rangeData, setRangeData] = useState<{ tankId: string; hours: number; rows: WaterQualityReading[] } | null>(null)
+  const [csv, setCsv] = useState<CsvState | null>(null)
+  // 읽는 중에 또 누른 것을 막는다 — 상태가 다시 그려지기 전의 연타까지.
+  const csvBusy = useRef(false)
 
   useEffect(() => {
     if (mock || !tankId) return
@@ -177,6 +204,58 @@ export function EnvironmentCard({ readings: rawReadings, tankId, tankName, now, 
       .replace("{{min}}", fmt(p, lo))
       .replace("{{max}}", fmt(p, hi))
   }
+
+  const rangeLabel = ed.ranges[RANGES.indexOf(hours)]
+  const csvMine = csv && csv.tankId === tankId ? csv : null
+  const count = (n: number) => n.toLocaleString()
+
+  /** 고른 기간의 원자료 행을 끝까지 읽어 CSV 로 내려받는다. 상한을 넘으면 파일을 만들지 않는다. */
+  async function downloadCsv() {
+    if (csvBusy.current) return
+    csvBusy.current = true
+    const at = { tankId, range: rangeLabel }
+    const to = Date.now()
+    const fromIso = new Date(to - hours * 3_600_000).toISOString()
+    const toIso = new Date(to).toISOString()
+    setCsv({ ...at, phase: "busy", n: 0, total: null })
+    try {
+      const [res, devices] = await Promise.all([
+        getEnvRawRange(tankId, fromIso, toIso, (n, total) => setCsv({ ...at, phase: "busy", n, total })),
+        // 기기 이름을 못 읽어도 자료는 받는다 — 그때는 기기 칸에 기기 ID 가 들어간다.
+        getSensorDevices(tankId).catch(() => []),
+      ])
+      if (res.status === "too_many") { setCsv({ ...at, phase: "too_many", total: res.total }); return }
+      const table = envCsvTable(res.rows, {
+        tankName,
+        deviceNames: new Map(devices.map(dv => [dv.id, dv.name])),
+        labels: {
+          time: ed.csvTime, bed: ed.csvBed, device: ed.csvDevice, dewPoint: ed.dewPoint, calc: ed.csvCalc,
+          param: { ...ed.param, rain_day: ed.csvRainDay },
+        },
+      })
+      if (table.rows.length === 0) { setCsv({ ...at, phase: "empty" }); return }
+      saveBlob(new Blob([envCsvText(table)], { type: "text/csv;charset=utf-8" }),
+        envCsvFilename(ed.csvPrefix, tankName, fromIso, toIso))
+      setCsv({ ...at, phase: "done", n: table.rows.length })
+    } catch {
+      setCsv({ ...at, phase: "failed" })
+    } finally {
+      csvBusy.current = false
+    }
+  }
+
+  const csvBusyNow = csvMine?.phase === "busy"
+  const csvNote = !csvMine ? ed.csvHint
+    : csvMine.phase === "busy"
+      ? (csvMine.total === null ? ed.csvProgress : ed.csvProgressOf.replace("{{total}}", count(csvMine.total))).replace("{{n}}", count(csvMine.n))
+    : csvMine.phase === "done" ? ed.csvDone.replace("{{n}}", count(csvMine.n)).replace("{{range}}", csvMine.range)
+    : csvMine.phase === "empty" ? ed.csvEmpty.replace("{{range}}", csvMine.range)
+    : csvMine.phase === "too_many"
+      ? ed.csvTooMany.replace("{{range}}", csvMine.range).replace("{{max}}", count(ENV_CSV_MAX_ROWS))
+          .replace("{{n}}", csvMine.total === null ? `${count(ENV_CSV_MAX_ROWS)}+` : count(csvMine.total))
+    : ed.csvFailed
+  const csvProblem = csvMine?.phase === "too_many" || csvMine?.phase === "failed"
+  const csvAria = ed.csvAria.replace("{{name}}", tankName).replace("{{range}}", rangeLabel)
 
   return (
     <section aria-label={ed.title.replace("{{name}}", tankName)}>
@@ -289,6 +368,23 @@ export function EnvironmentCard({ readings: rawReadings, tankId, tankName, now, 
                   main={{ label: ed.dewPoint, unit: "°C", digits: 1, color: "#0ea5e9",
                     get: r => typeof r.air_temp === "number" && typeof r.humidity === "number" ? dewPoint(r.air_temp, r.humidity) : null }}
                   overlay={lineOf(param("air_temp"), ed.param.air_temp)} />
+              )}
+              {!mock && (
+                <div className="mt-3 flex items-center justify-end gap-x-3 gap-y-2 flex-wrap">
+                  <p role={csvProblem ? "alert" : "status"}
+                    className={`text-xs flex-1 min-w-[12rem] tabular-nums ${
+                      csvProblem ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}>
+                    {csvNote}
+                  </p>
+                  <Button type="button" variant="outline" size="sm" onClick={downloadCsv} disabled={csvBusyNow}
+                    aria-busy={csvBusyNow} aria-label={csvAria} title={csvAria}
+                    className="min-h-[44px] gap-2 border-border text-muted-foreground hover:bg-accent shrink-0">
+                    {csvBusyNow
+                      ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      : <Download className="w-4 h-4" aria-hidden="true" />}
+                    {ed.csv.replace("{{range}}", rangeLabel)}
+                  </Button>
+                </div>
               )}
         </CardContent>
       </Card>
