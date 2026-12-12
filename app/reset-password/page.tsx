@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { supabase } from "@/lib/supabase"
 import { useT } from "@/lib/i18n-context"
+import { useBrand } from "@/lib/brand-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -14,6 +15,7 @@ import { AlertCircle, CheckCircle2, Eye, EyeOff, ArrowLeft } from "lucide-react"
 export default function ResetPasswordPage() {
   const router = useRouter()
   const { t } = useT()
+  const brand = useBrand()
   const [password, setPassword] = useState("")
   const [confirm, setConfirm] = useState("")
   const [showPassword, setShowPassword] = useState(false)
@@ -51,7 +53,7 @@ export default function ResetPasswordPage() {
         <div className="flex flex-col items-center gap-2">
           <Link href="/" className="flex items-center gap-2">
             <BrandMark size={32} icon={16} />
-            <span className="text-foreground text-xl font-bold">Shrimp365</span>
+            <span className="text-foreground text-xl font-bold">{brand.name}</span>
           </Link>
           <h1 className="text-2xl font-bold text-foreground mt-2">{t.auth.resetTitle}</h1>
           <p className="text-muted-foreground text-sm">{done ? t.auth.resetSuccess : t.auth.resetSubtitle}</p>

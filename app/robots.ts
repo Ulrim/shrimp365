@@ -1,5 +1,7 @@
 import { MetadataRoute } from "next"
 
+import { BRANDS } from "@/lib/brand"
+import { currentBrand } from "@/lib/brand-server"
 import { SHOW_BOARD, showCardNews } from "@/lib/features"
 
 // 카드뉴스는 언어마다 주소가 다르다 — 한국어는 루트("/cardnews"),
@@ -20,7 +22,20 @@ const PUBLIC_PATHS = ["/", "/en", "/vi", "/id", "/demo", "/board", ...SHOWN_CARD
   .filter(p => !HIDDEN_PATHS.includes(p))
 const PRIVATE_PATHS = [...HIDDEN_PATHS, "/home", "/farm365", "/dashboard", "/water-quality", "/journal", "/farms", "/diagnosis", "/production", "/inventory", "/ai-advisor", "/reports", "/admin", "/control", "/help", "/record", "/onboarding", "/api/", "/_next/"]
 
-export default function robots(): MetadataRoute.Robots {
+// Farm365 도메인: 공개 페이지는 랜딩·로그인·가입뿐이다. 나머지 주소는 미들웨어가
+// Shrimp365 로 넘기거나 로그인을 요구하므로 크롤할 것이 없다.
+const FARM_PUBLIC = ["/", "/login", "/signup", "/opengraph-image", "/sitemap.xml"]
+const FARM_PRIVATE = ["/farm365", "/onboarding", "/help", "/admin", "/auth", "/api/", "/_next/"]
+
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  if ((await currentBrand()) === "farm365") {
+    const origin = BRANDS.farm365.origin
+    return {
+      rules: [{ userAgent: "*", allow: FARM_PUBLIC, disallow: FARM_PRIVATE }],
+      sitemap: `${origin}/sitemap.xml`,
+      host: origin,
+    }
+  }
   return {
     rules: [
       // Default — all bots

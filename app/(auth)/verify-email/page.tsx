@@ -6,6 +6,7 @@ import { Mail, RefreshCw, ArrowLeft, AlertCircle, CheckCircle2 } from "lucide-re
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
+import { useBrand } from "@/lib/brand-context"
 import { useState, useEffect, useCallback } from "react"
 
 const RESEND_COOLDOWN = 60 // seconds
@@ -13,6 +14,7 @@ const RESEND_COOLDOWN = 60 // seconds
 export default function VerifyEmailPage() {
   const { resendVerification } = useAuth()
   const { t } = useT()
+  const brand = useBrand()
   const [resent, setResent] = useState(false)
   const [resending, setResending] = useState(false)
   const [resendError, setResendError] = useState("")
@@ -51,7 +53,7 @@ export default function VerifyEmailPage() {
         {/* Logo */}
         <Link href="/" className="inline-flex items-center gap-2">
           <BrandMark size={32} icon={16} />
-          <span className="text-foreground text-xl font-bold">Shrimp365</span>
+          <span className="text-foreground text-xl font-bold">{brand.name}</span>
         </Link>
 
         {/* Icon */}

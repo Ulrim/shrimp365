@@ -5,15 +5,18 @@ import { User as SupabaseUser, Session } from "@supabase/supabase-js"
 import { supabase } from "@/lib/supabase"
 import { isTestAccount } from "@/lib/mock-data"
 import type { UiMode } from "@/lib/agri-route"
+import { brandFromHost, returnOrigin } from "@/lib/brand"
 
 // Base URL for auth email links. Falls back to the current origin so signup /
 // verification / password-reset links never become "undefined/..." if the env
 // var is missing on the deploy target.
+/** 메일 링크·소셜 로그인이 돌아올 주소. Farm365 도메인에서 가입하면 Farm365 로 돌아온다
+ *  (lib/brand.ts returnOrigin). 전에는 NEXT_PUBLIC_SITE_URL 을 먼저 써서 언제나 shrimp365.kr 이었다.
+ *  허용 목록 밖의 오리진(미리보기 등)은 전과 같이 NEXT_PUBLIC_SITE_URL, 없으면 현재 오리진. */
 function siteUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    (typeof window !== "undefined" ? window.location.origin : "https://www.shrimp365.kr")
-  )
+  if (typeof window === "undefined") return process.env.NEXT_PUBLIC_SITE_URL || "https://www.shrimp365.kr"
+  if (brandFromHost(window.location.host) === "farm365") return returnOrigin(window.location.origin)
+  return process.env.NEXT_PUBLIC_SITE_URL || window.location.origin
 }
 
 interface AppUser {

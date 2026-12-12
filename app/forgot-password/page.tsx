@@ -5,6 +5,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
+import { useBrand } from "@/lib/brand-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,6 +14,7 @@ import { AlertCircle, CheckCircle2, ArrowLeft, Mail } from "lucide-react"
 export default function ForgotPasswordPage() {
   const { sendPasswordReset } = useAuth()
   const { t } = useT()
+  const brand = useBrand()
   const [email, setEmail] = useState("")
   const [error, setError] = useState("")
   const [sent, setSent] = useState(false)
@@ -37,7 +39,7 @@ export default function ForgotPasswordPage() {
         <div className="flex flex-col items-center gap-2">
           <Link href="/" className="flex items-center gap-2">
             <BrandMark size={32} icon={16} />
-            <span className="text-foreground text-xl font-bold">Shrimp365</span>
+            <span className="text-foreground text-xl font-bold">{brand.name}</span>
           </Link>
           <h1 className="text-2xl font-bold text-foreground mt-2">{t.auth.forgotTitle}</h1>
           <p className="text-muted-foreground text-sm text-center">{t.auth.forgotSubtitle}</p>

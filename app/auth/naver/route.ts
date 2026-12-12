@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { serverSiteUrl } from "@/lib/brand"
 
 /**
  * 네이버 로그인 1단계 — 네이버 인가 페이지로 리다이렉트.
@@ -13,7 +14,8 @@ import { NextRequest, NextResponse } from "next/server"
  */
 export async function GET(req: NextRequest) {
   const clientId = process.env.NAVER_CLIENT_ID
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin
+  // Farm365 도메인으로 들어온 요청은 Farm365 정식 주소로 돌아간다(lib/brand.ts). 그 밖은 전과 같다.
+  const siteUrl = serverSiteUrl(req.headers.get("host"), req.nextUrl.origin)
 
   if (!clientId) {
     return NextResponse.redirect(new URL("/login?error=naver_not_configured", siteUrl))

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
 import { countryToLocale, headerToLocale, type Locale, LOCALES } from "@/lib/i18n"
+import { BRANDS, FARM_LANDING_PATH, brandFromHost, isOpenOnFarm } from "@/lib/brand"
 
 const LANG_COOKIE = "shrimp365_lang"
 
@@ -70,6 +71,10 @@ const KOREAN_PUBLIC_PATHS = ["/", "/cardnews", "/board", "/guide", "/pricing", "
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
+  // Farm365 도메인(NEXT_PUBLIC_FARM_HOSTS 허용 목록)이면 따로 처리한다 — 설계서 farm365-domain.md 3-2.
+  // 그 밖의 도메인은 아래 기존 흐름 그대로다(새우 화면 회귀 0).
+  if (brandFromHost(request.headers.get("host")) === "farm365") return farmMiddleware(request)
+
   // Localized marketing URLs (/en, /vi, /id …) — expose the locale to the root
   // layout via the x-locale request header so it can server-render the correct
   // <html lang> and content. These pages are public, so no auth check needed.
@@ -122,6 +127,45 @@ export async function middleware(request: NextRequest) {
   // 데이터는 저장소에 든 픽스처(lib/mrv/demo)뿐이고 어떤 API 도 부르지 않는다.
   if (pathname === "/mrv/demo" || pathname.startsWith("/mrv/demo/")) return NextResponse.next()
 
+  return authGate(request, BRANDS.shrimp365.home)
+}
+
+/**
+ * Farm365 도메인.
+ *   '/'                Farm365 랜딩(rewrite) — 언어 자동 이동 없음(1차 한국어만)
+ *   '/home'            → '/farm365/home'
+ *   열어 둔 주소       로그인 확인은 새우와 같고, 로그인 뒤 착지만 '/farm365/home'
+ *   그 밖(새우 화면·새우 공개 콘텐츠) → Shrimp365 도메인의 같은 주소로 308
+ * '/api/*' 는 matcher 에서 빠져 여기 오지 않는다 — 장비는 어느 도메인으로 보내도 받는다.
+ */
+async function farmMiddleware(request: NextRequest): Promise<NextResponse> {
+  const { pathname, search } = request.nextUrl
+  if (pathname === FARM_LANDING_PATH) {
+    const url = request.nextUrl.clone()
+    url.pathname = "/"
+    return NextResponse.redirect(url, 308)
+  }
+  if (pathname === "/home") {
+    const url = request.nextUrl.clone()
+    url.pathname = BRANDS.farm365.home
+    return NextResponse.redirect(url, 307)
+  }
+  if (!isOpenOnFarm(pathname)) {
+    return NextResponse.redirect(new URL(pathname + search, BRANDS.shrimp365.origin), 308)
+  }
+  if (pathname === "/") {
+    const url = request.nextUrl.clone()
+    url.pathname = FARM_LANDING_PATH
+    const requestHeaders = new Headers(request.headers)
+    requestHeaders.set("x-locale", "ko")
+    return NextResponse.rewrite(url, { request: { headers: requestHeaders } })
+  }
+  return authGate(request, BRANDS.farm365.home)
+}
+
+/** 보호 경로는 로그인을 요구하고, 로그인한 사람이 인증 화면에 오면 home 으로 보낸다. */
+async function authGate(request: NextRequest, home: string): Promise<NextResponse> {
+  const { pathname } = request.nextUrl
   const isProtected = PROTECTED_PATHS.some(p => pathname === p || pathname.startsWith(p + "/"))
   const isAuthPage = pathname === "/login" || pathname === "/signup" || pathname === "/verify-email" || pathname === "/forgot-password" || pathname === "/reset-password"
 
@@ -174,7 +218,7 @@ export async function middleware(request: NextRequest) {
   // 비밀번호 변경 폼에 접근할 수 있어야 하므로 튕기지 않는다.
   if (isAuthPage && user && pathname !== "/reset-password") {
     const url = request.nextUrl.clone()
-    url.pathname = "/home"
+    url.pathname = home
     return NextResponse.redirect(url)
   }
 

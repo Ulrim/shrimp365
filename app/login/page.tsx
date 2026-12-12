@@ -8,6 +8,15 @@ import { useT } from "@/lib/i18n-context"
 import { Eye, EyeOff, AlertCircle, ShieldCheck, CheckCircle2 } from "lucide-react"
 import { SocialLogin } from "@/components/auth/social-login"
 import { OPS_CSS } from "@/components/landing/ops-theme"
+import { useBrand } from "@/lib/brand-context"
+
+// Farm365 도메인의 왼쪽 안내 — 이 도메인은 아직 한국어판만 있다.
+const FARM_SIDE = {
+  heroTitle: "스마트팜 관리",
+  heroTitleHighlight: "농장의 오늘과 다음 4주",
+  heroSubtitle: "양액 수치와 베드 상태, 노지 재해위험 판단, 발주 기록으로 본 수요 예측을 한 화면에서 확인하세요.",
+  features: [{ label: "양액 EC·pH·양액온도 관리" }, { label: "노지 재해위험 AI 판단" }, { label: "4주 수요 예측" }, { label: "작업 일보·업무 배정" }],
+}
 
 const DropMark = ({ size = 15 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -19,6 +28,8 @@ function LoginPageInner() {
   const router = useRouter()
   const { login } = useAuth()
   const { t } = useT()
+  const brand = useBrand()
+  const side = brand.brand === "farm365" ? FARM_SIDE : t.loginX
   const searchParams = useSearchParams()
   const verified = searchParams.get("verified") === "1"
   const [email, setEmail] = useState("")
@@ -33,7 +44,7 @@ function LoginPageInner() {
     setLoading(true)
     const result = await login(email, password)
     setLoading(false)
-    if (result.success) router.replace("/home")
+    if (result.success) router.replace(brand.home)
     else setError(result.error || t.auth.loginFailed)
   }
 
@@ -48,15 +59,15 @@ function LoginPageInner() {
       <div className="s365-auth">
         {/* Left — ops brand panel */}
         <aside className="s365-auth-side">
-          <Link href="/" className="s365-brand"><span className="s365-mark"><DropMark /></span> Shrimp365</Link>
+          <Link href="/" className="s365-brand"><span className="s365-mark"><DropMark /></span> {brand.name}</Link>
           <div>
-            <span className="s365-eyebrow mono">{t.loginX.heroTitle}</span>
+            <span className="s365-eyebrow mono">{side.heroTitle}</span>
             <h1 className="s365-h1" style={{ fontSize: "clamp(28px,3vw,40px)", margin: "14px 0 14px" }}>
-              {t.loginX.heroTitleHighlight}
+              {side.heroTitleHighlight}
             </h1>
-            <p style={{ color: "var(--s-sub)", fontSize: 15.5, maxWidth: "42ch", margin: 0 }}>{t.loginX.heroSubtitle}</p>
+            <p style={{ color: "var(--s-sub)", fontSize: 15.5, maxWidth: "42ch", margin: 0 }}>{side.heroSubtitle}</p>
             <div className="s365-sidefeat">
-              {t.loginX.features.map(f => (
+              {side.features.map(f => (
                 <div key={f.label} className="it">
                   <CheckCircle2 className="w-[16px] h-[16px]" /> {f.label}
                 </div>
@@ -74,6 +85,11 @@ function LoginPageInner() {
                 <span className="s365-mark"><DropMark size={13} /></span>
                 <h1>{t.auth.loginTitle}</h1>
               </div>
+              {brand.brand === "farm365" && (
+                <p style={{ fontSize: 13.5, color: "var(--s-sub)", margin: "-4px 0 14px" }}>
+                  Shrimp365와 같은 계정입니다. 이미 가입하셨다면 그 계정으로 로그인하세요.
+                </p>
+              )}
 
               {verified && (
                 <div className="s365-alert ok"><CheckCircle2 className="w-4 h-4" style={{ flex: "0 0 auto" }} /> {t.loginX.verifiedBanner}</div>

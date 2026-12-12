@@ -37,8 +37,12 @@ import { SpeedInsights } from "@vercel/speed-insights/next"
 import { AdSenseScript } from "@/components/ads/adsense-script"
 import { CookieConsent } from "@/components/cookie-consent"
 import { GoogleAnalytics } from "@/components/analytics/google-analytics"
+import { brandFromHost, BRANDS } from "@/lib/brand"
+import { BrandProvider } from "@/lib/brand-context"
+import { FARM_METADATA, farmJsonLd } from "@/lib/brand-metadata"
 
-export const metadata: Metadata = {
+// Shrimp365 도메인의 기본 메타데이터(전과 같음). Farm365 도메인은 lib/brand-metadata.ts.
+const SHRIMP_METADATA: Metadata = {
   metadataBase: new URL("https://www.shrimp365.kr"),
   title: {
     default: "Shrimp365 | 새우양식 관리 AI 솔루션",
@@ -131,11 +135,21 @@ export const metadata: Metadata = {
   },
 }
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  maximumScale: 5,
-  themeColor: "#1E40AF",
+// 들어온 도메인으로 고른다(설계서 docs/plans/farm365-domain.md 3장). Farm365 도메인
+// 목록(NEXT_PUBLIC_FARM_HOSTS)이 비어 있으면 언제나 Shrimp365 — 전과 똑같다.
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = brandFromHost((await headers()).get("host"))
+  return brand === "farm365" ? FARM_METADATA : SHRIMP_METADATA
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  const brand = brandFromHost((await headers()).get("host"))
+  return {
+    width: "device-width",
+    initialScale: 1,
+    maximumScale: 5,
+    themeColor: BRANDS[brand].theme,
+  }
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -153,7 +167,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const defaultLocale: Locale =
     urlLocale ?? (stored && LOCALES.includes(stored as Locale) ? (stored as Locale) : "ko")
 
-  const jsonLd = {
+  const brand = brandFromHost(headerStore.get("host"))
+
+  const shrimpJsonLd = {
     "@context": "https://schema.org",
     "@graph": [
       {
@@ -415,12 +431,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(brand === "farm365" ? farmJsonLd() : shrimpJsonLd) }}
         />
       </head>
       <body className="antialiased">
         <I18nProvider defaultLocale={defaultLocale} urlLocale={urlLocale}>
-          <AuthProvider>{children}</AuthProvider>
+          <BrandProvider brand={brand}>
+            <AuthProvider>{children}</AuthProvider>
+          </BrandProvider>
           <VersionWatcher />
           <CookieConsent />
         </I18nProvider>

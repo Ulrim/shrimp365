@@ -15,6 +15,7 @@
 import { useCallback } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
+import { BRANDS, brandFromHost } from "@/lib/brand"
 
 /** 농업 화면 URL 접두사. 제품 이름 Farm365. (옛 주소 /daumlabs 는 next.config.ts 가 308 로 넘긴다.) */
 export const AGRI_PREFIX = "/farm365"
@@ -104,6 +105,12 @@ export function useUiMode(): { current: UiMode; saved: UiMode; switchTo: (mode: 
   const switchTo = useCallback(async (mode: UiMode) => {
     await updateUiMode(mode)
     const next = counterpartHref(pathname, mode)
+    // Farm365 도메인에는 새우 화면이 없다(미들웨어가 Shrimp365 로 보낸다). 바로 그쪽 주소로
+    // 간다 — 세션은 도메인마다 따로라 거기서 다시 로그인해야 할 수 있다(설계서 5-3).
+    if (mode === "shrimp" && brandFromHost(window.location.host) === "farm365") {
+      window.location.href = BRANDS.shrimp365.origin + next
+      return
+    }
     if (next !== pathname) router.push(next)
   }, [pathname, router, updateUiMode])
   return { current, saved, switchTo }

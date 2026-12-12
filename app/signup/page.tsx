@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n-context"
 import { Eye, EyeOff, AlertCircle, CheckCircle2 } from "lucide-react"
 import { SocialLogin } from "@/components/auth/social-login"
 import { OPS_CSS } from "@/components/landing/ops-theme"
+import { useBrand } from "@/lib/brand-context"
 
 const DropMark = ({ size = 15 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -21,6 +22,7 @@ export default function SignupPage() {
   const router = useRouter()
   const { signup, user } = useAuth()
   const { t } = useT()
+  const brand = useBrand()
 
   useEffect(() => { if (user) router.replace("/") }, [user, router])
 
@@ -64,7 +66,7 @@ export default function SignupPage() {
       <div className="s365-auth-main" style={{ minHeight: "100vh" }}>
         <div className="s365-auth-card">
           <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
-            <Link href="/" className="s365-brand"><span className="s365-mark"><DropMark /></span> Shrimp365</Link>
+            <Link href="/" className="s365-brand"><span className="s365-mark"><DropMark /></span> {brand.name}</Link>
           </div>
 
           <div className="s365-authbox">

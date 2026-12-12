@@ -13,6 +13,9 @@ services:
         # 컬리버 탄소 MRV 플랫폼 진입 버튼. 배포 주소가 정해지면 값을 넣어 활성화한다.
         # 비워 두면(기본) 헤더/푸터에 버튼이 렌더되지 않는다.
         NEXT_PUBLIC_MRV_PLATFORM_URL:  ""
+        # Farm365 전용 도메인. 도메인을 산 뒤 값을 넣고 다시 빌드한다(NAS-DEPLOY.md "Farm365 도메인").
+        NEXT_PUBLIC_FARM_SITE_URL:     ""
+        NEXT_PUBLIC_FARM_HOSTS:        ""
     container_name: shrimp365
     restart: unless-stopped
     env_file:
