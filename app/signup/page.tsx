@@ -61,7 +61,7 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="s365">
+    <div className="s365" data-brand={brand.brand}>
       <style>{OPS_CSS}</style>
       <div className="s365-auth-main" style={{ minHeight: "100vh" }}>
         <div className="s365-auth-card">

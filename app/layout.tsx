@@ -435,13 +435,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
       </head>
       <body className="antialiased">
-        <I18nProvider defaultLocale={defaultLocale} urlLocale={urlLocale}>
-          <BrandProvider brand={brand}>
+        <BrandProvider brand={brand}>
+          <I18nProvider defaultLocale={defaultLocale} urlLocale={urlLocale}>
             <AuthProvider>{children}</AuthProvider>
-          </BrandProvider>
-          <VersionWatcher />
-          <CookieConsent />
-        </I18nProvider>
+            <VersionWatcher />
+            <CookieConsent />
+          </I18nProvider>
+        </BrandProvider>
         <Analytics />
         <SpeedInsights />
         <AdSenseScript />

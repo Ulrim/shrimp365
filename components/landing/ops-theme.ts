@@ -20,6 +20,11 @@ export const OPS_CSS = `
     --s-good:#34D399; --s-warn:#FBBF24; --s-crit:#F87171;
   }
 }
+/* Farm365 도메인의 로그인·가입 화면 — 강조색만 녹색으로(설계서 farm365-domain.md 4장). */
+.s365[data-brand="farm365"]{--s-blue:#15803D; --s-blue2:#16A34A}
+@media (prefers-color-scheme:dark){
+  .s365[data-brand="farm365"]{--s-blue:#16A34A; --s-blue2:#22C55E}
+}
 .s365 *{box-sizing:border-box}
 .s365 .mono{font-family:var(--s-mono);font-variant-numeric:tabular-nums}
 .s365 .s365-wrap{max-width:var(--s-maxw);margin:0 auto;padding:0 24px}

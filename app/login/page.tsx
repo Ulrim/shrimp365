@@ -54,7 +54,7 @@ function LoginPageInner() {
   }
 
   return (
-    <div className="s365">
+    <div className="s365" data-brand={brand.brand}>
       <style>{OPS_CSS}</style>
       <div className="s365-auth">
         {/* Left — ops brand panel */}
