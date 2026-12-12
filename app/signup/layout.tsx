@@ -10,7 +10,10 @@ export async function generateMetadata(): Promise<Metadata> {
       title: "회원가입",
       description: "Farm365에 가입하고 양액 관리·재해위험 판단·수요 예측을 시작하세요.",
       alternates: { canonical: url },
-      openGraph: { url, title: "회원가입", description: "Farm365에 가입하고 스마트팜 관리를 시작하세요." },
+      openGraph: {
+        url, siteName: "Farm365", title: "회원가입", description: "Farm365에 가입하고 스마트팜 관리를 시작하세요.",
+        images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Farm365 — 스마트팜 관리" }],
+      },
     }
   }
   return {

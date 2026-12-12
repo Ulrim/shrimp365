@@ -25,6 +25,7 @@ export interface BrandInfo {
 
 const SHRIMP_ORIGIN = trimSlash(process.env.NEXT_PUBLIC_SITE_URL || "https://www.shrimp365.kr")
 const FARM_ORIGIN = trimSlash(process.env.NEXT_PUBLIC_FARM_SITE_URL || "https://www.farm365.kr")
+const FARM_HOST = new URL(FARM_ORIGIN).host.toLowerCase()
 
 export const BRANDS: Record<Brand, BrandInfo> = {
   shrimp365: { brand: "shrimp365", name: "Shrimp365", origin: SHRIMP_ORIGIN, theme: "#1E40AF", home: "/home" },
@@ -85,8 +86,29 @@ export function returnOrigin(currentOrigin: string | null | undefined, hosts: st
  * 아니면 전과 같이 NEXT_PUBLIC_SITE_URL, 그것도 없으면(로컬 개발) 요청의 오리진.
  */
 export function serverSiteUrl(host: string | null | undefined, requestOrigin: string, hosts: string[] = farmHosts()): string {
-  if (brandFromHost(host, hosts) === "farm365") return FARM_ORIGIN
+  if (brandFromHost(host, hosts) === "farm365") {
+    // 정식 호스트면 정식 주소. 미리보기·로컬처럼 허용 목록에 있는 다른 호스트는 그 호스트로 —
+    // 상태 쿠키(네이버)와 세션 쿠키가 놓인 곳으로 돌아와야 하기 때문이다(허용 목록이라 안전).
+    const h = normalizeHost(host!)
+    if (h === FARM_HOST) return FARM_ORIGIN
+    let protocol = "https:"
+    try { protocol = new URL(requestOrigin).protocol } catch { /* 기본 https */ }
+    return `${protocol}//${h}`
+  }
   return process.env.NEXT_PUBLIC_SITE_URL || requestOrigin
+}
+
+/**
+ * www 유무만 다른 Farm365 호스트(예: farm365.kr ↔ www.farm365.kr)면 정식 주소를 돌려준다 —
+ * 미들웨어가 그리로 보낸다. 쿠키가 호스트마다 따로라 둘을 섞으면 로그인이 끊긴다.
+ * 미리보기·로컬 호스트는 건드리지 않는다(null).
+ */
+export function farmCanonicalRedirect(host: string | null | undefined): string | null {
+  if (!host) return null
+  const h = normalizeHost(host)
+  if (h === FARM_HOST) return null
+  const bare = (x: string) => x.replace(/^www\./, "")
+  return bare(h) === bare(FARM_HOST) ? FARM_ORIGIN : null
 }
 
 /**
@@ -109,6 +131,15 @@ export function isOpenOnFarm(pathname: string): boolean {
   if (FARM_OPEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"))) return true
   // public/ 의 정적 파일(아이콘·서비스 워커·이미지·글꼴) — 마지막 조각에 확장자가 있다
   return /\/[^/]+\.[a-z0-9]{2,5}$/i.test(pathname)
+}
+
+/**
+ * Farm365 판이 나중에 생길 수 있는 공용 문서. 영구 이동(308)은 브라우저가 기한 없이 기억하므로
+ * 이 주소들은 임시 이동(307)으로 Shrimp365 에 보낸다.
+ */
+const FARM_TEMPORARY = ["/terms", "/privacy", "/pricing", "/guide"]
+export function isTemporaryOnFarm(pathname: string): boolean {
+  return FARM_TEMPORARY.some((p) => pathname === p || pathname.startsWith(p + "/"))
 }
 
 /** Farm365 랜딩의 내부 경로 — 미들웨어가 Farm365 도메인의 '/' 를 이리로 rewrite 한다. */

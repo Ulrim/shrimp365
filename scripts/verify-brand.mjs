@@ -83,9 +83,24 @@ try {
     }
   })
   check("서버 콜백 주소 — Farm365 Host 면 Farm365, 아니면 전과 같이 NEXT_PUBLIC_SITE_URL", () => {
-    assert.equal(b.serverSiteUrl("farm365.kr", "https://farm365.kr", HOSTS), "https://www.farm365.kr")
+    assert.equal(b.serverSiteUrl("www.farm365.kr", "https://www.farm365.kr", HOSTS), "https://www.farm365.kr")
+    // 미리보기·로컬 호스트는 자기 주소로(상태·세션 쿠키가 그 호스트에 있다)
+    assert.equal(b.serverSiteUrl("farm365.local:3000", "http://farm365.local:3000", HOSTS), "http://farm365.local:3000")
     assert.equal(b.serverSiteUrl("www.shrimp365.kr", "https://www.shrimp365.kr", HOSTS), "https://www.shrimp365.kr")
     assert.equal(b.serverSiteUrl("evil.example", "https://evil.example", HOSTS), "https://www.shrimp365.kr")
+  })
+
+  check("www 유무만 다른 호스트는 정식 주소로, 미리보기·로컬은 그대로", () => {
+    assert.equal(b.farmCanonicalRedirect("farm365.kr"), "https://www.farm365.kr")
+    assert.equal(b.farmCanonicalRedirect("FARM365.KR."), "https://www.farm365.kr")
+    assert.equal(b.farmCanonicalRedirect("www.farm365.kr"), null)
+    assert.equal(b.farmCanonicalRedirect("farm365.local:3000"), null)
+    assert.equal(b.farmCanonicalRedirect("preview-farm365.vercel.app"), null)
+    assert.equal(b.farmCanonicalRedirect(null), null)
+  })
+  check("공용 문서는 임시 이동(307) 대상, 새우 콘텐츠는 아님", () => {
+    for (const p of ["/terms", "/privacy", "/pricing", "/guide", "/guide/x"]) assert.equal(b.isTemporaryOnFarm(p), true, p)
+    for (const p of ["/cardnews", "/en", "/board", "/home", "/termsx"]) assert.equal(b.isTemporaryOnFarm(p), false, p)
   })
 
   // ── Farm365 도메인에서 열어 둘 주소 ────────────────────────────────────

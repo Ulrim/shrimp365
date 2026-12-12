@@ -53,7 +53,7 @@ export const FARM_CSS = `
 .f365-links a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;border-radius:8px}
 .f365-links a:hover{color:var(--f-ink);background:var(--f-muted)}
 .f365-navright{margin-left:auto;display:flex;align-items:center;gap:8px}
-.f365-sublinks{display:none}
+.f365-subnav{display:none}
 
 .f365-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid transparent;cursor:pointer;transition:background .16s ease,border-color .16s ease,color .16s ease;white-space:nowrap;font-family:inherit;line-height:1.2}
 .f365-btn.lg{min-height:48px;padding:0 22px;font-size:15.5px}
@@ -165,6 +165,7 @@ export const FARM_CSS = `
   .f365-header{position:static}
   .f365 section[id]{scroll-margin-top:8px}
   .f365-links{display:none}
+  .f365-subnav{display:block}
   .f365-sublinks{display:flex;flex-wrap:wrap;gap:2px 4px;padding:0 0 8px;margin:0 -8px;list-style:none;font-size:14px;color:var(--f-sub)}
   .f365-sublinks a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;border-radius:8px}
   .f365-sublinks a:hover{background:var(--f-muted);color:var(--f-ink)}

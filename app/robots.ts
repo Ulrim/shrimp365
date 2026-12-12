@@ -25,7 +25,7 @@ const PRIVATE_PATHS = [...HIDDEN_PATHS, "/home", "/farm365", "/dashboard", "/wat
 // Farm365 도메인: 공개 페이지는 랜딩·로그인·가입뿐이다. 나머지 주소는 미들웨어가
 // Shrimp365 로 넘기거나 로그인을 요구하므로 크롤할 것이 없다.
 const FARM_PUBLIC = ["/", "/login", "/signup", "/opengraph-image", "/sitemap.xml"]
-const FARM_PRIVATE = ["/farm365", "/onboarding", "/help", "/admin", "/auth", "/api/", "/_next/"]
+const FARM_PRIVATE = ["/farm365", "/onboarding", "/help", "/admin", "/auth", "/api/"]
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
   if ((await currentBrand()) === "farm365") {

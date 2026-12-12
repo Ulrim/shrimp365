@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
 import { countryToLocale, headerToLocale, type Locale, LOCALES } from "@/lib/i18n"
-import { BRANDS, FARM_LANDING_PATH, brandFromHost, isOpenOnFarm } from "@/lib/brand"
+import { BRANDS, FARM_LANDING_PATH, brandFromHost, farmCanonicalRedirect, isOpenOnFarm, isTemporaryOnFarm } from "@/lib/brand"
 
 const LANG_COOKIE = "shrimp365_lang"
 
@@ -140,6 +140,9 @@ export async function middleware(request: NextRequest) {
  */
 async function farmMiddleware(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl
+  // farm365.kr → www.farm365.kr(쿠키가 호스트마다 따로라 한 곳으로 모은다)
+  const canonical = farmCanonicalRedirect(request.headers.get("host"))
+  if (canonical) return NextResponse.redirect(new URL(pathname + search, canonical), 308)
   if (pathname === FARM_LANDING_PATH) {
     const url = request.nextUrl.clone()
     url.pathname = "/"
@@ -151,7 +154,7 @@ async function farmMiddleware(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(url, 307)
   }
   if (!isOpenOnFarm(pathname)) {
-    return NextResponse.redirect(new URL(pathname + search, BRANDS.shrimp365.origin), 308)
+    return NextResponse.redirect(new URL(pathname + search, BRANDS.shrimp365.origin), isTemporaryOnFarm(pathname) ? 307 : 308)
   }
   if (pathname === "/") {
     const url = request.nextUrl.clone()

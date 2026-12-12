@@ -7,8 +7,8 @@ import { currentBrand } from "@/lib/brand-server"
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.shrimp365.kr"
 
-// 카드뉴스가 추가되면 사이트맵도 따라 갱신되어야 하므로 정적 고정하지 않는다.
-export const revalidate = 300
+// 도메인(Host)마다 내용이 달라 요청마다 만든다(currentBrand 가 headers() 를 읽는다).
+// 그래서 예전의 revalidate = 300 은 효과가 없어 뺐다.
 
 // Distinct, server-rendered URL per language (Korean = root). Only languages
 // that are actually rendered are advertised — no false hreflang signals.

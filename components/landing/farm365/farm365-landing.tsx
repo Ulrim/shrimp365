@@ -175,7 +175,7 @@ export function Farm365Landing() {
             </div>
           </div>
           {/* 좁은 화면: 같은 앵커를 둘째 줄에 펼쳐 둔다(햄버거 메뉴를 쓰면 JS 가 필요하다) */}
-          <nav aria-label="페이지 안 이동(모바일)">
+          <nav className="f365-subnav" aria-label="페이지 안 이동(모바일)">
             <ul className="f365-sublinks">
               {NAV.map((n) => <li key={n.href}><a href={n.href}>{n.label}</a></li>)}
             </ul>
@@ -412,8 +412,9 @@ export function Farm365Landing() {
           </div>
           <nav aria-label="바닥글">
             <ul className="f365-footlinks">
-              <li><Link href="/terms">이용약관</Link></li>
-              <li><Link href="/privacy">개인정보처리방침</Link></li>
+              {/* 지금은 Shrimp365 문서 — 다른 도메인이라 Link(미리 불러오기) 대신 a */}
+              <li><a href={`${BRANDS.shrimp365.origin}/terms`}>이용약관</a></li>
+              <li><a href={`${BRANDS.shrimp365.origin}/privacy`}>개인정보처리방침</a></li>
               <li><Link href="/login">로그인</Link></li>
               <li>
                 <a href={BRANDS.shrimp365.origin} className="sister">
