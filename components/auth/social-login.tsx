@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
+import { LegalText } from "@/components/auth/legal-text"
 
 // ─── Brand logos (inline SVG) ────────────────────────────────────────────────
 function GoogleIcon() {
@@ -69,6 +70,12 @@ export function SocialLogin() {
           {t.auth.socialKakao}
         </button>
       </div>
+
+      {/* 소셜 버튼은 처음 누르는 순간 계정이 만들어진다(로그인 화면에서도 같다).
+          동의 체크박스를 거치지 않는 길이라 여기에 한 줄로 알린다. */}
+      <p className="text-xs leading-relaxed text-center text-muted-foreground">
+        <LegalText template={t.auth.legalContinue} />
+      </p>
     </div>
   )
 }

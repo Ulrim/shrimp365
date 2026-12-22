@@ -892,7 +892,12 @@ function DeviceSection({ tank }: { tank: import("@/types").Tank }) {
   const [devices, setDevices] = useState<SensorDevice[]>([])
   const [expanded, setExpanded] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  // 휴지통은 바로 지우지 않고 한 번 묻는다 — 바로 옆이 켜기/끄기 버튼이라 잘못 누르기 쉽고,
+  // 지우면 기기를 처음부터 다시 연결해야 한다.
+  const [pendingDelete, setPendingDelete] = useState<SensorDevice | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [toggleError, setToggleError] = useState<string | null>(null)
   // 배포된 최신 버전. 정적 파일이라 로그인 없이도 읽힌다.
   const [latest, setLatest] = useState<string | null>(null)
 
@@ -940,20 +945,30 @@ function DeviceSection({ tank }: { tank: import("@/types").Tank }) {
     loadDevices()
   }, [tank.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function handleDelete(id: string) {
-    setDeletingId(id)
+  async function confirmDelete() {
+    if (!pendingDelete) return
+    const id = pendingDelete.id
+    setDeleting(true)
+    setDeleteError(null)
     try {
       await deleteSensorDevice(id)
       setDevices(prev => prev.filter(d => d.id !== id))
-    } catch { /* ignore */ }
-    setDeletingId(null)
+      setPendingDelete(null)
+    } catch {
+      setDeleteError(t.farmsX.deleteFailed)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   async function handleToggle(device: SensorDevice) {
+    setToggleError(null)
     try {
       const updated = await toggleSensorDevice(device.id, !device.active)
       setDevices(prev => prev.map(d => d.id === updated.id ? updated : d))
-    } catch { /* ignore */ }
+    } catch {
+      setToggleError(t.farmsX.deviceActionFailed)
+    }
   }
 
   const activeCount = devices.filter(d => d.active).length
@@ -1001,7 +1016,7 @@ function DeviceSection({ tank }: { tank: import("@/types").Tank }) {
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     onClick={() => handleToggle(device)}
-                    className={`text-[10px] px-2 py-1 min-h-[32px] rounded border transition-colors ${
+                    className={`text-xs px-3 py-1 min-h-[44px] min-w-[44px] rounded-lg border transition-colors ${
                       device.active
                         ? "border-emerald-500/30 text-emerald-500 hover:bg-red-500/10 hover:text-red-500 hover:border-red-500/30"
                         : "border-border text-muted-foreground hover:text-emerald-500 hover:border-emerald-500/30"
@@ -1011,13 +1026,13 @@ function DeviceSection({ tank }: { tank: import("@/types").Tank }) {
                     {device.active ? t.farmsX.deviceActive : t.farmsX.deviceInactive}
                   </button>
                   <button
-                    onClick={() => handleDelete(device.id)}
-                    disabled={deletingId === device.id}
-                    className="p-1.5 min-h-[32px] min-w-[32px] rounded hover:bg-red-500/15 text-muted-foreground hover:text-red-500 transition-colors flex items-center justify-center"
+                    type="button"
+                    onClick={() => { setDeleteError(null); setPendingDelete(device) }}
+                    className="p-2 min-h-[44px] min-w-[44px] rounded-lg hover:bg-red-500/15 text-muted-foreground hover:text-red-500 transition-colors flex items-center justify-center"
                     title={t.common.delete}
-                    aria-label={t.farmsX.deleteDeviceAria}
+                    aria-label={`${t.farmsX.deleteDeviceAria}: ${device.name}`}
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
                 </div>
@@ -1026,9 +1041,32 @@ function DeviceSection({ tank }: { tank: import("@/types").Tank }) {
               </div>
             ))
           )}
+          {toggleError && <p role="alert" className="text-xs text-red-500">{toggleError}</p>}
           <PairDeviceDialog tank={tank} onSuccess={loadDevices} />
         </div>
       )}
+
+      <Dialog open={pendingDelete !== null} onOpenChange={v => { if (!v && !deleting) { setPendingDelete(null); setDeleteError(null) } }}>
+        <DialogContent className="bg-card border-border text-foreground max-w-[95vw] sm:max-w-sm w-full">
+          <DialogHeader>
+            <DialogTitle className="text-foreground flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-red-500" /> {t.farmsX.deleteDeviceTitle}
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              <strong className="text-foreground break-all">{pendingDelete?.name}</strong> — {t.farmsX.deleteDeviceConfirm}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && (
+            <p role="alert" className="text-sm text-red-500 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{deleteError}</p>
+          )}
+          <DialogFooter className="mt-2 gap-2 sm:gap-0">
+            <Button type="button" variant="outline" disabled={deleting} onClick={() => setPendingDelete(null)} className="border-border text-muted-foreground w-full sm:w-auto min-h-[44px]">{t.common.cancel}</Button>
+            <Button type="button" onClick={confirmDelete} disabled={deleting} className="bg-red-600 hover:bg-red-700 text-white w-full sm:w-auto min-h-[44px]">
+              {deleting ? t.farms.saving : t.common.delete}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowRight, ChevronDown, ChevronUp, ExternalLink, Download } from "lucide-react"
 import { useT } from "@/lib/i18n-context"
+import { SupportCard } from "@/components/support/support-contact"
 
 // Non-translatable structural metadata (icons, ids, hrefs) stays in code;
 // all user-facing text comes from t.help.*
@@ -40,6 +41,9 @@ export default function InAppGuidePage() {
         <h1 className="text-2xl font-bold text-foreground mb-1">{t.help.title}</h1>
         <p className="text-sm text-muted-foreground">{t.help.subtitle}</p>
       </div>
+
+      {/* 문의 — 막힌 사람이 가장 먼저 찾는 것이라 맨 위에 둔다. */}
+      <SupportCard className="mb-6" />
 
       {/* Daily routine summary */}
       <div className="bg-ocean-50 dark:bg-ocean-950/30 border border-ocean-200 dark:border-ocean-800 rounded-2xl p-5 mb-6">

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
-import { countryToLocale, headerToLocale, type Locale, LOCALES } from "@/lib/i18n"
+import { countryToLocale, headerToLocale, pickRequestLocale, type Locale } from "@/lib/i18n"
 
 const LANG_COOKIE = "shrimp365_lang"
 
@@ -35,17 +35,14 @@ function requestCountry(request: NextRequest): string | null {
   return request.headers.get("x-vercel-ip-country")
 }
 
+// 쿠키 → 브라우저 최우선 언어(vi·id 만) → 접속 국가 → Accept-Language.
+// 판정 규칙과 그 이유는 lib/i18n 의 pickRequestLocale 에 있다(scripts/check-request-locale.mjs 가 검사).
 function detectLocale(request: NextRequest): Locale | null {
-  // 1. Respect existing user preference cookie
-  const existing = request.cookies.get(LANG_COOKIE)?.value
-  if (existing && LOCALES.includes(existing as Locale)) return existing as Locale
-
-  // 2. 접속 국가(IP)
-  const country = requestCountry(request)
-  if (country) return countryToLocale(country)
-
-  // 3. Accept-Language header fallback
-  return headerToLocale(request.headers.get("accept-language"))
+  return pickRequestLocale({
+    cookie: request.cookies.get(LANG_COOKIE)?.value,
+    acceptLanguage: request.headers.get("accept-language"),
+    country: requestCountry(request),
+  })
 }
 
 // 검색·SNS 크롤러는 국가로 리다이렉트하지 않는다.

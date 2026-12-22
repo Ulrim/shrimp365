@@ -16,6 +16,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { SettingsPanel } from "@/components/layout/settings-panel"
 import { ModeSwitch } from "@/components/layout/mode-switch"
+import { LanguageSwitcher } from "@/components/ui/language-switcher"
 import { PLAN_LABELS, PLAN_COLORS } from "@/lib/plans"
 import { adminAccess } from "@/lib/admin-access"
 import { localizedHref, stripLocalePrefix } from "@/lib/marketing-locale"
@@ -99,7 +100,7 @@ export function BottomNav() {
 
   const primary = isAgri ? AGRI_PRIMARY : PRIMARY
   const more = isAgri ? AGRI_MORE : MORE
-  const moreLabel = isAgri ? agri.nav.more : "더보기"
+  const moreLabel = isAgri ? agri.nav.more : t.nav.more
 
   // 언어 접두사를 뗀 뒤 견준다. /en/cardnews 도 "더보기" 안의 항목이다.
   const here = stripLocalePrefix(pathname).path
@@ -144,7 +145,10 @@ export function BottomNav() {
 
           {/* More */}
           <button
+            type="button"
             onClick={() => setMoreOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
             className="relative flex-1 flex flex-col items-center justify-center gap-1 min-h-[44px] px-1"
           >
             {isMoreActive && (
@@ -165,124 +169,140 @@ export function BottomNav() {
             className="lg:hidden fixed inset-0 bg-black/40 z-50 backdrop-blur-sm"
             onClick={() => setMoreOpen(false)}
           />
-          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-card rounded-t-3xl border-t border-border animate-in slide-in-from-bottom duration-300">
-            {/* Handle bar */}
-            <div className="flex justify-center pt-3 pb-2">
-              <div className="w-10 h-1 bg-border rounded-full" />
-            </div>
-
-            {/* Profile row */}
-            <div className="flex items-center gap-3 px-5 py-3 mb-1">
-              <Avatar className="w-11 h-11 shrink-0">
-                <AvatarFallback className="bg-brand text-white font-semibold">
-                  {user?.name?.[0] || "U"}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm text-foreground font-semibold truncate">{user?.name}</p>
-                <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+          {/* 시트는 화면 높이의 85% 까지만 자란다(dvh 를 모르는 브라우저는 vh). 넘치는 만큼은
+              아래 메뉴 영역만 스크롤하고, 손잡이·프로필·모드 전환은 위에 붙어 있다 —
+              작은 휴대폰(360×640)에서 전환 스위치와 첫 메뉴가 화면 밖으로 밀려 나가던 것을 막는다. */}
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={moreLabel}
+            className="lg:hidden fixed bottom-0 left-0 right-0 z-50 flex flex-col max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] bg-card rounded-t-3xl border-t border-border animate-in slide-in-from-bottom duration-300"
+          >
+            <div className="shrink-0">
+              {/* Handle bar */}
+              <div className="flex justify-center pt-3 pb-2">
+                <div className="w-10 h-1 bg-border rounded-full" />
               </div>
-              <span className={cn("text-xs font-semibold px-2.5 py-1 rounded-full shrink-0", PLAN_COLORS[user?.plan ?? "free"])}>
-                {PLAN_LABELS[user?.plan ?? "free"]}
-              </span>
+
+              {/* Profile row */}
+              <div className="flex items-center gap-3 px-5 py-3 mb-1">
+                <Avatar className="w-11 h-11 shrink-0">
+                  <AvatarFallback className="bg-brand text-white font-semibold">
+                    {user?.name?.[0] || "U"}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-foreground font-semibold truncate">{user?.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+                </div>
+                <span className={cn("text-xs font-semibold px-2.5 py-1 rounded-full shrink-0", PLAN_COLORS[user?.plan ?? "free"])}>
+                  {PLAN_LABELS[user?.plan ?? "free"]}
+                </span>
+                {/* 언어 — 사이드바의 선택 칸은 lg 이상에서만 보이므로 휴대폰에서는 여기서 바꾼다.
+                    스크롤되지 않는 윗줄에 두어, 메뉴를 못 읽는 사람도 지구본으로 찾을 수 있다. */}
+                <LanguageSwitcher variant="compact" display="code" className="shrink-0 px-2.5" />
+              </div>
+
+              {/* 양식장 ↔ 스마트팜 전환(설계서 mode-split.md 3장). 헤더 스위치는
+                  sm 미만에서 숨기므로 휴대폰에서는 이 자리가 유일한 전환 수단이다. */}
+              <ModeSwitch variant="sheet" onSwitched={() => setMoreOpen(false)} />
             </div>
 
-            {/* 양식장 ↔ 스마트팜 전환(설계서 mode-split.md 3장). 헤더 스위치는
-                sm 미만에서 숨기므로 휴대폰에서는 이 자리가 유일한 전환 수단이다. */}
-            <ModeSwitch variant="sheet" onSwitched={() => setMoreOpen(false)} />
-
-            {/* Nav items */}
-            <div className="px-4 space-y-1">
-              {more.map((item) => {
-                const external = "external" in item && item.external === true
-                const to = item.href
-                const active = !external && (pathname === to || pathname.startsWith(to + "/"))
-                const className = cn(
-                  "flex items-center gap-3 px-4 py-3.5 rounded-2xl transition-all",
-                  active
-                    ? "bg-brand-a10 text-brand-fg border border-brand-a25"
-                    : "text-foreground active:bg-accent"
-                )
-                const inner = (
-                  <>
-                    <item.icon className={cn("w-5 h-5", active ? "text-brand-fg" : "text-muted-foreground")} />
-                    <span className="flex-1 font-medium text-[15px]">{item.label}</span>
-                    {/* 새 탭으로 열리는 항목은 꺾쇠(이 앱 안에서 이동) 대신 그 사실을
-                        아이콘으로 알린다 — 같은 모양이면 뒤로 가기가 되는 줄 안다. */}
-                    {external ? (
-                      <ExternalLink className="w-4 h-4 text-muted-foreground" aria-label="새 탭에서 열림" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                    )}
-                  </>
-                )
-                if (external) {
+            {/* 스크롤 영역 — 메뉴 목록과 아래 동작(도움말·설정·로그아웃). */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+              {/* Nav items */}
+              <div className="px-4 space-y-1">
+                {more.map((item) => {
+                  const external = "external" in item && item.external === true
+                  const to = item.href
+                  const active = !external && (pathname === to || pathname.startsWith(to + "/"))
+                  const className = cn(
+                    "flex items-center gap-3 px-4 py-3.5 rounded-2xl transition-all",
+                    active
+                      ? "bg-brand-a10 text-brand-fg border border-brand-a25"
+                      : "text-foreground active:bg-accent"
+                  )
+                  const inner = (
+                    <>
+                      <item.icon className={cn("w-5 h-5", active ? "text-brand-fg" : "text-muted-foreground")} />
+                      <span className="flex-1 font-medium text-[15px]">{item.label}</span>
+                      {/* 새 탭으로 열리는 항목은 꺾쇠(이 앱 안에서 이동) 대신 그 사실을
+                          아이콘으로 알린다 — 같은 모양이면 뒤로 가기가 되는 줄 안다. */}
+                      {external ? (
+                        <ExternalLink className="w-4 h-4 text-muted-foreground" aria-label="새 탭에서 열림" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                      )}
+                    </>
+                  )
+                  if (external) {
+                    return (
+                      <a
+                        key={item.href}
+                        href={to}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setMoreOpen(false)}
+                        className={className}
+                      >
+                        {inner}
+                      </a>
+                    )
+                  }
                   return (
-                    <a
+                    <Link
                       key={item.href}
                       href={to}
-                      target="_blank"
-                      rel="noopener noreferrer"
                       onClick={() => setMoreOpen(false)}
                       className={className}
                     >
                       {inner}
-                    </a>
+                    </Link>
                   )
-                }
-                return (
-                  <Link
-                    key={item.href}
-                    href={to}
-                    onClick={() => setMoreOpen(false)}
-                    className={className}
-                  >
-                    {inner}
-                  </Link>
-                )
-              })}
-            </div>
+                })}
+              </div>
 
-            {/* Bottom actions */}
-            <div className="px-4 pt-2 pb-6 mt-2 border-t border-border space-y-1">
-              {/* 관리자 콘솔 — 관리자·매니저만(사이드바와 같은 자리: 도움말 위). */}
-              {showConsole && (
+              {/* Bottom actions */}
+              <div className="px-4 pt-2 pb-6 mt-2 border-t border-border space-y-1">
+                {/* 관리자 콘솔 — 관리자·매니저만(사이드바와 같은 자리: 도움말 위). */}
+                {showConsole && (
+                  <Link
+                    href="/admin"
+                    onClick={() => setMoreOpen(false)}
+                    className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-foreground active:bg-accent transition-all"
+                  >
+                    <ShieldCheck className="w-5 h-5 text-muted-foreground" />
+                    <span className="flex-1 font-medium text-[15px] text-left">{isAgri ? agri.nav.adminConsole : t.nav.adminConsole}</span>
+                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                  </Link>
+                )}
+                {/* 도움말은 사이드바에만 있어 휴대폰에서는 갈 길이 없었다.
+                    사이드바와 같은 자리(설정 위)에 둔다. */}
                 <Link
-                  href="/admin"
+                  href="/help"
                   onClick={() => setMoreOpen(false)}
                   className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-foreground active:bg-accent transition-all"
                 >
-                  <ShieldCheck className="w-5 h-5 text-muted-foreground" />
-                  <span className="flex-1 font-medium text-[15px] text-left">{isAgri ? agri.nav.adminConsole : t.nav.adminConsole}</span>
+                  <HelpCircle className="w-5 h-5 text-muted-foreground" />
+                  <span className="flex-1 font-medium text-[15px] text-left">{t.headerX.help}</span>
                   <ChevronRight className="w-4 h-4 text-muted-foreground" />
                 </Link>
-              )}
-              {/* 도움말은 사이드바에만 있어 휴대폰에서는 갈 길이 없었다.
-                  사이드바와 같은 자리(설정 위)에 둔다. */}
-              <Link
-                href="/help"
-                onClick={() => setMoreOpen(false)}
-                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-foreground active:bg-accent transition-all"
-              >
-                <HelpCircle className="w-5 h-5 text-muted-foreground" />
-                <span className="flex-1 font-medium text-[15px] text-left">{t.headerX.help}</span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </Link>
-              <button
-                onClick={() => { setMoreOpen(false); setSettingsOpen(true) }}
-                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-foreground active:bg-accent transition-all"
-              >
-                <Settings className="w-5 h-5 text-muted-foreground" />
-                <span className="flex-1 font-medium text-[15px] text-left">{t.nav.settings}</span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </button>
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-destructive active:bg-destructive/10 transition-all"
-              >
-                <LogOut className="w-5 h-5" />
-                <span className="flex-1 font-medium text-[15px] text-left">{t.auth.logoutButton}</span>
-              </button>
+                <button
+                  onClick={() => { setMoreOpen(false); setSettingsOpen(true) }}
+                  className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-foreground active:bg-accent transition-all"
+                >
+                  <Settings className="w-5 h-5 text-muted-foreground" />
+                  <span className="flex-1 font-medium text-[15px] text-left">{t.nav.settings}</span>
+                  <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                </button>
+                <button
+                  onClick={handleLogout}
+                  className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-destructive active:bg-destructive/10 transition-all"
+                >
+                  <LogOut className="w-5 h-5" />
+                  <span className="flex-1 font-medium text-[15px] text-left">{t.auth.logoutButton}</span>
+                </button>
+              </div>
             </div>
           </div>
         </>

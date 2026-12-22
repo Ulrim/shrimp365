@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { supabase } from "@/lib/supabase"
 import { useT } from "@/lib/i18n-context"
+import { fillMinLength, isPasswordLongEnough } from "@/lib/password"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -33,7 +34,7 @@ export default function ResetPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError("")
-    if (password.length < 6) { setError(t.auth.resetPasswordShort); return }
+    if (!isPasswordLongEnough(password)) { setError(fillMinLength(t.auth.resetPasswordShort)); return }
     if (password !== confirm) { setError(t.auth.resetPasswordMismatch); return }
     setLoading(true)
     const { error } = await supabase.auth.updateUser({ password })
@@ -98,7 +99,7 @@ export default function ResetPasswordPage() {
                   <Input
                     id="password"
                     type={showPassword ? "text" : "password"}
-                    placeholder={t.auth.resetNewPasswordPlaceholder}
+                    placeholder={fillMinLength(t.auth.resetNewPasswordPlaceholder)}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="new-password"

@@ -31,6 +31,7 @@ export interface Dict {
     export: string
     filter: string
     reset: string
+    retry: string
     submit: string
     send: string
     copy: string
@@ -75,6 +76,7 @@ export interface Dict {
   }
   nav: {
     home: string
+    more: string
     guide: string
     dashboard: string
     farms: string
@@ -204,6 +206,9 @@ export interface Dict {
     resetGoLogin: string
     resetPasswordMismatch: string
     resetPasswordShort: string
+    legalAgree: string
+    legalAgreeRequired: string
+    legalContinue: string
     resetExpiredLink: string
     resetLoading: string
     verifyTitle: string
@@ -622,6 +627,14 @@ export interface Dict {
     serverErrorMsg: string
     goHome: string
   }
+  support: {
+    title: string
+    desc: string
+    email: string
+    phone: string
+    kakao: string
+    errorLine: string
+  }
   landing: {
     navFeatures: string
     navHowItWorks: string
@@ -997,6 +1010,8 @@ export interface Dict {
     veryStrong: string
     nameRequired: string
     passwordMin8: string
+    passwordRule: string
+    strengthLabel: string
     showPassword: string
     hidePassword: string
   }
@@ -1238,6 +1253,9 @@ export interface Dict {
     activateTitle: string
     deactivateTitle: string
     deleteDeviceAria: string
+    deleteDeviceTitle: string
+    deleteDeviceConfirm: string
+    deviceActionFailed: string
     version: string
     versionUnknown: string
     newVersion: string

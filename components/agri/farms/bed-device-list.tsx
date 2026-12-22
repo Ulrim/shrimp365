@@ -127,7 +127,8 @@ function DeviceRow({ device, latest, onChanged, onDelete }: {
             disabled={busy}
             onCheckedChange={handleToggle}
             aria-label={fill(d.deviceActiveAria, { name: device.name })}
-            className="data-[state=checked]:bg-brand"
+            // 보이는 크기는 그대로 두고 누르는 영역만 위아래로 44px 까지 넓힌다.
+            className="relative data-[state=checked]:bg-brand after:absolute after:-inset-y-3 after:-inset-x-0.5 after:content-['']"
           />
           <button
             type="button"
@@ -283,7 +284,7 @@ export function BedDeviceList({ tank, latestVersion }: {
           {deleteError && (
             <p role="alert" className="text-sm text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{deleteError}</p>
           )}
-          <DialogFooter className="pt-2">
+          <DialogFooter className="pt-2 gap-2 sm:gap-0">
             <Button type="button" variant="outline" className="border-border text-muted-foreground hover:bg-accent w-full sm:w-auto min-h-[44px]" onClick={() => setPendingDelete(null)}>
               {t.common.cancel}
             </Button>
