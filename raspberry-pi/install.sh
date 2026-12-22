@@ -250,7 +250,7 @@ if [ "$FIRST_INSTALL" = yes ]; then
            --config $CONF --pair
 
        뜨는 코드를 www.shrimp365.kr 에 입력하세요.
-       로그인 → 양식장·수조 관리 → 수조의 "센서 기기" → "코드로 기기 연결"
+       로그인 → 양식장·수조 관리 → 수조 카드의 "기기 연결"
        연결되면:  sudo systemctl restart shrimp365-sensor
 EOF
 elif [ "$RUNNING" = yes ]; then

@@ -772,12 +772,13 @@ var I18N = {
   pair_s1_app:{ko:"휴대폰에서 {app} 앱을 열고 로그인",en:"Open the {app} app on your phone and sign in",vi:"Mở ứng dụng {app} trên điện thoại và đăng nhập",id:"Buka aplikasi {app} di ponsel dan masuk"},
   pair_s1_url:{ko:"{url} 에 접속해 로그인",en:"Go to {url} and sign in",vi:"Truy cập {url} và đăng nhập",id:"Buka {url} lalu masuk"},
   // 2·3단계는 **웹의 실제 메뉴 이름**이다 — lib/i18n/{ko,en,vi,id}.ts 의 nav.farms ·
-  // farmsX.deviceSection · pairDevice.trigger 와 글자까지 같아야 사용자가 화면에서 찾는다.
+  // pairDevice.trigger 와 글자까지 같아야 사용자가 화면에서 찾는다. 웹의 연결 기능 이름은
+  // 「기기 연결」 하나다(1.11.3 — 예전에는 「기기 연동」 을 펼쳐 「코드로 기기 연결」 을 눌렀다).
   // 웹 쪽 이름이 바뀌면 여기도 함께 고친다(기본판 webui.py 의 pair_step2·3 도 같은 경로).
-  // 한국어의 \u00A0 는 줄바꿈 없는 공백이다 — 메뉴 이름이 줄 끝에서 「코드로 기 / 기 연결」 로
+  // 한국어의 \u00A0 는 줄바꿈 없는 공백이다 — 메뉴 이름이 줄 끝에서 「기기 / 연결」 로
   // 쪼개지지 않게 이름째로 다음 줄에 넘긴다(.steps li 의 word-break:keep-all 과 한 쌍).
   pair_s2:{ko:"메뉴에서 「양식장·수조」 열기",en:"Open “Farms & Tanks” in the menu",vi:"Mở “Trại & Bể” trong menu",id:"Buka “Tambak & Kolam” di menu"},
-  pair_s3:{ko:"수조 카드의 「기기\u00A0연동」 › 「코드로\u00A0기기\u00A0연결」",en:"On the tank card: “Devices” › “Connect device with code”",vi:"Trên thẻ bể: “Thiết bị” › “Kết nối thiết bị bằng mã”",id:"Di kartu kolam: “Perangkat” › “Hubungkan perangkat dengan kode”"},
+  pair_s3:{ko:"수조 카드의 「기기\u00A0연결」 누르기",en:"On the tank card, tap “Connect device”",vi:"Trên thẻ bể, nhấn “Kết nối thiết bị”",id:"Di kartu kolam, ketuk “Hubungkan perangkat”"},
   pair_s4:{ko:"오른쪽 6자리 코드 입력",en:"Enter the 6-digit code shown here",vi:"Nhập mã 6 số bên cạnh",id:"Masukkan kode 6 digit di samping"},
   pair_web:{ko:"웹: {url}",en:"Web: {url}",vi:"Web: {url}",id:"Web: {url}"},
   pair_code:{ko:"연결 코드",en:"Link code",vi:"Mã liên kết",id:"Kode tautan"},

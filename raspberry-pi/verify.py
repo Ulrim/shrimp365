@@ -1537,6 +1537,16 @@ def _amp_text(key: str, lang: str) -> str:
 # AMP [기기 연결] 2·3단계는 웹의 실제 메뉴 이름을 적는다. 시안 문구("양식장 › 수조 선택",
 # "기기 추가 › 코드로 연결")가 그대로 나가, 화면이 시키는 메뉴가 웹에 없던 적이 있다(1.11.1 까지).
 # 웹 쪽 이름(lib/i18n)이 바뀌면 여기서 걸린다 — 저장소가 통째로 있는 개발 PC 에서만 본다.
+#
+# 웹의 연결 기능 이름은 「기기 연결」 하나다(1.11.3). 수조 카드의 구역 이름(farmsX.deviceSection)과
+# 누르는 버튼(pairDevice.trigger)이 같은 말이어야 하고, 장비 화면은 그 말을 그대로 적는다.
+# 기본판도 같이 본다 — 기본판 3단계는 웹에 없는 이름("센서 기기")을 적고 있었다(1.11.2 까지).
+def _base_step3(lang: str) -> list:
+    """기본판 I18N·I18N_AGRI 의 pair_step3 — 그 언어 문구들(새우·스마트팜 두 줄). 강조 태그는 뗀다."""
+    return [re.sub(r"</?b>", "", m) for m in re.findall(
+        r"^  pair_step3:\{.*?\b" + lang + r':"((?:[^"\\]|\\.)*)"', webui.PAGE, re.MULTILINE)]
+
+
 _WEB_I18N = _SRC.parent / "lib" / "i18n"
 if not (_WEB_I18N / "ko.ts").exists():
     print("  건너뜀  lib/i18n 이 없는 설치본입니다(장비에서는 정상)")
@@ -1555,7 +1565,15 @@ else:
         for _name in (_sec.group(1), _trg.group(1)):
             if _name not in _amp_text("pair_s3", _lang):
                 _off.append(f"{_lang}: pair_s3 에 웹 이름 「{_name}」 가 없음")
-    check("AMP [기기 연결] 2·3단계가 웹의 실제 메뉴 이름을 적는다(4언어)", _off, [])
+        if _sec.group(1) != _trg.group(1):
+            _off.append(f"{_lang}: 웹의 구역 이름 「{_sec.group(1)}」 과 버튼 이름 「{_trg.group(1)}」 이 다름 — 이름은 하나여야 한다")
+        _steps = _base_step3(_lang)
+        if len(_steps) != 2:
+            _off.append(f"{_lang}: 기본판 pair_step3 를 두 줄(새우·스마트팜) 찾지 못함 — {len(_steps)}줄")
+        for _step in _steps:
+            if _trg.group(1) not in _step:
+                _off.append(f"{_lang}: 기본판 pair_step3 「{_step}」 에 웹 버튼 이름 「{_trg.group(1)}」 가 없음")
+    check("[기기 연결] 안내가 웹의 실제 메뉴 이름을 적는다(AMP 2·3단계 + 기본판 3단계, 4언어)", _off, [])
 
 
 print()
