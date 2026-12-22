@@ -7,19 +7,22 @@
 import { Building2 } from "lucide-react"
 import { useAgriT } from "@/lib/i18n-context"
 import { cn } from "@/lib/utils"
+import type { TankDisplayStatus } from "@/lib/device-offline"
 import type { Farm, Tank } from "@/types"
 import { fill } from "./form-styles"
 
-export function FarmCard({ farm, tanks, selected, onSelect }: {
+export function FarmCard({ farm, tanks, selected, onSelect, shownOf }: {
   farm: Farm
   tanks: Tank[]
   selected: boolean
   onSelect: () => void
+  /** 베드를 어느 칸에 셀지(수신 상태를 얹은 것) — 측정 전·수신 끊김 베드는 "정상"에 세지 않는다. */
+  shownOf: (tank: Tank) => TankDisplayStatus
 }) {
   const { farms: d, common } = useAgriT()
-  const normal = tanks.filter(tk => tk.status === "active").length
-  const warning = tanks.filter(tk => tk.status === "warning").length
-  const danger = tanks.filter(tk => tk.status === "danger").length
+  const normal = tanks.filter(tk => shownOf(tk) === "normal").length
+  const warning = tanks.filter(tk => shownOf(tk) === "warning").length
+  const danger = tanks.filter(tk => shownOf(tk) === "danger").length
 
   return (
     <button

@@ -6,6 +6,7 @@ import { Mail, RefreshCw, ArrowLeft, AlertCircle, CheckCircle2 } from "lucide-re
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
+import { authErrorText } from "@/lib/auth-errors"
 import { useState, useEffect, useCallback } from "react"
 
 const RESEND_COOLDOWN = 60 // seconds
@@ -38,10 +39,13 @@ export default function VerifyEmailPage() {
       setResent(true)
       setCooldown(RESEND_COOLDOWN)
     } else {
-      setResendError(result.error ?? "재발송에 실패했습니다.")
+      setResendError(authErrorText(t, result.code, t.authErrors.resendFailed))
     }
     setResending(false)
-  }, [email, cooldown, resendVerification])
+  }, [email, cooldown, resendVerification, t])
+
+  // "{{email}}으로" — 주소만 굵게 그리려고 앞뒤 조각으로 나눈다(언어마다 주소의 자리가 다르다).
+  const [verifyToBefore, verifyToAfter = ""] = t.authX.verifyTo.split("{{email}}")
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center px-4 relative overflow-hidden">
@@ -67,8 +71,8 @@ export default function VerifyEmailPage() {
             <h1 className="text-2xl font-bold text-foreground mb-2">{t.auth.verifyTitle}</h1>
             <p className="text-muted-foreground text-sm">
               {email
-                ? <><span className="text-foreground font-medium">{email}</span>으로</>
-                : "입력하신 이메일 주소로"}
+                ? <>{verifyToBefore}<span className="text-foreground font-medium">{email}</span>{verifyToAfter}</>
+                : t.authX.verifyToFallback}
               {" "}{t.auth.verifyMsg}
             </p>
           </div>
@@ -79,7 +83,7 @@ export default function VerifyEmailPage() {
               { n: "1", text: t.auth.verifyStepCheck },
               { n: "2", text: t.auth.verifyStepSpam },
               { n: "3", text: t.auth.verifyStepClick },
-              { n: "4", text: "인증 후 로그인 페이지에서 로그인해 주세요." },
+              { n: "4", text: t.authX.verifyStepLogin },
             ].map(step => (
               <div key={step.n} className="flex items-start gap-3">
                 <span
@@ -101,7 +105,7 @@ export default function VerifyEmailPage() {
                 className="w-full gap-2 min-h-[44px]"
                 onClick={handleResend}
                 disabled={resending || cooldown > 0}
-                aria-label={cooldown > 0 ? `재발송 대기 중 (${cooldown}초)` : t.auth.verifyResend}
+                aria-label={cooldown > 0 ? t.authX.resendWaitAria.replace("{{n}}", String(cooldown)) : t.auth.verifyResend}
               >
                 {resending ? (
                   <>
@@ -111,7 +115,7 @@ export default function VerifyEmailPage() {
                 ) : cooldown > 0 ? (
                   <>
                     <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                    재발송 대기 ({cooldown}초)
+                    {t.authX.resendWait.replace("{{n}}", String(cooldown))}
                   </>
                 ) : (
                   <>
@@ -126,10 +130,10 @@ export default function VerifyEmailPage() {
                 variant="outline"
                 className="w-full gap-2 min-h-[44px]"
                 disabled
-                aria-label={`재발송 대기 중 (${cooldown}초)`}
+                aria-label={t.authX.resendWaitAria.replace("{{n}}", String(cooldown))}
               >
                 <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                재발송 대기 ({cooldown}초)
+                {t.authX.resendWait.replace("{{n}}", String(cooldown))}
               </Button>
             )}
             {resent && (

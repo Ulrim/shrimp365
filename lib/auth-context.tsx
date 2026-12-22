@@ -5,6 +5,7 @@ import { User as SupabaseUser, Session } from "@supabase/supabase-js"
 import { supabase } from "@/lib/supabase"
 import { isTestAccount } from "@/lib/mock-data"
 import type { UiMode } from "@/lib/agri-route"
+import { authErrorCode, type AuthErrorCode } from "@/lib/auth-errors"
 
 // Base URL for auth email links. Falls back to the current origin so signup /
 // verification / password-reset links never become "undefined/..." if the env
@@ -29,6 +30,10 @@ interface AppUser {
 
 type Profile = Pick<AppUser, "name" | "role" | "plan" | "ui_mode">
 
+/** 인증 동작의 결과. `error` 는 한국어 문구(예전 그대로 — 기존 호출부 호환)이고,
+ *  `code` 는 화면이 현재 언어 문구를 고를 때 쓴다(lib/auth-errors.ts 의 authErrorText). */
+type AuthResult = { success: boolean; error?: string; code?: AuthErrorCode }
+
 interface AuthContextType {
   user: AppUser | null
   session: Session | null
@@ -37,18 +42,18 @@ interface AuthContextType {
    *  `loading=false` 직후의 user.role 은 프로필 도착 전 임시값("farmer")이다 —
    *  role 로 화면을 막거나 돌려보내는 곳(관리자 콘솔 가드)은 이 값을 기다린다. */
   profileReady: boolean
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>
-  signInWithProvider: (provider: "google" | "kakao") => Promise<{ success: boolean; error?: string }>
+  login: (email: string, password: string) => Promise<AuthResult>
+  signInWithProvider: (provider: "google" | "kakao") => Promise<AuthResult>
   logout: () => Promise<void>
-  signup: (email: string, password: string, name: string) => Promise<{ success: boolean; error?: string }>
+  signup: (email: string, password: string, name: string) => Promise<AuthResult>
   updateProfile: (name: string) => Promise<void>
   /** 기본 화면 모드 저장. 화면 상태는 먼저 바꾸고 DB 실패는 경고만 남긴다
    *  (마이그레이션 전 DB 에서도 전환 자체는 되어야 한다). */
   updateUiMode: (mode: UiMode) => Promise<void>
-  updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>
-  updateEmail: (newEmail: string) => Promise<{ success: boolean; error?: string }>
-  sendPasswordReset: (email: string) => Promise<{ success: boolean; error?: string }>
-  resendVerification: (email: string) => Promise<{ success: boolean; error?: string }>
+  updatePassword: (newPassword: string) => Promise<AuthResult>
+  updateEmail: (newEmail: string) => Promise<AuthResult>
+  sendPasswordReset: (email: string) => Promise<AuthResult>
+  resendVerification: (email: string) => Promise<AuthResult>
   refreshProfile: () => Promise<void>
 }
 
@@ -177,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : error.message.includes("Email not confirmed")
           ? "이메일 인증이 필요합니다. 메일함을 확인해주세요."
           : "로그인에 실패했습니다."
-      return { success: false, error: msg }
+      return { success: false, error: msg, code: authErrorCode(error) }
     }
     return { success: true }
   }
@@ -197,7 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
     if (error) {
       console.warn("[auth] OAuth failed:", error.message)
-      return { success: false, error: "소셜 로그인에 실패했습니다. 잠시 후 다시 시도해주세요." }
+      return { success: false, error: "소셜 로그인에 실패했습니다. 잠시 후 다시 시도해주세요.", code: authErrorCode(error) }
     }
     return { success: true }
   }
@@ -250,7 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const msg = error.message.includes("already registered")
         ? "이미 사용 중인 이메일입니다."
         : error.message
-      return { success: false, error: msg }
+      return { success: false, error: msg, code: authErrorCode(error) }
     }
     return { success: true }
   }
@@ -272,19 +277,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updatePassword = async (newPassword: string) => {
     const { error } = await supabase.auth.updateUser({ password: newPassword })
-    if (error) return { success: false, error: "비밀번호 변경에 실패했습니다." }
+    if (error) return { success: false, error: "비밀번호 변경에 실패했습니다.", code: authErrorCode(error) }
     return { success: true }
   }
 
   const updateEmail = async (newEmail: string) => {
     const { error } = await supabase.auth.updateUser({ email: newEmail })
-    if (error) return { success: false, error: "이메일 변경에 실패했습니다." }
+    if (error) return { success: false, error: "이메일 변경에 실패했습니다.", code: authErrorCode(error) }
     return { success: true }
   }
 
   const resendVerification = async (email: string) => {
     const { error } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${siteUrl()}/auth/callback?next=/home` } })
-    if (error) return { success: false, error: "재발송에 실패했습니다." }
+    if (error) return { success: false, error: "재발송에 실패했습니다.", code: authErrorCode(error) }
     return { success: true }
   }
 
@@ -292,7 +297,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${siteUrl()}/reset-password`,
     })
-    if (error) return { success: false, error: "재설정 메일 발송에 실패했습니다." }
+    if (error) return { success: false, error: "재설정 메일 발송에 실패했습니다.", code: authErrorCode(error) }
     return { success: true }
   }
 

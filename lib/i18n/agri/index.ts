@@ -16,6 +16,7 @@ import { agriFarms, type AgriFarmsDict } from "./farms"
 import { agriOpenfield, type AgriOpenfieldDict } from "./openfield"
 import { agriEnvironment, type AgriEnvironmentDict } from "./environment"
 import { agriAdvisor, type AgriAdvisorDict } from "./advisor"
+import { agriPairGuide, type AgriPairGuideDict } from "./pair-guide"
 
 export interface AgriDict {
   common: AgriCommonDict
@@ -32,6 +33,8 @@ export interface AgriDict {
   environment: AgriEnvironmentDict
   /** AI 어드바이저 화면·AI 이상감지 카드 */
   advisor: AgriAdvisorDict
+  /** 가입 직후 기기 연결 안내(등록 완료 화면·빈 홈/모니터링·베드 고르기) */
+  pairGuide: AgriPairGuideDict
 }
 
 export function agriDict(locale: Locale): AgriDict {
@@ -47,5 +50,6 @@ export function agriDict(locale: Locale): AgriDict {
     openfield: agriOpenfield[locale],
     environment: agriEnvironment[locale],
     advisor: agriAdvisor[locale],
+    pairGuide: agriPairGuide[locale],
   }
 }

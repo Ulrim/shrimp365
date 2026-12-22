@@ -15,6 +15,11 @@ export interface AgriDashboardDict {
   /** 배너 베드 이름이 3개를 넘을 때 — `{{n}}`. */
   alertBannerMore: string
   viewAlerts: string
+  /** 끊김 알림만 있을 때의 중립 배너 — `{{n}}` = 베드 수. */
+  offlineBanner: string
+  offlineBannerHint: string
+  /** 배너 버튼 — 농장·베드 관리(기기 목록)로 간다. */
+  offlineBannerCta: string
   /** 자동 갱신 표시 — `{{ago}}`. */
   autoRefresh: string
 
@@ -69,6 +74,9 @@ export const agriDashboard: Record<Locale, AgriDashboardDict> = {
     alertBanner: "미처리 알림 {{count}}건",
     alertBannerMore: "외 {{n}}개 베드",
     viewAlerts: "알림 보기",
+    offlineBanner: "{{n}}개 베드의 센서 수신이 끊겼습니다",
+    offlineBannerHint: "장비 전원과 인터넷을 확인하세요",
+    offlineBannerCta: "기기 보기",
     autoRefresh: "1분마다 자동 갱신 · 마지막 {{ago}}",
 
     statFarms: "운영 농장",
@@ -118,6 +126,9 @@ export const agriDashboard: Record<Locale, AgriDashboardDict> = {
     alertBanner: "{{count}} open alerts",
     alertBannerMore: "and {{n}} more beds",
     viewAlerts: "View alerts",
+    offlineBanner: "Beds with no sensor signal: {{n}}",
+    offlineBannerHint: "Check the device's power and internet connection",
+    offlineBannerCta: "View devices",
     autoRefresh: "Auto-refresh every minute · last {{ago}}",
 
     statFarms: "Farms",
@@ -167,6 +178,9 @@ export const agriDashboard: Record<Locale, AgriDashboardDict> = {
     alertBanner: "{{count}} cảnh báo chưa xử lý",
     alertBannerMore: "và {{n}} luống khác",
     viewAlerts: "Xem cảnh báo",
+    offlineBanner: "Số luống mất tín hiệu cảm biến: {{n}}",
+    offlineBannerHint: "Hãy kiểm tra nguồn điện và kết nối internet của thiết bị",
+    offlineBannerCta: "Xem thiết bị",
     autoRefresh: "Tự làm mới mỗi phút · lần cuối {{ago}}",
 
     statFarms: "Nông trại",
@@ -216,6 +230,9 @@ export const agriDashboard: Record<Locale, AgriDashboardDict> = {
     alertBanner: "{{count}} peringatan belum ditangani",
     alertBannerMore: "dan {{n}} bedeng lainnya",
     viewAlerts: "Lihat peringatan",
+    offlineBanner: "Bedeng tanpa sinyal sensor: {{n}}",
+    offlineBannerHint: "Periksa daya dan koneksi internet perangkat",
+    offlineBannerCta: "Lihat perangkat",
     autoRefresh: "Muat ulang otomatis tiap menit · terakhir {{ago}}",
 
     statFarms: "Kebun",

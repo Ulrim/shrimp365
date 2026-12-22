@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
+import { authErrorText } from "@/lib/auth-errors"
 import { Eye, EyeOff, AlertCircle, CheckCircle2 } from "lucide-react"
 import { SocialLogin } from "@/components/auth/social-login"
 import { LegalText } from "@/components/auth/legal-text"
@@ -71,7 +72,7 @@ export default function SignupPage() {
     if (result.success) {
       sessionStorage.setItem("pendingVerifyEmail", email)
       router.replace("/verify-email")
-    } else setError(result.error || t.auth.loginFailed)
+    } else setError(authErrorText(t, result.code, t.authErrors.signupFailed))
   }
 
   return (

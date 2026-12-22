@@ -25,6 +25,7 @@ import {
 import { getAllTanks } from "@/lib/db"
 import { exportToCsv } from "@/lib/export"
 import { formatDateTime } from "@/lib/utils"
+import { useAlertText } from "@/lib/use-alert-text"
 import type {
   CountBucket, CountRecord, Tank, VisionAlertConfig, VisionCamera,
 } from "@/types"
@@ -66,6 +67,8 @@ function StatCard({
 }
 
 export function VisionView() {
+  // 경보 문구는 비전 서비스가 한국어로 짓는다 — 볼 때 현재 언어로(lib/alert-i18n.ts). 한국어는 그대로.
+  const { alertText } = useAlertText()
   const [tanks, setTanks] = useState<Tank[]>([])
   const [cameras, setCameras] = useState<VisionCamera[]>([])
   const [configs, setConfigs] = useState<VisionAlertConfig[]>([])
@@ -347,7 +350,7 @@ export function VisionView() {
                       className={`w-4 h-4 mt-0.5 shrink-0 ${alert.severity === "danger" ? "text-red-500" : "text-amber-500"}`}
                     />
                     <div className="min-w-0">
-                      <p className="truncate">{alert.message}</p>
+                      <p className="truncate">{alertText(alert)}</p>
                       <p className="text-xs text-muted-foreground">{formatDateTime(alert.timestamp)}</p>
                     </div>
                   </div>

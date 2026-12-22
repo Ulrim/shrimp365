@@ -429,6 +429,57 @@ export async function getLatestWaterQuality(tankId: string, deviceId?: string | 
   return toWaterQuality(data)
 }
 
+/** 한 번의 조회에 넣는 수조 id 수(URL 길이). */
+const TANK_ID_CHUNK = 100
+/** 묶음 조회가 실패했을 때만 쓰는 수조별 조회의 상한(수조마다 조회 1회 — 폭주 방지). */
+const MAX_LAST_READING_FALLBACK = 24
+
+/**
+ * 수조별 **마지막 기록 시각**만 가볍게 읽는다 — 홈·대시보드·농장 화면이 "측정 전"과 "N분 전"을
+ * 가릴 때 쓴다(lib/device-offline.ts 의 tankFreshness).
+ *
+ * 돌려주는 값: 시각 문자열 = 기록 있음, `null` = 조회했지만 기록 없음(측정 전),
+ * **키 없음** = 조회하지 못함(모름 — 화면은 예전처럼 그린다). 모름을 null 로 뭉개면
+ * 조회가 한 번 실패했다고 멀쩡한 수조가 "측정 전"으로 바뀐다.
+ *
+ * 수조가 몇 개든 **묶음당 조회 1회**다: 수조에 측정 기록을 끼워 읽되(water_quality_readings.tank_id
+ * 외래키) 끼운 쪽을 최신순 1줄로 자른다. PostgREST 는 끼운 표의 order·limit 을 수조마다 따로
+ * 적용한다(idx_wqr_tank_recorded 를 탄다). 예전에는 수조마다 한 번씩 조회하고 24개에서 끊어서,
+ * 그 뒤 수조는 측정값이 없어도 "정상"으로 남았다.
+ */
+export async function getLastReadingTimes(tankIds: string[]): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {}
+  const failed: string[] = []
+  for (let i = 0; i < tankIds.length; i += TANK_ID_CHUNK) {
+    const ids = tankIds.slice(i, i + TANK_ID_CHUNK)
+    const { data, error } = await supabase
+      .from("tanks")
+      .select("id, water_quality_readings(recorded_at)")
+      .in("id", ids)
+      .order("recorded_at", { referencedTable: "water_quality_readings", ascending: false })
+      .limit(1, { referencedTable: "water_quality_readings" })
+    if (error) { failed.push(...ids); continue }
+    for (const row of (data ?? []) as { id: string; water_quality_readings: unknown }[]) {
+      // 끼운 쪽이 배열이 아니면(예상 밖 모양) "기록 없음"으로 단정하지 않고 모름으로 둔다.
+      if (!Array.isArray(row.water_quality_readings)) continue
+      const first = row.water_quality_readings[0] as { recorded_at?: string } | undefined
+      out[row.id] = first?.recorded_at ?? null
+    }
+  }
+  // 묶음 조회가 실패한 수조만 예전 방식(수조마다 1회)으로 읽는다. 상한을 넘는 몫은 모름으로 남는다.
+  await Promise.all(failed.slice(0, MAX_LAST_READING_FALLBACK).map(async id => {
+    const { data, error } = await supabase
+      .from("water_quality_readings")
+      .select("recorded_at")
+      .eq("tank_id", id)
+      .order("recorded_at", { ascending: false })
+      .limit(1)
+    if (error) return
+    out[id] = (data?.[0]?.recorded_at as string | undefined) ?? null
+  }))
+  return out
+}
+
 export async function insertWaterQuality(
   tankId: string,
   values: Omit<WaterQualityReading, "id" | "tank_id" | "created_at">
@@ -1084,6 +1135,27 @@ export async function getSensorDevicesForTanks(tankIds: string[]): Promise<Senso
 
   if (error) throw error
   return (data || []).map(toSensorDevice)
+}
+
+/** 수신 판정에 필요한 기기 칸만(lib/device-offline.ts 의 OfflineDevice 와 같은 모양). */
+export type DeviceSignal = Pick<SensorDevice, "id" | "tank_id" | "name" | "active" | "last_seen_at">
+
+/**
+ * 여러 수조의 기기를 **수신 판정에 필요한 칸만** 읽는다 — 홈·대시보드가 1분마다 다시 읽는 몫이다.
+ * getSensorDevicesForTanks 는 `*` 라 api_key(장비 비밀값)와 last_payload(원본 측정값)까지
+ * 내려받는다. "끊겼는가"를 가리는 데는 둘 다 필요 없다.
+ */
+export async function getDeviceSignalsForTanks(tankIds: string[]): Promise<DeviceSignal[]> {
+  const out: DeviceSignal[] = []
+  for (let i = 0; i < tankIds.length; i += TANK_ID_CHUNK) {
+    const { data, error } = await supabase
+      .from("sensor_devices")
+      .select("id, tank_id, name, active, last_seen_at")
+      .in("tank_id", tankIds.slice(i, i + TANK_ID_CHUNK))
+    if (error) throw error
+    out.push(...((data ?? []) as DeviceSignal[]))
+  }
+  return out
 }
 
 export async function createSensorDevice(values: {

@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { cn, formatDateTime } from "@/lib/utils"
 import { hasThresholdLine } from "@/lib/thresholds"
+import { isOfflineAlert } from "@/lib/device-offline"
 import { useAdminStats } from "@/components/admin/admin-stats"
 import { StatsLoading, LoadProblemView } from "@/components/admin/stats-status"
 
@@ -201,7 +202,7 @@ export function AdminOverviewView() {
                           그대로 쓴다 — 다른 세 화면은 types 의 Alert 라 non-null). 이름을
                           모르는 알림은 기준줄을 붙일지 판단할 근거가 없으므로 종전 조건과
                           같게 둔다 — value·threshold 가 둘 다 있으면 보여 준다. */}
-                      {(alert.parameter == null || hasThresholdLine(alert.parameter)) && alert.value != null && alert.threshold != null && (
+                      {(alert.parameter == null || hasThresholdLine(alert.parameter)) && !isOfflineAlert(alert.parameter) && alert.value != null && alert.threshold != null && (
                         <p className="text-xs text-muted-foreground mt-0.5">
                           측정값: <span className="text-foreground">{alert.value}</span> / 기준: {alert.threshold}
                         </p>

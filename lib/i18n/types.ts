@@ -1070,6 +1070,170 @@ export interface Dict {
     noTanksJournalMsg: string
     registerFarmCta: string
     saveFailed: string
+    // ── 단계 마법사 공용 (components/wizard/step-wizard.tsx 기본값) ──
+    wizOptional: string
+    wizYes: string
+    wizNo: string
+    /** 진행바 aria-label — `{{n}}` `{{total}}` */
+    wizStepAria: string
+    /** 입력 예시 — `{{v}}` */
+    example: string
+    // ── 양식 일지 입력 (components/record/journal-record-view.tsx) ──
+    jFeedType: string
+    jFeedingAmount: string
+    jFeedingTimes: string
+    jFeedingTimesUnit: string
+    jMortality: string
+    jMortalityUnit: string
+    jExchangeRate: string
+    jExchangeRateUnit: string
+    jExchangeRateHint: string
+    jDisinfection: string
+    jDisinfectionType: string
+    jDisinfectionTypePh: string
+    jMicrobialInput: string
+    jMicrobialType: string
+    jMicrobialAmount: string
+    jCheckAeration: string
+    jCheckFiltration: string
+    jCheckCirculation: string
+    jCheckFeeding: string
+    jNotes: string
+    jNotesPh: string
+    // ── 저장값 → 표시 라벨 (lib/record-option-labels.ts 가 읽는다. 저장값은 바꾸지 않는다) ──
+    optOther: string
+    /** 미생물제 제품 — `{{n}}` */
+    optCuliver: string
+    /** 진단 검사 항목 저장값 "총비브리오" 의 표시 라벨 */
+    optTotalVibrio: string
+    // ── 수질 기록 입력 (components/record/water-quality-record-view.tsx) ──
+    wqDoLabel: string
+    wqTempHint: string
+    wqSalinityHint: string
+    wqPhHint: string
+    wqDoHint: string
+    wqAmmoniaHint: string
+    wqNitriteHint: string
+    wqNitrateHint: string
+    wqAlkalinityHint: string
+    wqTurbidityHint: string
+  }
+  /** 알림 문구 번역(lib/alert-i18n.ts). 서버는 한국어 message 를 저장하고, 볼 때 이 틀로 다시 짓는다.
+   *  ko 값은 서버 문구와 글자 하나 다르지 않아야 한다(scripts/check-alert-i18n.mjs 가 확인). */
+  alertText: {
+    levelDanger: string
+    levelWarning: string
+    /** `{{label}}` `{{value}}` `{{level}}` `{{threshold}}` */
+    threshold: string
+    /** `{{value}}` `{{target}}` `{{tol}}` */
+    recipeEc: string
+    recipePh: string
+    flowStop: string
+    /** `{{label}}` `{{value}}` `{{kind}}` */
+    trend: string
+    trendSurge: string
+    trendDrift: string
+    trendDeviation: string
+    /** `{{name}}` `{{days}}` `{{date}}` */
+    missing: string
+    /** `{{name}}` `{{days}}` */
+    missingNever: string
+    /** `{{type}}` `{{t}}` `{{id}}` */
+    breakerCrit: string
+    breakerWarn: string
+    /** 기기 수신 끊김 — `{{name}}` `{{dur}}` */
+    offline: string
+    offlineNoName: string
+    durMin: string
+    durHour: string
+    durDay: string
+    /** 비전(개체수) — `{{name}}` `{{count}}` `{{th}}` */
+    visionLow: string
+    /** `{{name}}` `{{win}}` `{{avg}}` `{{count}}` `{{pct}}` */
+    visionDrop: string
+    /** 위에 더해 `{{do}}` */
+    visionCompound: string
+    visionSpike: string
+    visionOffline: string
+    /** 화면에서 판정하는 이상징후 — `{{label}}` `{{to}}` `{{ago}}` `{{from}}` `{{delta}}` */
+    anomSurge: string
+    /** `{{label}}` `{{days}}` `{{from}}` `{{to}}` */
+    anomDailyUp: string
+    anomDailyDown: string
+    /** `{{label}}` `{{value}}` `{{hours}}` `{{from}}` `{{to}}` */
+    anomDriftUp: string
+    anomDriftDown: string
+    /** `{{label}}` `{{value}}` `{{mean}}` */
+    anomDeviation: string
+    agoMin: string
+    agoHour: string
+    agoDay: string
+    // ── 항목 이름표(alerts.parameter 저장 키 → 화면 문구) ──
+    /** `{{label}}` */
+    paramTrend: string
+    paramMissing: string
+    paramFlowStop: string
+    paramOffline: string
+    /** `{{id}}` */
+    paramBreaker: string
+    paramCountDrop: string
+    paramCountSpike: string
+    paramCountLow: string
+    paramCameraOffline: string
+    paramCountDo: string
+  }
+  /** 로그인·가입·재설정 오류(lib/auth-errors.ts 의 코드 → 문구). */
+  authErrors: {
+    rateLimited: string
+    weakPassword: string
+    invalidEmail: string
+    samePassword: string
+    network: string
+    signupFailed: string
+    oauthFailed: string
+    passwordUpdateFailed: string
+    emailUpdateFailed: string
+    resendFailed: string
+    resetSendFailed: string
+    generic: string
+  }
+  /** 비밀번호 재설정·이메일 인증 화면에 박혀 있던 문구. */
+  authX: {
+    resetChecking: string
+    /** "링크가 유효하지 않으면 [여기]에서 다시 요청하세요." — 링크 앞·링크·뒤 세 조각 */
+    resetInvalidBefore: string
+    resetInvalidLink: string
+    resetInvalidAfter: string
+    showConfirm: string
+    hideConfirm: string
+    backToLogin: string
+    /** 인증 메일을 보낸 주소 — `{{email}}`. 뒤에 t.auth.verifyMsg 가 이어진다. */
+    verifyTo: string
+    verifyToFallback: string
+    verifyStepLogin: string
+    /** `{{n}}` 초 */
+    resendWait: string
+    resendWaitAria: string
+  }
+  /** 공용 UI 의 작은 문구(aria 등). */
+  uiX: {
+    opensNewTab: string
+    /** 새 버전 안내 띠(components/version-watcher.tsx) */
+    newVersion: string
+    reload: string
+  }
+  /** 기기 연결(코드 승인) 오류 — app/api/sensors/pair/claim 의 `code` → 문구. */
+  pairErrors: {
+    unauthorized: string
+    tooManyAttempts: string
+    invalidCode: string
+    tankRequired: string
+    serverNotConfigured: string
+    tankNotFound: string
+    codeNotFound: string
+    codeExpired: string
+    registerFailed: string
+    codeUsed: string
   }
   a11y: {
     unresolvedAlerts: string
@@ -1288,6 +1452,41 @@ export interface Dict {
     connecting: string
     connect: string
     connectFailed: string
+  }
+  /** 가입 직후 기기 연결 안내 — 등록 완료 화면·기기 없는 홈/대시보드·수조 고르기(상용화 점검표 B1). */
+  pairGuide: {
+    /** 큰 버튼. */
+    button: string
+    later: string
+    /** 등록 완료 화면 — 버튼 위 한 줄. */
+    doneLead: string
+    /** 6자리 코드가 어디서 나오는지 한 줄. */
+    codeHint: string
+    cardTitle: string
+    cardBody: string
+    dismissAria: string
+    /** 수조가 여럿일 때 — 어느 수조에 붙일지 고르는 창. */
+    chooseTitle: string
+    chooseDesc: string
+    noTanks: string
+  }
+  /** 측정값이 지금 값인지 — 수신 상태 표시(lib/device-offline.ts, 상용화 점검표 C1). 양식장·스마트팜 공용. */
+  freshness: {
+    pending: string
+    offline: string
+    /** `{{ago}}` = "42분 전" */
+    offlineAgo: string
+    /** 수기 기록만 쓰는 수조 — `{{ago}}` = "3시간 전" */
+    lastRecord: string
+    /** 홈 집계 줄 — `{{n}}` = 수조 수 */
+    pendingN: string
+    offlineN: string
+    /** 대시보드 최상단 — 끊김 알림만 있을 때의 중립 배너. `{{n}}` = 수조 수 */
+    bannerTitle: string
+    bannerHint: string
+    /** 배너 버튼 — 양식장·수조 관리(기기 목록)로 간다. */
+    bannerCta: string
+    pendingHint: string
   }
   weather: {
     title: string

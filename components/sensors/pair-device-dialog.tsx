@@ -10,6 +10,8 @@ import {
 } from "@/components/ui/dialog"
 import type { Tank } from "@/types"
 import { useT } from "@/lib/i18n-context"
+import { pairErrorText } from "@/lib/pair-errors"
+import { cn } from "@/lib/utils"
 
 type Result = { device_name: string; tank_name: string; serial: string | null }
 
@@ -21,10 +23,53 @@ type Result = { device_name: string; tank_name: string; serial: string | null }
  *
  * 버튼은 셸 강조색 토큰(`bg-brand`)을 따른다 — 새우 화면에서는 #1E40AF, 농업
  * 화면(/daumlabs)에서는 녹색. 새우·농업 농장 화면이 함께 쓰는 조각이라서다.
+ *
+ * 여는 버튼(trigger)은 세 가지다.
+ *  · `dashed`(기본) — 기기 목록 아래의 조용한 점선 버튼(기기가 이미 있을 때).
+ *  · `button` — 눈에 띄는 44px 버튼. 기기가 하나도 없는 수조 카드에 쓴다.
+ *  · `none`   — 버튼 없이 밖에서 연다(`open`·`onOpenChange`). 딥링크(/farms?pair=…)와, 기기 수에
+ *    따라 버튼 자리가 바뀌는 수조 카드가 쓴다(버튼은 아래 PairTriggerButton 으로 따로 그린다).
+ *
+ * ★ 이 창은 **연결에 성공한 뒤에도 떠 있어야 한다** — "연결 완료" 화면이 그 안에 있다.
+ *   onSuccess 가 부모의 기기 목록을 다시 읽히므로, 부모가 "기기 0대일 때만" 그리는 가지 안에
+ *   이 조각을 두면 성공하는 순간 통째로 사라진다. 가지 밖에 한 번만 둘 것.
  */
-export function PairDeviceDialog({ tank, onSuccess }: { tank: Tank; onSuccess: () => void }) {
+/** 연결창을 여는 버튼 — 창과 떨어진 자리에 그릴 때 쓴다(창은 `trigger="none"` 으로 밖에서 연다). */
+export function PairTriggerButton({ variant, className, ...props }: {
+  /** `button` = 눈에 띄는 44px(기기가 하나도 없을 때), `dashed` = 조용한 점선(추가 연결). */
+  variant: "dashed" | "button"
+} & React.ComponentProps<"button">) {
   const { t } = useT()
-  const [open, setOpen] = useState(false)
+  const prominent = variant === "button"
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        prominent
+          ? "w-full min-h-[44px] rounded-lg border border-brand-a40 bg-brand-a4 text-brand-fg hover:bg-brand hover:text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 px-3"
+          : "w-full text-xs text-muted-foreground hover:text-foreground border border-dashed border-border rounded-lg py-2 min-h-[36px] transition-colors flex items-center justify-center gap-1.5",
+        className,
+      )}
+    >
+      <Link2 className={prominent ? "w-4 h-4" : "w-3.5 h-3.5"} aria-hidden="true" />
+      {t.pairDevice.trigger}
+    </button>
+  )
+}
+
+export function PairDeviceDialog({ tank, onSuccess, trigger = "dashed", open: openProp, onOpenChange }: {
+  tank: Tank
+  onSuccess: () => void
+  trigger?: "dashed" | "button" | "none"
+  /** 넘기면 밖에서 여닫는다(제어형). 안 넘기면 여는 버튼이 스스로 여닫는다. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}) {
+  const { t } = useT()
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
+  const setOpen = (v: boolean) => { setOpenState(v); onOpenChange?.(v) }
   const [code, setCode] = useState("")
   const [name, setName] = useState("")
   const [saving, setSaving] = useState(false)
@@ -65,7 +110,8 @@ export function PairDeviceDialog({ tank, onSuccess }: { tank: Tank; onSuccess: (
         body: JSON.stringify({ code, tank_id: tank.id, name, ...(pos ?? {}) }),
       })
       const json = await res.json()
-      if (!res.ok) throw new Error(json?.error || `${t.pairDevice.connectFailed} (${res.status})`)
+      // 서버가 준 code 로 현재 언어 문구를 고른다. code 가 없으면 서버 문구(error) 그대로.
+      if (!res.ok) throw new Error(pairErrorText(t, json, `${t.pairDevice.connectFailed} (${res.status})`))
       setResult({ device_name: json.device_name, tank_name: json.tank_name, serial: json.serial ?? null })
       onSuccess()
     } catch (err) {
@@ -77,12 +123,11 @@ export function PairDeviceDialog({ tank, onSuccess }: { tank: Tank; onSuccess: (
 
   return (
     <Dialog open={open} onOpenChange={(v) => (v ? setOpen(true) : close())}>
-      <DialogTrigger asChild>
-        <button className="w-full text-xs text-muted-foreground hover:text-foreground border border-dashed border-border rounded-lg py-2 min-h-[36px] transition-colors flex items-center justify-center gap-1.5">
-          <Link2 className="w-3.5 h-3.5" />
-          {t.pairDevice.trigger}
-        </button>
-      </DialogTrigger>
+      {trigger !== "none" && (
+        <DialogTrigger asChild>
+          <PairTriggerButton variant={trigger} />
+        </DialogTrigger>
+      )}
 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -118,6 +163,8 @@ export function PairDeviceDialog({ tank, onSuccess }: { tank: Tank; onSuccess: (
           <form onSubmit={handleSubmit} className="space-y-4">
             <p className="text-xs text-muted-foreground leading-relaxed">
               {t.pairDevice.codeHelpBefore}<span className="text-foreground font-semibold">{t.pairDevice.codeDigits}</span>{t.pairDevice.codeHelpAfter}
+              {/* 코드가 어디서 나오는지 — 장비 화면의 버튼 이름을 그대로 적는다. */}
+              <span className="block mt-1">{t.pairGuide.codeHint}</span>
             </p>
 
             <div className="space-y-1.5">

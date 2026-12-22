@@ -1,10 +1,12 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useT } from "@/lib/i18n-context"
 
 const POLL_INTERVAL_MS = 60_000
 
 export function VersionWatcher() {
+  const { t } = useT()
   const initialBuildId = useRef<string | null>(null)
   const [updateAvailable, setUpdateAvailable] = useState(false)
 
@@ -45,12 +47,12 @@ export function VersionWatcher() {
 
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 px-4 py-3 bg-ocean-600 text-white rounded-xl shadow-2xl border border-ocean-400">
-      <span className="text-sm font-medium">새 버전이 배포되었습니다</span>
+      <span className="text-sm font-medium">{t.uiX.newVersion}</span>
       <button
         onClick={() => window.location.reload()}
         className="px-3 py-1 bg-white text-ocean-700 rounded-md text-sm font-bold hover:bg-ocean-50 transition-colors"
       >
-        새로고침
+        {t.uiX.reload}
       </button>
     </div>
   )

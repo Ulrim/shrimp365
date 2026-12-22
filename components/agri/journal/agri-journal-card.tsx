@@ -10,6 +10,7 @@ import type { ReactNode } from "react"
 import { User, Pencil, Trash2, FlaskConical, Repeat, RefreshCw, Beaker, ShieldCheck, Check, StickyNote } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useAgriT, useT } from "@/lib/i18n-context"
+import { agriJournalOptionLabel } from "@/lib/record-option-labels"
 import { cn } from "@/lib/utils"
 import type { JournalEntry } from "@/types"
 
@@ -26,7 +27,8 @@ interface AgriJournalCardProps {
 }
 
 export function AgriJournalCard({ entry, currentUserId, currentUserName, onEdit, onDelete }: AgriJournalCardProps) {
-  const { journal: j } = useAgriT()
+  // record 사전은 선택지(양액 종류·투입 자재) 저장값의 표시 라벨에만 쓴다.
+  const { journal: j, record: r } = useAgriT()
   const { t, locale } = useT()
   const dateLabel = journalDateLabel(entry.date, locale)
   const createdLabel = new Date(entry.created_at).toLocaleString(locale, {
@@ -85,7 +87,7 @@ export function AgriJournalCard({ entry, currentUserId, currentUserName, onEdit,
             {entry.water_exchange_rate}<Unit>%</Unit>
           </Tile>
           <Tile icon={<Beaker className="w-3.5 h-3.5" aria-hidden="true" />} iconClass="text-violet-500" label={j.tileInput} small>
-            {entry.microbial_input ? (entry.microbial_type || j.inputApplied) : j.inputNone}
+            {entry.microbial_input ? (entry.microbial_type ? agriJournalOptionLabel(entry.microbial_type, r) : j.inputApplied) : j.inputNone}
             {entry.microbial_input && entry.microbial_amount != null && entry.microbial_amount > 0 && (
               <Unit>{` ${entry.microbial_amount} kg`}</Unit>
             )}
@@ -94,7 +96,7 @@ export function AgriJournalCard({ entry, currentUserId, currentUserName, onEdit,
 
         <div className="text-xs text-foreground/80 bg-muted rounded-lg px-3 py-2 flex items-start gap-2">
           <span className="text-muted-foreground font-medium shrink-0">{j.nutrientLabel}:</span>
-          <span>{entry.feed_type}</span>
+          <span>{agriJournalOptionLabel(entry.feed_type, r)}</span>
         </div>
 
         {hasWorkLine && (

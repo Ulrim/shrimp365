@@ -9,7 +9,9 @@ import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
 import { formatDateTime } from "@/lib/utils"
 import { AGRI_PREFIX, isAgriPath } from "@/lib/agri-route"
-import { alertDisplayLabel, hasThresholdLine } from "@/lib/thresholds"
+import { hasThresholdLine } from "@/lib/thresholds"
+import { isOfflineAlert } from "@/lib/device-offline"
+import { useAlertText } from "@/lib/use-alert-text"
 import type { Alert } from "@/types"
 import type { AlertNotifyPermission } from "@/lib/use-alert-notifications"
 
@@ -41,6 +43,9 @@ const TYPE_BG: Record<Alert["type"], string> = {
 export function NotificationsPanel({ open, onClose, onCountChange, notifyPermission, notifyDeliverable = true, notifyPushActive = false, onEnableNotify }: NotificationsPanelProps) {
   const { user } = useAuth()
   const { t } = useT()
+  // 알림 문구·이름표는 서버가 한국어로 저장한다 — 볼 때 현재 언어로 바꾼다(lib/alert-i18n.ts).
+  // 한국어 화면에서는 저장된 문구·기존 이름표 그대로다.
+  const { alertText, alertParamLabel } = useAlertText()
   // "더 보기"는 지금 보는 화면의 축을 따른다 — 농업 화면이면 양액 관리로.
   const isAgri = isAgriPath(usePathname() ?? "")
   const router = useRouter()
@@ -211,15 +216,15 @@ export function NotificationsPanel({ open, onClose, onCountChange, notifyPermiss
                       // 함께 보여 주므로, 주소로 이름표를 정하면 새우 양식지의
                       // "수온"이 농업 주소에서 "양액 온도"로 뒤바뀐다.
                       <span className="text-xs text-muted-foreground shrink-0">
-                        {alertDisplayLabel(alert.parameter, alert.farm_type ?? "shrimp")}
+                        {alertParamLabel(alert.parameter, alert.farm_type ?? "shrimp")}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-foreground/80 leading-relaxed">{alert.message}</p>
+                  <p className="text-xs text-foreground/80 leading-relaxed">{alertText(alert)}</p>
                   {/* 넘어선 선이 없는 알림(입력 누락·추세)에는 이 줄을 붙이지 않는다.
                       조건은 lib/thresholds.ts 의 hasThresholdLine 하나로 모아 두었다 —
                       화면마다 적으면 한쪽만 고쳐져 어긋난다. */}
-                  {hasThresholdLine(alert.parameter) && alert.value != null && alert.threshold != null && (
+                  {hasThresholdLine(alert.parameter) && !isOfflineAlert(alert.parameter) && alert.value != null && alert.threshold != null && (
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {t.notif.measured}: <span className="text-foreground">{alert.value}</span> / {t.notif.threshold}: {alert.threshold}
                     </p>

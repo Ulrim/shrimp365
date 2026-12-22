@@ -12,6 +12,10 @@ import { Card, CardContent } from "@/components/ui/card"
 import { AgriPageHeader } from "@/components/agri/agri-page-header"
 import { AgriEmptyState } from "@/components/agri/agri-empty-state"
 import { FarmMap } from "@/components/farms/farm-map"
+import { PairDeepLink } from "@/components/sensors/pair-deeplink"
+import { useNow } from "@/lib/use-now"
+import { tankDisplayStatus } from "@/lib/device-offline"
+import { loadTankSignals, signalFreshness, NO_SIGNALS, type TankSignals } from "@/lib/tank-signals"
 import { useAuth } from "@/lib/auth-context"
 import { getAllTanks, getFarms } from "@/lib/db"
 import { useAgriT } from "@/lib/i18n-context"
@@ -57,6 +61,14 @@ export function AgriFarmsView() {
   const [latestVersion, setLatestVersion] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 딥링크 연결창(?pair=)에서 기기를 연결하면 올린다 — 베드 카드의 기기 목록이 다시 읽힌다.
+  const [deviceEpoch, setDeviceEpoch] = useState(0)
+  // 베드별 수신 신호(기기·마지막 기록 시각) — 카드가 "측정 전"·"수신 끊김"을 가린다.
+  const [signals, setSignals] = useState<TankSignals>(NO_SIGNALS)
+  // 카드에서 기기를 연결·끄기·삭제하면 올린다 — 신호를 다시 읽는다.
+  const [signalEpoch, setSignalEpoch] = useState(0)
+  // "N분 전"·끊김 판정의 기준 시각(1분마다 올라간다).
+  const now = useNow()
 
   // 첫 로드·다시 시도. 로딩 플래그는 다시 시도 버튼(이벤트)에서 올린다.
   useEffect(() => {
@@ -88,6 +100,17 @@ export function AgriFarmsView() {
   }, [])
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current) }, [])
+
+  // 수신 신호 — 베드 목록이 바뀌거나 기기가 바뀔 때 다시 읽는다. 테스트 계정은 고정 데이터라
+  // 읽지 않는다(모름 → 예전처럼 그린다). 실패해도 던지지 않는다(loadTankSignals).
+  useEffect(() => {
+    if (mock || tanks.length === 0) return
+    let alive = true
+    loadTankSignals(tanks.map(tk => tk.id)).then(sig => { if (alive) setSignals(sig) })
+    return () => { alive = false }
+  }, [tanks, mock, deviceEpoch, signalEpoch])
+  const freshnessOf = (tk: Tank) => signalFreshness(signals, tk.id, now)
+  const shownOf = (tk: Tank) => tankDisplayStatus(tk.status, freshnessOf(tk).state)
 
   const showToast = useCallback((message: string) => {
     setToast(message)
@@ -186,6 +209,7 @@ export function AgriFarmsView() {
                   tanks={tanks.filter(tk => tk.farm_id === farm.id)}
                   selected={selectedFarm?.id === farm.id}
                   onSelect={() => setSelectedFarmId(farm.id)}
+                  shownOf={shownOf}
                 />
               ))}
 
@@ -254,7 +278,15 @@ export function AgriFarmsView() {
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {selectedBeds.map(tank => (
-                      <BedCard key={tank.id} tank={tank} latestVersion={latestVersion} onChanged={msg => refresh(msg)} />
+                      <BedCard
+                        key={tank.id}
+                        tank={tank}
+                        latestVersion={latestVersion}
+                        onChanged={msg => refresh(msg)}
+                        deviceEpoch={deviceEpoch}
+                        freshness={freshnessOf(tank)}
+                        onDevicesChanged={() => setSignalEpoch(n => n + 1)}
+                      />
                     ))}
                   </div>
                 )}
@@ -263,6 +295,20 @@ export function AgriFarmsView() {
           </div>
         </>
       )}
+
+      {/* 딥링크(/daumlabs/farms?pair=…) — 등록 완료 화면·홈·모니터링의 "기기 연결" 버튼이 여기로 온다.
+          베드가 하나면 바로 연결창, 여럿이면 어느 베드인지 먼저 묻는다. */}
+      <PairDeepLink
+        tanks={tanks}
+        ready={!loading && !loadError}
+        labels={d.pairGuide}
+        farmNameOf={farms.length > 1 ? tk => farms.find(f => f.id === tk.farm_id)?.name : undefined}
+        onPaired={tk => {
+          // 연결한 베드가 보이게 그 농장을 고르고, 카드의 기기 목록을 다시 읽힌다.
+          setSelectedFarmId(tk.farm_id)
+          setDeviceEpoch(n => n + 1)
+        }}
+      />
 
       {/* 저장·삭제 결과 토스트 — 3초 뒤 사라진다. */}
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 sm:bottom-6 z-50 flex justify-center px-4">

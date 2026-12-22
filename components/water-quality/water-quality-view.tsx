@@ -21,18 +21,22 @@ import {
 import {
   Thermometer, Droplets, Wind, Waves, AlertTriangle,
   CheckCircle2, XCircle, AlertCircle, RefreshCw, Plus, Download, Wifi, Clock,
-  Maximize2, X, Gauge, Activity, TrendingUp, TrendingDown, ChevronRight,
+  Maximize2, X, Gauge, Activity, TrendingUp, TrendingDown, ChevronRight, WifiOff, CircleDashed,
 } from "lucide-react"
 import {
   detectTrendAnomalies, trendAnalyzableCount, anomalyCauses, thresholdAlertCauses,
-  alertDisplayLabel, hasThresholdLine, type TrendAnomaly,
+  hasThresholdLine, type TrendAnomaly,
 } from "@/lib/thresholds"
+import { useAlertText } from "@/lib/use-alert-text"
 import { exportToCsv } from "@/lib/export"
 import { formatDateTime } from "@/lib/utils"
 import type { Tank, WaterQualityReading, Alert, SensorDevice } from "@/types"
 import type { Dict, Locale } from "@/lib/i18n"
 import { useT } from "@/lib/i18n-context"
 import { useAutoRefresh, sinceLabel } from "@/lib/use-auto-refresh"
+import { useNow } from "@/lib/use-now"
+import { tankFreshness, isOfflineAlert, type Freshness } from "@/lib/device-offline"
+import { FreshnessBadge } from "@/components/sensors/freshness-badge"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -251,19 +255,25 @@ function deviceSeen(t: Dict, iso: string | null) {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function ReadingCard({ meta, reading }: { meta: ParamMeta; reading: WaterQualityReading }) {
+/** 수신이 끊긴 "정상" 값의 옷 — 초록 대신 중립색. 주의·위험 색은 남긴다(끊기기 직전의 신호). */
+const STALE_STYLES = { bg: "bg-muted/50 border-border", text: "text-muted-foreground", dot: "bg-muted-foreground/40", badge: "secondary" } as const
+
+function ReadingCard({ meta, reading, stale = false }: { meta: ParamMeta; reading: WaterQualityReading; stale?: boolean }) {
   const { t } = useT()
   const stdKey = meta.key as typeof STD_KEYS[number]
   const value = reading[meta.key] as number
   const status = getStatus(value, stdKey)
-  const styles = STATUS_STYLES[status]
+  // 수신이 끊긴 값을 초록 "정상"으로 그리지 않는다 — 몇 시간 전 값을 지금 값으로 읽게 된다.
+  const muted = stale && status === "정상"
+  const styles = muted ? STALE_STYLES : STATUS_STYLES[status]
   const std = WATER_QUALITY_STANDARDS[stdKey]
 
-  const statusLabel = status === "정상" ? t.dashboard.normal : status === "주의" ? t.dashboard.warning : t.dashboard.danger
+  const statusLabel = muted ? t.freshness.offline
+    : status === "정상" ? t.dashboard.normal : status === "주의" ? t.dashboard.warning : t.dashboard.danger
 
   return (
     <Card
-      className={`border min-w-0 overflow-hidden ${styles.bg} transition-all hover:brightness-110`}
+      className={`border min-w-0 overflow-hidden ${styles.bg} transition-all hover:brightness-110 ${stale ? "opacity-70" : ""}`}
       aria-label={`${meta.label}: ${value.toFixed(meta.key === "ph" || meta.key === "ammonia" || meta.key === "nitrite" ? 2 : 1)}${meta.unit} — ${t.waterQualityX.statusLabel}: ${statusLabel}`}
     >
       <CardContent className="p-4">
@@ -274,7 +284,7 @@ function ReadingCard({ meta, reading }: { meta: ParamMeta; reading: WaterQuality
           <div className="flex items-center gap-1.5">
             <span className={`w-2 h-2 rounded-full ${styles.dot} ${status !== "정상" ? "animate-pulse" : ""}`} aria-hidden="true" />
             <Badge
-              variant={styles.badge as "success" | "warning" | "danger"}
+              variant={styles.badge as "success" | "warning" | "danger" | "secondary"}
               aria-label={`${meta.label} ${t.waterQualityX.statusLabel}: ${statusLabel}`}
             >{statusLabel}</Badge>
           </div>
@@ -429,6 +439,9 @@ function OverviewChart({ chartData, fill = false, big = false }: { chartData: Re
 export function WaterQualityView() {
   const { user } = useAuth()
   const { t, locale } = useT()
+  // 알림·이상징후 문구는 한국어로 지어진다 — 볼 때 현재 언어로 바꾼다(lib/alert-i18n.ts).
+  // 한국어 화면에서는 원문 그대로다.
+  const { alertText, alertParamLabel: alertKeyLabel } = useAlertText()
   const PARAM_META: ParamMeta[] = useMemo(
     () => PARAM_DEFS.map(m => ({ ...m, label: paramLabel(t, m.key as string) })),
     [t],
@@ -473,7 +486,10 @@ export function WaterQualityView() {
   const [hours, setHours] = useState<24 | 72 | 168>(168)
 
   // Summary counts
-  const [summaryStatusCounts, setSummaryStatusCounts] = useState({ 정상: 0, 주의: 0, 위험: 0 })
+  // 측정전 — 측정값이 한 번도 없는 수조. 예전에는 "정상"으로 셌다(방금 만든 수조가 초록으로 떴다).
+  const [summaryStatusCounts, setSummaryStatusCounts] = useState({ 정상: 0, 주의: 0, 위험: 0, 측정전: 0 })
+  // "N분 전"·끊김 판정의 기준 시각. 1분마다 올라가 데이터가 안 와도 화면이 다시 그려진다.
+  const now = useNow()
 
   // Sensor devices for selected tank
   const [tankDevices, setTankDevices] = useState<SensorDevice[]>([])
@@ -607,13 +623,13 @@ export function WaterQualityView() {
   const computeSummary = useCallback(async (tankList: Tank[]) => {
     if (!tankList.length) return
     const mock = isTestAccount(user?.email)
-    const counts = { 정상: 0, 주의: 0, 위험: 0 }
+    const counts = { 정상: 0, 주의: 0, 위험: 0, 측정전: 0 }
 
     if (mock) {
       tankList.forEach(tank => {
         const mockReadings = MOCK_WATER_QUALITY[tank.id] ?? []
         const latestReading = mockReadings.length > 0 ? mockReadings[mockReadings.length - 1] : null
-        if (!latestReading) { if (tank.status !== "inactive") counts.정상++; return }
+        if (!latestReading) { if (tank.status !== "inactive") counts.측정전++; return }
         counts[deriveStatus(latestReading)]++
       })
       setSummaryStatusCounts(counts)
@@ -623,7 +639,7 @@ export function WaterQualityView() {
     await Promise.all(tankList.map(async (tank) => {
       try {
         const latestReading = await getLatestWaterQuality(tank.id)
-        if (!latestReading) { if (tank.status !== "inactive") counts.정상++; return }
+        if (!latestReading) { if (tank.status !== "inactive") counts.측정전++; return }
         counts[deriveStatus(latestReading)]++
       } catch {
         if (tank.status === "active")  counts.정상++
@@ -674,6 +690,15 @@ export function WaterQualityView() {
   }, [allReadings, activeDevices, compareParam, locale])
 
   const selectedTank = tanks.find(t => t.id === selectedTankId)
+
+  // 선택한 수조의 값이 "지금 값"인가(lib/device-offline.ts). 센서별 보기와 상관없이 수조 전체의
+  // 마지막 기록으로 본다. 조회 구간(최대 7일) 안에 기록이 없으면 그보다 전 기록이 있는지 모르므로
+  // "모름"으로 둔다 — 그때는 아래 빈 상태 안내가 대신 말한다. 데모 계정은 고정 데이터라 판정하지 않는다.
+  const lastReadingAt = allReadings.length ? allReadings[allReadings.length - 1].recorded_at : undefined
+  const freshness: Freshness = !selectedTankId || isLoading || isTestAccount(user?.email)
+    ? { state: "unknown", minutes: null, at: null }
+    : tankFreshness(lastReadingAt, tankDevices, now)
+  const stale = freshness.state === "offline"
 
   function handleRefresh() {
     setIsRefreshing(true)
@@ -750,6 +775,11 @@ export function WaterQualityView() {
             <span className="flex items-center gap-1.5 text-xs text-red-500">
               <XCircle className="w-3.5 h-3.5" />{t.dashboard.danger} {summaryStatusCounts.위험}
             </span>
+            {summaryStatusCounts.측정전 > 0 && (
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <CircleDashed className="w-3.5 h-3.5" />{t.freshness.pendingN.replace("{{n}}", String(summaryStatusCounts.측정전))}
+              </span>
+            )}
           </div>
 
           {/* Time range selector */}
@@ -869,12 +899,15 @@ export function WaterQualityView() {
             </div>
 
             <div className="flex flex-col items-end gap-1">
-              {tankDevices.filter(d => d.active).length > 0 && (
+              {/* 수신이 끊겼으면 초록 "자동수집" 칩을 달지 않는다 — 아래 회색 "수신 끊김" 배지가 대신한다. */}
+              {!stale && tankDevices.filter(d => d.active).length > 0 && (
                 <span className="flex items-center gap-1 text-xs text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-2.5 py-0.5">
                   <Wifi className="w-3 h-3" />
                   {t.waterQualityX.sensorAutoCollect.replace("{{n}}", String(tankDevices.filter(d => d.active).length))}
                 </span>
               )}
+              {/* 값이 언제 값인지 — "3분 전" / 회색 "수신 끊김 · 42분 전" / "마지막 기록 3시간 전". */}
+              <FreshnessBadge freshness={freshness} />
               {latest && (
                 <span className="text-xs text-muted-foreground">
                   {t.waterQualityX.latestMeasurement}: {formatDateTime(latest.recorded_at)}
@@ -902,22 +935,27 @@ export function WaterQualityView() {
                 <div
                   key={alert.id}
                   className={`flex items-start gap-3 p-4 rounded-xl border ${
-                    alert.type === "danger"
+                    // 수신 끊김은 수질 경보가 아니다 — 회색으로 구별한다.
+                    isOfflineAlert(alert.parameter) ? "bg-muted/50 border-border"
+                      : alert.type === "danger"
                       ? "bg-red-500/10 border-red-500/30"
                       : "bg-amber-500/10 border-amber-500/30"
                   }`}
                 >
-                  {alert.type === "danger"
+                  {isOfflineAlert(alert.parameter)
+                    ? <WifiOff className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+                    : alert.type === "danger"
                     ? <XCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
                     : <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />}
                   <div className="flex-1">
-                    <p className={`text-sm font-medium ${alert.type === "danger" ? "text-red-500" : "text-amber-500"}`}>
-                      {alert.message}
+                    <p className={`text-sm font-medium ${isOfflineAlert(alert.parameter) ? "text-foreground" : alert.type === "danger" ? "text-red-500" : "text-amber-500"}`}>
+                      {alertText(alert)}
                     </p>
                     {/* 넘어선 선이 없는 알림(입력 누락·추세)에는 측정값/기준 줄을
                         붙이지 않는다 — lib/thresholds.ts 의 hasThresholdLine 참고. */}
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {hasThresholdLine(alert.parameter) && (
+                      {/* 수신 끊김의 value·threshold 는 분(끊긴 시간/기준 30분)이다 — 수질 수치처럼 찍지 않는다. */}
+                      {hasThresholdLine(alert.parameter) && !isOfflineAlert(alert.parameter) && (
                         <>{t.waterQualityX.measured}: {alert.value} / {t.waterQualityX.threshold}: {alert.threshold} · </>
                       )}
                       {formatDateTime(alert.created_at)}
@@ -990,7 +1028,7 @@ export function WaterQualityView() {
                         </div>
                         {/* 본문은 기본 글자색으로 — 경고색 위에 경고색 글자를 얹으면
                             라이트 모드에서 대비가 2:1 대까지 떨어진다(WCAG AA 미달). */}
-                        <p className="text-sm text-foreground mt-1">{a.message}</p>
+                        <p className="text-sm text-foreground mt-1">{alertText(a)}</p>
                         <CauseCandidates causes={anomalyCauses(a)} label={t.anomaly.causes} />
                       </div>
                     </li>
@@ -1035,8 +1073,11 @@ export function WaterQualityView() {
                     const stdKey = meta.key as typeof STD_KEYS[number]
                     const value = latest[meta.key] as number
                     const status = getStatus(value, stdKey)
-                    const styles = STATUS_STYLES[status]
-                    const statusLabel = status === "정상" ? t.dashboard.normal : status === "주의" ? t.dashboard.warning : t.dashboard.danger
+                    // 수신이 끊긴 값은 초록 "정상"으로 그리지 않는다(ReadingCard 와 같은 규칙).
+                    const muted = stale && status === "정상"
+                    const styles = muted ? STALE_STYLES : STATUS_STYLES[status]
+                    const statusLabel = muted ? t.freshness.offline
+                      : status === "정상" ? t.dashboard.normal : status === "주의" ? t.dashboard.warning : t.dashboard.danger
                     return (
                                   <div
                         key={meta.key}
@@ -1060,7 +1101,7 @@ export function WaterQualityView() {
           {latest ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-3">
               {PARAM_META.map(meta => (
-                <ReadingCard key={meta.key} meta={meta} reading={latest} />
+                <ReadingCard key={meta.key} meta={meta} reading={latest} stale={stale} />
               ))}
             </div>
           ) : (
@@ -1352,36 +1393,42 @@ export function WaterQualityView() {
                 <div className="space-y-2">
                   {tankAlerts.map(alert => {
                     // alerts.parameter 는 저장 키다(프로필 무관) — 화면 문구는
-                    // 여기서 고른다(lib/thresholds.ts alertDisplayLabel).
+                    // 여기서 고른다(lib/alert-i18n.ts alertParamLabel — 한국어는 alertDisplayLabel 그대로).
                     const alertParamLabel = STD_KEYS.includes(alert.parameter as typeof STD_KEYS[number])
                       ? paramLabel(t, alert.parameter)
-                      : alertDisplayLabel(alert.parameter, "shrimp")
+                      : alertKeyLabel(alert.parameter, "shrimp")
                     const isDanger = alert.type === "danger"
+                    // 수신 끊김은 수질 경보가 아니다 — 회색으로 구별하고 주의/위험 배지를 달지 않는다.
+                    const isOffline = isOfflineAlert(alert.parameter)
                     return (
                       <div
                         key={alert.id}
                         className={`flex items-start gap-3 p-4 rounded-xl border ${
-                          isDanger ? "bg-red-500/5 border-red-500/20" : "bg-amber-500/5 border-amber-500/20"
+                          isOffline ? "bg-muted/50 border-border" : isDanger ? "bg-red-500/5 border-red-500/20" : "bg-amber-500/5 border-amber-500/20"
                         }`}
                       >
-                        {isDanger
+                        {isOffline
+                          ? <WifiOff className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+                          : isDanger
                           ? <XCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
                           : <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <p className={`text-sm font-semibold ${isDanger ? "text-red-500" : "text-amber-500"}`}>
-                              {alert.message}
+                            <p className={`text-sm font-semibold ${isOffline ? "text-foreground" : isDanger ? "text-red-500" : "text-amber-500"}`}>
+                              {alertText(alert)}
                             </p>
-                            <Badge variant={isDanger ? "danger" : "warning"}>
-                              {isDanger ? t.dashboard.danger : t.dashboard.warning}
-                            </Badge>
+                            {!isOffline && (
+                              <Badge variant={isDanger ? "danger" : "warning"}>
+                                {isDanger ? t.dashboard.danger : t.dashboard.warning}
+                              </Badge>
+                            )}
                           </div>
                           {/* 넘어선 선이 없는 알림(입력 누락·추세)에는 측정값/기준을
                               붙이지 않고 항목 이름만 남긴다 — 위 배너의 가드와 같은
                               조건(lib/thresholds.ts 의 hasThresholdLine)을 쓴다. */}
                           <p className="text-xs text-muted-foreground mt-1">
                             {t.waterQualityX.item}: {alertParamLabel}
-                            {hasThresholdLine(alert.parameter) && (
+                            {hasThresholdLine(alert.parameter) && !isOffline && (
                               <> · {t.waterQualityX.measured} {alert.value} → {t.waterQualityX.threshold} {alert.threshold}</>
                             )}
                           </p>

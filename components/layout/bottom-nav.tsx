@@ -229,7 +229,7 @@ export function BottomNav() {
                       {/* 새 탭으로 열리는 항목은 꺾쇠(이 앱 안에서 이동) 대신 그 사실을
                           아이콘으로 알린다 — 같은 모양이면 뒤로 가기가 되는 줄 안다. */}
                       {external ? (
-                        <ExternalLink className="w-4 h-4 text-muted-foreground" aria-label="새 탭에서 열림" />
+                        <ExternalLink className="w-4 h-4 text-muted-foreground" aria-label={t.uiX.opensNewTab} />
                       ) : (
                         <ChevronRight className="w-4 h-4 text-muted-foreground" />
                       )}

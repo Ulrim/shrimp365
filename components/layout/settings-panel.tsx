@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
+import { authErrorText } from "@/lib/auth-errors"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -147,7 +148,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
         setEmailMsg({ ok: true, text: t.settings.emailSent })
         setNewEmail("")
       } else {
-        setEmailMsg({ ok: false, text: result.error || t.settings.changeEmail })
+        setEmailMsg({ ok: false, text: authErrorText(t, result.code, t.authErrors.emailUpdateFailed) })
       }
     } catch {
       setEmailMsg({ ok: false, text: t.settings.changeEmail })
@@ -168,7 +169,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
         setPwMsg({ ok: true, text: t.settings.passwordChanged })
         setPw({ next: "", confirm: "" })
       } else {
-        setPwMsg({ ok: false, text: result.error || t.settings.changePassword })
+        setPwMsg({ ok: false, text: authErrorText(t, result.code, t.authErrors.passwordUpdateFailed) })
       }
     } catch {
       setPwMsg({ ok: false, text: t.settings.changePassword })
