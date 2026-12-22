@@ -123,7 +123,7 @@ try:
 except ImportError:  # pragma: no cover
     power_remote_mod = None
 
-VERSION = "1.11.1"
+VERSION = "1.11.2"
 
 #: 무선 센서 수집기가 쓰는 폴더(setup-wireless.sh). 서비스의 StateDirectory 아래라 읽고 쓸 수 있다.
 FIELD_DATA_DIR = "/var/lib/shrimp365/field/data"
@@ -3269,6 +3269,13 @@ def main() -> int:
 
     serial_no = board_serial()
     log.info("%s 센서 수집기 %s 시작 — 보드 %s, 센서 %s", LCD_BRAND, VERSION, serial_no, list(enabled))
+    # AMP판인데 [brand] 의 고객센터·앱 이름·포털 주소가 **모두** 비어 있으면 납품 준비가
+    # 덜 된 장비다 — [기기 연결] 에 "어디에 접속하라" 는 줄이 아예 없고 [기기 정보] 에
+    # 문의할 곳도 없다. 화면은 빈 줄을 숨길 뿐이라 눈에 띄지 않으므로 시작 로그에 남긴다
+    # (--once --dry-run 점검에서도 같은 줄이 뜬다).
+    if brand["edition"] == "amp" and webui_amp is not None and webui_amp.brand_unfilled(brand):
+        log.warning("AMP판인데 [brand] support_phone · app_name · pair_url 이 모두 비어 있습니다 — "
+                    "납품 전 [brand] 값을 채우세요 (%s, docs/amp/INSTALL-AMP.md)", args.config)
 
     if screen is not None:
         screen.show([LCD_BRAND.center(lcd_columns), "starting..."[:lcd_columns]])
@@ -4339,6 +4346,9 @@ def main() -> int:
         )
         state.update(serial=serial_no, linked=bool(auth["key"]), status="센서 확인 중",
                      status_code="checking",
+                     # 고객센터 번호 — 기본판 [연결 정보]·[기기 정보] 창이 적는다(비면 숨김).
+                     # AMP판 화면은 같은 값을 serve(brand=…) 로 받는다.
+                     support_phone=brand.get("support_phone", ""),
                      version=VERSION, ec_unit=ec_holder["unit"],
                      mrv_linked=bool(mrv_auth["key"]),
                      mrv_site_id=mrv_auth["site"] or None,
