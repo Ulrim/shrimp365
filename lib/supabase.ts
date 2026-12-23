@@ -135,6 +135,11 @@ export type DbSensorDevice = {
   update_status: "requested" | "downloading" | "applied" | "failed" | "rolled_back" | null
   update_message: string | null
   update_status_at: string | null
+  /** 장비 좌표(연결 때 또는 기기 카드의 [위치 기록]에서 휴대폰 위치로 기록).
+   *  sensor_device_location.sql 실행 전의 DB 에는 칸이 없어 값이 아예 오지 않는다. */
+  latitude?: number | null
+  longitude?: number | null
+  located_at?: string | null
   created_at: string
 }
 

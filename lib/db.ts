@@ -1075,6 +1075,9 @@ function toSensorDevice(d: DbSensorDevice): SensorDevice {
     update_status: d.update_status ?? null,
     update_message: d.update_message ?? null,
     update_status_at: d.update_status_at ?? null,
+    latitude: d.latitude ?? null,
+    longitude: d.longitude ?? null,
+    located_at: d.located_at ?? null,
     created_at: d.created_at,
   }
 }
@@ -1188,6 +1191,49 @@ export async function toggleSensorDevice(id: string, active: boolean): Promise<S
 
   if (error) throw error
   return toSensorDevice(data)
+}
+
+/** 장비 위치를 못 저장한 사유 — 화면 문구(사전 geo.save*)와 1:1 이다. */
+export type DeviceLocationFailure =
+  /** 위치 칸이 없는 DB(supabase/migrations/sensor_device_location.sql 실행 전). */
+  | "no_columns"
+  /** 고친 행이 없다 — 내 농장의 기기가 아니거나(RLS) 이미 지워진 기기. */
+  | "forbidden"
+  | "failed"
+
+/**
+ * 이미 연결된 기기의 위치를 기록한다(기기 카드의 [위치 기록]).
+ *
+ * 연결할 때 위치를 못 받은 기기(권한 거부·실내)와, 위치 기록이 생기기 전에 연결한 기기를
+ * 위한 길이다. toggleSensorDevice 와 같은 클라이언트 업데이트라 RLS(devices_all_own — 수조가
+ * 내 농장 것일 때만)가 그대로 걸린다. 바꾸는 칸은 좌표 둘과 기록 시각뿐이다.
+ *
+ * 실패 사유를 가려 돌려준다(던지지 않는다) — 사유마다 사람이 할 일이 달라서다.
+ */
+export async function setSensorDeviceLocation(
+  id: string, latitude: number, longitude: number,
+): Promise<{ ok: true; device: SensorDevice } | { ok: false; reason: DeviceLocationFailure }> {
+  // 범위를 벗어난 값은 DB 제약(sensor_devices_lat_range)에 걸리기 전에 여기서 막는다.
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+      || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return { ok: false, reason: "failed" }
+  }
+  const { data, error } = await supabase
+    .from("sensor_devices")
+    .update({ latitude, longitude, located_at: new Date().toISOString() })
+    .eq("id", id)
+    .select()
+    .maybeSingle()
+
+  if (error) {
+    // PGRST204 = 스키마 캐시에 그 칸이 없다, 42703 = 없는 칸. 문구로도 한 번 더 본다.
+    const missing = error.code === "PGRST204" || error.code === "42703"
+      || /latitude|longitude|located_at|schema cache/i.test(error.message || "")
+    return { ok: false, reason: missing ? "no_columns" : "failed" }
+  }
+  // 오류 없이 0행 — RLS 가 걸러 냈다(남의 기기·열람 전용 계정).
+  if (!data) return { ok: false, reason: "forbidden" }
+  return { ok: true, device: toSensorDevice(data) }
 }
 
 // ─────────────────────────────────────────────

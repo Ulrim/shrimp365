@@ -14,6 +14,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
 import { PairDeviceDialog } from "@/components/sensors/pair-device-dialog"
+import { DeviceLocationButton } from "@/components/sensors/device-location-button"
 import { useAuth } from "@/lib/auth-context"
 import { deleteSensorDevice, getSensorDevices, requestDeviceUpdate, toggleSensorDevice } from "@/lib/db"
 import { useAgriT, useT } from "@/lib/i18n-context"
@@ -64,10 +65,12 @@ function updateStatusLabel(d: AgriFarmsDict, status: SensorDevice["update_status
 
 // ─── 기기 한 줄 ───────────────────────────────────────────────────────────────
 
-function DeviceRow({ device, latest, onChanged, onDelete }: {
+function DeviceRow({ device, latest, onChanged, onLocated, onDelete }: {
   device: SensorDevice
   latest: string | null
   onChanged: (updated: SensorDevice) => void
+  /** 위치만 바뀌었을 때 — 목록의 그 행만 갈아 끼운다. */
+  onLocated: (updated: SensorDevice) => void
   onDelete: () => void
 }) {
   const { t } = useT()
@@ -182,6 +185,9 @@ function DeviceRow({ device, latest, onChanged, onDelete }: {
         </p>
       )}
       {error && <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">{error}</p>}
+      {/* 장비 위치 — 좌표가 없으면 [위치 기록] 버튼, 있으면 "위치 기록됨 · 다시 기록".
+          수신 상태와 무관한 변경이라 목록만 고친다(onLocated — 베드의 수신 상태는 다시 읽지 않는다). */}
+      <DeviceLocationButton device={device} onSaved={onLocated} />
     </li>
   )
 }
@@ -269,6 +275,7 @@ export function BedDeviceList({ tank, latestVersion, refreshKey = 0, onDevicesCh
               device={device}
               latest={latestVersion}
               onChanged={updated => { setDevices(prev => prev.map(dv => dv.id === updated.id ? updated : dv)); onDevicesChanged?.() }}
+              onLocated={updated => setDevices(prev => prev.map(dv => dv.id === updated.id ? updated : dv))}
               onDelete={() => setPendingDelete(device)}
             />
           ))}

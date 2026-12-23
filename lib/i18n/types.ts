@@ -1453,6 +1453,43 @@ export interface Dict {
     connect: string
     connectFailed: string
   }
+  /** 휴대폰 위치 — 연결 결과의 위치 기록 여부, 기기 카드의 [위치 기록], 농장 좌표의 "현재 위치로".
+   *  사유 코드(lib/geolocate.ts 의 GeoFailure)마다 한 줄씩이다. 농업 사전의 같은 섹션
+   *  (lib/i18n/agri/geo.ts)과 모양이 같아야 한다 — 공용 조각이 둘 중 하나를 그대로 받는다. */
+  geo: {
+    /** 농장 좌표 "현재 위치로"가 실패했을 때(사유별). */
+    errUnsupported: string
+    errDenied: string
+    errUnavailable: string
+    errTimeout: string
+    /** "연결 완료" 화면 — 위치가 기록됐을 때. */
+    pairLocated: string
+    /** "연결 완료" 화면 — 못 기록한 사유. 뒤에 pairLater 가 붙는다. */
+    pairDenied: string
+    pairUnavailable: string
+    pairTimeout: string
+    pairUnsupported: string
+    /** 위치는 받았는데 서버가 저장하지 못했다(위치 칸이 없는 DB). */
+    pairNotSaved: string
+    pairLater: string
+    /** 기기 카드 — 좌표가 없는 기기의 버튼. */
+    record: string
+    /** 기기 카드 — 좌표가 있는 기기. `recorded · rerecord` 로 붙여 쓴다. */
+    recorded: string
+    rerecord: string
+    /** {{name}} = 기기 이름. */
+    recordAria: string
+    confirmTitle: string
+    confirmBody: string
+    confirmAction: string
+    locating: string
+    saved: string
+    /** 위치 칸이 없는 DB(마이그레이션 전). */
+    saveNoColumns: string
+    /** 내 기기가 아니다(열람 전용 계정 등). */
+    saveForbidden: string
+    saveFailed: string
+  }
   /** 가입 직후 기기 연결 안내 — 등록 완료 화면·기기 없는 홈/대시보드·수조 고르기(상용화 점검표 B1). */
   pairGuide: {
     /** 큰 버튼. */

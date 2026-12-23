@@ -113,6 +113,7 @@ export async function POST(req: NextRequest) {
   let device: { id: string; name: string } | null = null
   let deviceError: { message?: string } | null = null
   let reusedExisting = false   // 재사용이면 경합 패배 시 지우면 안 된다(이력 보존)
+  let located = false          // 이번 연결에서 좌표를 실제로 저장했는가(응답으로 알려 준다)
 
   if (pairing.serial) {
     const { data: existing } = await admin
@@ -147,9 +148,11 @@ export async function POST(req: NextRequest) {
         : basePatch
 
       let res = await admin.from("sensor_devices").update(patch).eq("id", existing.id).select("id, name").single()
+      located = patch !== basePatch
       if (res.error && patch !== basePatch
           && /latitude|longitude|located_at|column|schema/i.test(res.error.message || "")) {
         res = await admin.from("sensor_devices").update(basePatch).eq("id", existing.id).select("id, name").single()
+        located = false
       }
       device = res.data
       deviceError = res.error
@@ -172,10 +175,12 @@ export async function POST(req: NextRequest) {
       : baseDevice
 
     let res = await admin.from("sensor_devices").insert(withLocation).select("id, name").single()
+    located = withLocation !== baseDevice
     if (res.error && withLocation !== baseDevice
         && /latitude|longitude|located_at|column|schema/i.test(res.error.message || "")) {
       console.warn("[sensors/pair/claim] 위치 컬럼 없음 — 좌표 없이 등록(마이그레이션 필요)")
       res = await admin.from("sensor_devices").insert(baseDevice).select("id, name").single()
+      located = false
     }
     device = res.data
     deviceError = res.error
@@ -214,5 +219,8 @@ export async function POST(req: NextRequest) {
     device_name: device.name,
     tank_name: tank.name,
     serial: pairing.serial,
+    // 이번 연결에서 장비 좌표를 **실제로 저장했는가**. 좌표가 안 왔거나, 위치 칸이 없는 DB 라
+    // 좌표를 빼고 저장했으면 false — 화면이 "위치가 기록되었습니다"를 사실대로 말하게 한다.
+    located,
   })
 }

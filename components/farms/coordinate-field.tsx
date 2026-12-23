@@ -4,10 +4,14 @@ import { useState } from "react"
 import { MapPin, LocateFixed, Loader2, ExternalLink, AlertTriangle } from "lucide-react"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
+import { locate } from "@/lib/geolocate"
+import { useT } from "@/lib/i18n-context"
+import { geoErrorText } from "@/lib/use-geo-labels"
 
 /** 좌표 입력의 문구. 새우 화면은 넘기지 않아 기본값(기존 한국어 그대로)을 쓰고,
  *  농업 화면(components/agri)은 농업 사전(4개 언어)에서 읽어 넘긴다.
- *  오류 문구(권한 거부 등)와 위·경도 바뀜 경고는 아직 공용 한국어다. */
+ *  "현재 위치로"가 실패했을 때의 사유 문구(err*)는 사전에서 온다 — 기본은 새우 사전의 geo,
+ *  농업 화면은 농업 사전의 geo 를 넘긴다. 위·경도 바뀜 경고와 입력칸 안내는 아직 공용 한국어다. */
 export type CoordinateFieldLabels = {
   /** 라벨. 기본 "좌표". */
   title: string
@@ -21,9 +25,14 @@ export type CoordinateFieldLabels = {
   hint: string
   /** 지도 확인 링크. 기본 "지도에서 이 위치 확인". */
   openMap: string
+  /** "현재 위치로" 실패 사유(lib/geolocate.ts 의 GeoFailure). 기본은 새우 사전 geo.err*. */
+  errUnsupported: string
+  errDenied: string
+  errUnavailable: string
+  errTimeout: string
 }
 
-const DEFAULT_LABELS: CoordinateFieldLabels = {
+const DEFAULT_LABELS: Omit<CoordinateFieldLabels, "errUnsupported" | "errDenied" | "errUnavailable" | "errTimeout"> = {
   title: "좌표",
   optional: "(선택)",
   useCurrent: "현재 위치로",
@@ -51,39 +60,27 @@ export function CoordinateField({
   /** 문구 덮어쓰기(부분). 넘기지 않은 키는 기본값(새우 문구) 그대로. */
   labels?: Partial<CoordinateFieldLabels>
 }) {
-  const L: CoordinateFieldLabels = { ...DEFAULT_LABELS, ...labels }
+  const { t } = useT()
+  const L: CoordinateFieldLabels = {
+    ...DEFAULT_LABELS,
+    errUnsupported: t.geo.errUnsupported,
+    errDenied: t.geo.errDenied,
+    errUnavailable: t.geo.errUnavailable,
+    errTimeout: t.geo.errTimeout,
+    ...labels,
+  }
   const [locating, setLocating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const useCurrentPosition = () => {
+  const useCurrentPosition = async () => {
     setError(null)
-    if (!navigator.geolocation) {
-      setError("이 브라우저는 위치 기능을 지원하지 않습니다.")
-      return
-    }
     setLocating(true)
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        setLocating(false)
-        onChange(
-          Math.round(pos.coords.latitude * 1e6) / 1e6,
-          Math.round(pos.coords.longitude * 1e6) / 1e6,
-        )
-      },
-      err => {
-        setLocating(false)
-        // 사유를 정확히 알려 준다. "실패" 만 뜨면 뭘 고쳐야 할지 알 수 없다.
-        setError(
-          err.code === err.PERMISSION_DENIED
-            ? "위치 권한이 거부되었습니다. 브라우저 주소창의 자물쇠에서 허용해 주세요."
-            : err.code === err.POSITION_UNAVAILABLE
-              ? "위치를 확인할 수 없습니다. 실내라면 창가나 야외에서 다시 시도해 보세요."
-              : "위치 확인이 오래 걸립니다. 다시 시도해 주세요.",
-        )
-      },
-      // 양식장은 한 번만 정하는 값이라 조금 기다려도 정확한 편이 낫다.
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    )
+    // 위치 획득은 기기 연결·[위치 기록]과 같은 헬퍼를 쓴다(lib/geolocate.ts — 사유 코드 반환).
+    // 농장 좌표는 한 번 정하면 오래 쓰므로 넉넉히 기다리고(15초), 잡아 둔 옛 위치는 쓰지 않는다.
+    const pos = await locate({ timeoutMs: 15_000, maximumAgeMs: 0 })
+    setLocating(false)
+    if (pos.ok) onChange(pos.latitude, pos.longitude)
+    else setError(geoErrorText(L, pos.reason))
   }
 
   const num = (v: string): number | null => {

@@ -50,6 +50,7 @@ import { formatDate, computeCycleDay } from "@/lib/utils"
 import type { SensorDevice } from "@/types"
 import type { Dict } from "@/lib/i18n"
 import { PairDeviceDialog, PairTriggerButton } from "@/components/sensors/pair-device-dialog"
+import { DeviceLocationButton } from "@/components/sensors/device-location-button"
 import { PairDeepLink } from "@/components/sensors/pair-deeplink"
 import { FreshnessBadge } from "@/components/sensors/freshness-badge"
 import { useNow } from "@/lib/use-now"
@@ -1063,6 +1064,11 @@ function DeviceSection({ tank, refreshKey = 0, onDevicesChanged }: {
                 </div>
                 </div>
                 <DeviceIdentity device={device} />
+                {/* 장비 위치 — 좌표가 없으면 [위치 기록] 버튼, 있으면 "위치 기록됨 · 다시 기록". */}
+                <DeviceLocationButton
+                  device={device}
+                  onSaved={updated => setDevices(prev => prev.map(d => d.id === updated.id ? updated : d))}
+                />
                 <DeviceUpdate device={device} latest={latest} onChanged={loadDevices} />
               </div>
             ))

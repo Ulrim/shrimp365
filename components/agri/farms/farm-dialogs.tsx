@@ -54,7 +54,7 @@ function FarmFormFields({ idPrefix, form, setForm, coords, setCoords, nameError 
   setCoords: (c: Coords) => void
   nameError: string | null
 }) {
-  const { farms: d } = useAgriT()
+  const { farms: d, geo: g } = useAgriT()
   return (
     <>
       <div className="space-y-1.5">
@@ -114,6 +114,11 @@ function FarmFormFields({ idPrefix, form, setForm, coords, setCoords, nameError 
           locating: d.coordsLocating,
           hint: d.coordsHint,
           openMap: d.coordsOpenMap,
+          // "현재 위치로" 실패 사유 — 농업 사전의 geo(4개 언어).
+          errUnsupported: g.errUnsupported,
+          errDenied: g.errDenied,
+          errUnavailable: g.errUnavailable,
+          errTimeout: g.errTimeout,
         }}
       />
     </>
