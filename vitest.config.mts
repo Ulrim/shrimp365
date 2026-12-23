@@ -15,6 +15,10 @@ export default defineConfig({
       },
       {
         extends: true,
+        test: { name: "agri", include: ["tests/agri/**/*.test.ts"] },
+      },
+      {
+        extends: true,
         test: {
           name: "db",
           include: ["tests/work/db/**/*.test.ts"],

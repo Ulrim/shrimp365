@@ -16,6 +16,7 @@ import { agriFarms, type AgriFarmsDict } from "./farms"
 import { agriOpenfield, type AgriOpenfieldDict } from "./openfield"
 import { agriEnvironment, type AgriEnvironmentDict } from "./environment"
 import { agriForecast, type AgriForecastDict } from "./forecast"
+import { agriSensorImport, type AgriSensorImportDict } from "./sensor-import"
 
 export interface AgriDict {
   common: AgriCommonDict
@@ -32,6 +33,8 @@ export interface AgriDict {
   environment: AgriEnvironmentDict
   /** 수요 예측·발주 입력·홈 예측 카드 — lib/agri-forecast */
   forecast: AgriForecastDict
+  /** 센서 측정 파일 가져오기 — lib/agri-sensor-import.ts */
+  sensorImport: AgriSensorImportDict
 }
 
 export function agriDict(locale: Locale): AgriDict {
@@ -47,5 +50,6 @@ export function agriDict(locale: Locale): AgriDict {
     openfield: agriOpenfield[locale],
     environment: agriEnvironment[locale],
     forecast: agriForecast[locale],
+    sensorImport: agriSensorImport[locale],
   }
 }
