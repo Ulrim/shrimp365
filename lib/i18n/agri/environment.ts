@@ -60,7 +60,7 @@ export const agriEnvironment: Record<Locale, AgriEnvironmentDict> = {
     param: {
       air_temp: "기온", canopy_temp: "초관부 온도", humidity: "습도", soil_moisture: "토양수분", soil_temp: "지온",
       wind_speed: "풍속", wind_gust: "돌풍", wind_dir: "풍향", rain_day: "오늘 강수",
-      rain_rate: "강우강도", solar: "일사", uv_index: "자외선", pressure: "기압",
+      rain_rate: "강우강도", solar: "일사", ppfd: "광량(PPFD)", uv_index: "자외선", pressure: "기압",
     },
     airTempHint: "2m 기온 센서가 없으면 지상 10cm 초관부 온도입니다.",
     updated: "{{ago}} 수신",
@@ -81,7 +81,7 @@ export const agriEnvironment: Record<Locale, AgriEnvironmentDict> = {
     param: {
       air_temp: "Air temp", canopy_temp: "Canopy temp", humidity: "Humidity", soil_moisture: "Soil moisture", soil_temp: "Soil temp",
       wind_speed: "Wind", wind_gust: "Gust", wind_dir: "Wind dir.", rain_day: "Rain today",
-      rain_rate: "Rain rate", solar: "Solar", uv_index: "UV", pressure: "Pressure",
+      rain_rate: "Rain rate", solar: "Solar", ppfd: "Light (PPFD)", uv_index: "UV", pressure: "Pressure",
     },
     airTempHint: "Without a 2 m air sensor this is canopy temperature at 10 cm.",
     updated: "updated {{ago}}",
@@ -102,7 +102,7 @@ export const agriEnvironment: Record<Locale, AgriEnvironmentDict> = {
     param: {
       air_temp: "Nhiệt độ KK", canopy_temp: "Nhiệt độ tán", humidity: "Độ ẩm", soil_moisture: "Độ ẩm đất", soil_temp: "Nhiệt độ đất",
       wind_speed: "Gió", wind_gust: "Gió giật", wind_dir: "Hướng gió", rain_day: "Mưa hôm nay",
-      rain_rate: "Cường độ mưa", solar: "Bức xạ", uv_index: "UV", pressure: "Áp suất",
+      rain_rate: "Cường độ mưa", solar: "Bức xạ", ppfd: "Ánh sáng (PPFD)", uv_index: "UV", pressure: "Áp suất",
     },
     airTempHint: "Nếu không có cảm biến 2 m, đây là nhiệt độ tán ở 10 cm.",
     updated: "cập nhật {{ago}}",
@@ -123,7 +123,7 @@ export const agriEnvironment: Record<Locale, AgriEnvironmentDict> = {
     param: {
       air_temp: "Suhu udara", canopy_temp: "Suhu kanopi", humidity: "Kelembapan", soil_moisture: "Kelembapan tanah", soil_temp: "Suhu tanah",
       wind_speed: "Angin", wind_gust: "Hembusan", wind_dir: "Arah angin", rain_day: "Hujan hari ini",
-      rain_rate: "Intensitas hujan", solar: "Radiasi", uv_index: "UV", pressure: "Tekanan",
+      rain_rate: "Intensitas hujan", solar: "Radiasi", ppfd: "Cahaya (PPFD)", uv_index: "UV", pressure: "Tekanan",
     },
     airTempHint: "Tanpa sensor 2 m, ini suhu kanopi pada 10 cm.",
     updated: "diperbarui {{ago}}",

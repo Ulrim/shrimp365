@@ -75,6 +75,7 @@ export type DbWaterQuality = {
   rain_day?: number | null
   rain_rate?: number | null
   solar?: number | null
+  ppfd?: number | null
   uv_index?: number | null
   pressure?: number | null
   recorded_at: string

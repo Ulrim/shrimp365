@@ -111,6 +111,8 @@ export interface WaterQualityReading {
   uv_index?: number | null
   /** 해면기압, hPa */
   pressure?: number | null
+  /** 광합성 유효광량(PPFD), μmol/m²/s — ppfd.sql */
+  ppfd?: number | null
   recorded_at: string
   created_at: string
 }

@@ -39,6 +39,7 @@ ORDER=(
   canopy_temp
   wq_series_year
   wq_series_nonzero
+  ppfd
   push_subscriptions
 )
 

@@ -1,0 +1,16 @@
+{
+  "farm365_url": "https://www.shrimp365.kr",
+  "interval_s": 60,
+  "devices": {
+    "bed1": { "key_env": "FARM365_KEY_BED1", "metrics": ["ppfd"] },
+    "bed2": { "key_env": "FARM365_KEY_BED2", "metrics": ["ppfd"] },
+    "bed3": { "key_env": "FARM365_KEY_BED3", "metrics": ["ppfd"] },
+    "bed4": { "key_env": "FARM365_KEY_BED4", "metrics": ["ppfd"] },
+    "loop": { "key_env": "FARM365_KEY_TANK", "metrics": ["flow"] },
+    "tank": { "key_env": "FARM365_KEY_TANK", "metrics": ["water_temp"] }
+  },
+  "live": {
+    "_note": "센서 토픽 이름은 아라온실 공식 규격을 받은 뒤 채운다. 아래는 자리표시자다.",
+    "topics": ["(확인 필요)/sensor/topic"]
+  }
+}
