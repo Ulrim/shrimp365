@@ -17,6 +17,7 @@ import { agriOpenfield, type AgriOpenfieldDict } from "./openfield"
 import { agriEnvironment, type AgriEnvironmentDict } from "./environment"
 import { agriForecast, type AgriForecastDict } from "./forecast"
 import { agriSensorImport, type AgriSensorImportDict } from "./sensor-import"
+import { agriDli, type AgriDliDict } from "./dli"
 
 export interface AgriDict {
   common: AgriCommonDict
@@ -35,6 +36,8 @@ export interface AgriDict {
   forecast: AgriForecastDict
   /** 센서 측정 파일 가져오기 — lib/agri-sensor-import.ts */
   sensorImport: AgriSensorImportDict
+  /** 일적산광량(DLI) 카드 — lib/agri-dli.ts */
+  dli: AgriDliDict
 }
 
 export function agriDict(locale: Locale): AgriDict {
@@ -51,5 +54,6 @@ export function agriDict(locale: Locale): AgriDict {
     environment: agriEnvironment[locale],
     forecast: agriForecast[locale],
     sensorImport: agriSensorImport[locale],
+    dli: agriDli[locale],
   }
 }

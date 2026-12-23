@@ -351,6 +351,17 @@ export async function getPowerControl(tankId: string): Promise<ControlStateRow[]
   return (data || []) as ControlStateRow[]
 }
 
+/** 일적산광량(DLI)용 광량 — 최근 8일을 30분 구간 평균으로(lib/agri-dli.ts).
+ *  p_hours 192 / p_max_points 384 → 구간 1,800초. 한국 0시가 구간 경계에 맞는다(UTC 시각 경계와 같다).
+ *  wq_series 가 없거나 ppfd 칸 전(ppfd.sql 미실행)이면 빈 목록. */
+export async function getPpfdSeries(tankId: string): Promise<{ recorded_at: string; ppfd: number | null }[]> {
+  const { data, error } = await supabase.rpc("wq_series", { p_tank: tankId, p_hours: 192, p_device: null, p_max_points: 384 })
+  if (error || !Array.isArray(data)) return []
+  return (data as { recorded_at: string; ppfd?: number | null }[])
+    .filter(r => typeof r.ppfd === "number")
+    .map(r => ({ recorded_at: r.recorded_at, ppfd: r.ppfd as number }))
+}
+
 /** 베드의 센서별 환경 값 기록(최근 hours 시간, 오래된 것부터). 없거나 env_sensors.sql 전이면 [].
  *  env_sensors 칸은 wq_series 가 돌려주지 않는다(구간 평균으로 묶을 수 없다) — 따로 읽는다.
  *  장비가 5분마다 올리므로 24시간이 288줄이다. API 상한(1,000행) 때문에 최신 순으로 받아 뒤집는다. */

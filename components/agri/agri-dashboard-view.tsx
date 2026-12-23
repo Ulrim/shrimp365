@@ -27,6 +27,7 @@ import { StatCard } from "@/components/agri/dashboard/stat-card"
 import { BedCard } from "@/components/agri/dashboard/bed-card"
 import { DpTrendCard } from "@/components/agri/dashboard/dp-trend-card"
 import { EnvironmentCard } from "@/components/agri/dashboard/environment-card"
+import { DliCard } from "@/components/agri/dashboard/dli-card"
 import { PowerCard } from "@/components/power/power-card"
 import { IrrigationCard } from "@/components/irrigation/irrigation-card"
 import { RecentAlerts } from "@/components/agri/dashboard/recent-alerts"
@@ -343,6 +344,9 @@ export function AgriDashboardView() {
 
       {/* 환경·기상 — 장비가 지그비·기상센서 값을 올린 베드만. 없으면 카드가 그려지지 않는다 */}
       {selectedTank && featureOn("env", on) && <EnvironmentCard readings={visibleWq} tankId={selectedTank.id} tankName={selectedTank.name} now={now} mock={mock} />}
+
+      {/* 일적산광량 — 광량(PPFD) 값이 있는 베드만. 없으면 카드가 그려지지 않는다 */}
+      {selectedTank && featureOn("env", on) && <DliCard tankId={selectedTank.id} tankName={selectedTank.name} now={now} mock={mock} />}
 
       {/* 전력 — 장비가 분전반 회로 값을 올린 베드만. 없으면 카드가 그려지지 않는다 */}
       {selectedTank && featureOn("power", on) && <PowerCard tankId={selectedTank.id} tankName={selectedTank.name} now={now} mock={mock} />}
