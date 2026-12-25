@@ -638,7 +638,7 @@ export const MOCK_INVENTORY_TRANSACTIONS: InventoryTransaction[] = [
 // 무엇을 하는 곳인지 알 수 있어 따로 둔다. 시각은 부르는 순간(now) 기준으로 만든다 —
 // 고정 문자열이면 "정상" 기기가 며칠 전 수신으로 보인다.
 import type { FarmIntegration, HeartbeatView } from "@/lib/integration-status"
-import type { ServiceRequest, ServiceRequestMessage } from "@/lib/support"
+import type { FarmerServiceRequest, ServiceRequestMessage } from "@/lib/support"
 
 export const MOCK_AGRI_FARM = { id: "mock-agri-farm-1", name: "예시 스마트팜" }
 
@@ -655,7 +655,9 @@ function mockHeartbeat(now: number, over: Partial<HeartbeatView> = {}): Heartbea
   }
 }
 
-/** 기기 4대(정상 · 늦어짐+못 보낸 값 · 끊김+설정 오류 · 아직 안 들어옴)와 사건 5건. */
+/** 기기 4대(정상 · 늦어짐+못 보낸 값 · 끊김인데 연동기는 켜져 있음+설정 오류 · 아직 안 들어옴)와 사건 5건.
+ *  실제 응답과 같은 모양으로 둔다 — 사건의 device_name 은 기기 등록 이름이고(베드 이름이 아니다),
+ *  주기를 모르는 기기의 expected_24h 는 0 이다. */
 export function mockAgriIntegration(now: number): FarmIntegration {
   return {
     farm_id: MOCK_AGRI_FARM.id,
@@ -666,47 +668,50 @@ export function mockAgriIntegration(now: number): FarmIntegration {
       {
         device_id: "mock-link-1", device_name: "araon-bed-1", tank_id: "mock-bed-1", tank_name: "1번 베드",
         state: "ok", last_seen_at: minutesBefore(now, 1), last_reading_at: minutesBefore(now, 1),
-        readings_24h: 1432, expected_24h: 1440, heartbeat: mockHeartbeat(now), warnings: [],
+        readings_24h: 1432, expected_24h: 1440, interval_s: 60, interval_source: "reported", bridge_alive: true,
+        heartbeat: mockHeartbeat(now, { detail: { interval_s: 60 } }), warnings: [],
       },
       {
         device_id: "mock-link-2", device_name: "araon-bed-2", tank_id: "mock-bed-2", tank_name: "2번 베드",
         state: "delayed", last_seen_at: minutesBefore(now, 14), last_reading_at: minutesBefore(now, 14),
-        readings_24h: 1251, expected_24h: 1440,
-        heartbeat: mockHeartbeat(now, { outbox_pending: 13, outbox_oldest_at: minutesBefore(now, 13), last_sent_at: minutesBefore(now, 14) }),
+        readings_24h: 1251, expected_24h: 1440, interval_s: 60, interval_source: "reported", bridge_alive: true,
+        heartbeat: mockHeartbeat(now, { detail: { interval_s: 60 }, outbox_pending: 13, outbox_oldest_at: minutesBefore(now, 13), last_sent_at: minutesBefore(now, 14) }),
         warnings: ["backlog"],
       },
       {
         device_id: "mock-link-3", device_name: "araon-bed-3", tank_id: "mock-bed-3", tank_name: "3번 베드",
         state: "offline", last_seen_at: minutesBefore(now, 60 * 3 + 20), last_reading_at: minutesBefore(now, 60 * 3 + 20),
-        readings_24h: 1238, expected_24h: 1440,
+        readings_24h: 1238, expected_24h: 1440, interval_s: 60, interval_source: "observed", bridge_alive: true,
         heartbeat: mockHeartbeat(now, { config_ok: false, reported_at: minutesBefore(now, 4), last_sent_at: minutesBefore(now, 60 * 3 + 20) }),
-        warnings: ["config_error"],
+        warnings: ["no_data", "config_error"],
       },
       {
         device_id: "mock-link-4", device_name: "araon-bed-4", tank_id: "mock-bed-4", tank_name: "육묘 베드",
         state: "never", last_seen_at: null, last_reading_at: null,
-        readings_24h: 0, expected_24h: 1440, heartbeat: null, warnings: [],
+        readings_24h: 0, expected_24h: 0, interval_s: null, interval_source: null, bridge_alive: null,
+        heartbeat: null, warnings: [],
       },
     ],
     events: [
-      { kind: "config_error", device_id: "mock-link-3", device_name: "3번 베드", detail: null, created_at: minutesBefore(now, 60 * 3 + 15) },
-      { kind: "offline", device_id: "mock-link-3", device_name: "3번 베드", detail: null, created_at: minutesBefore(now, 60 * 2 + 50) },
-      { kind: "recovered", device_id: "mock-link-2", device_name: "2번 베드", detail: null, created_at: minutesBefore(now, 60 * 26) },
-      { kind: "offline", device_id: "mock-link-2", device_name: "2번 베드", detail: null, created_at: minutesBefore(now, 60 * 27) },
-      { kind: "restart", device_id: "mock-link-1", device_name: "1번 베드", detail: null, created_at: minutesBefore(now, 60 * 24 * 6) },
+      { kind: "config_error", device_id: "mock-link-3", device_name: "araon-bed-3", detail: null, created_at: minutesBefore(now, 60 * 3 + 15) },
+      { kind: "offline", device_id: "mock-link-3", device_name: "araon-bed-3", detail: null, created_at: minutesBefore(now, 60 * 2 + 50) },
+      { kind: "recovered", device_id: "mock-link-2", device_name: "araon-bed-2", detail: null, created_at: minutesBefore(now, 60 * 26) },
+      { kind: "offline", device_id: "mock-link-2", device_name: "araon-bed-2", detail: null, created_at: minutesBefore(now, 60 * 27) },
+      { kind: "restart", device_id: "mock-link-1", device_name: "araon-bed-1", detail: null, created_at: minutesBefore(now, 60 * 24 * 6) },
     ],
     tablesMissing: false,
   }
 }
 
+/** 농가가 서버에서 받는 것과 같은 칸만 둔다 — 담당자·우선순위·첫 응답 시각은 운영자 쪽 칸이다. */
 export interface MockSupportThread {
-  request: Omit<ServiceRequest, "user_id">
+  request: FarmerServiceRequest
   messages: Pick<ServiceRequestMessage, "id" | "author_role" | "body" | "created_at">[]
 }
 
-/** 요청 3건(답변 필요 · 확인 중 · 해결됨)과 각 대화. */
+/** 요청 3건(답변 필요 · 확인 중 · 해결됨)과 각 대화. 상태 기록(system)은 서버처럼 코드로 둔다. */
 export function mockSupportRequests(now: number): MockSupportThread[] {
-  const base = { farm_id: MOCK_AGRI_FARM.id, contact: null, priority: "normal" as const, assignee: null }
+  const base = { farm_id: MOCK_AGRI_FARM.id, contact: null }
   return [
     {
       request: {
@@ -715,7 +720,7 @@ export function mockSupportRequests(now: number): MockSupportThread[] {
         body: "오늘 아침 7시쯤부터 3번 베드의 EC와 물 온도가 화면에 안 올라옵니다. 온실 장비 화면에서는 값이 보입니다.",
         diagnostics: { attached: true },
         created_at: minutesBefore(now, 60 * 3), updated_at: minutesBefore(now, 40),
-        first_response_at: minutesBefore(now, 40), resolved_at: null,
+        resolved_at: null, closed_at: null,
       },
       messages: [
         { id: "mock-msg-31", author_role: "operator", created_at: minutesBefore(now, 40),
@@ -729,12 +734,12 @@ export function mockSupportRequests(now: number): MockSupportThread[] {
         body: "손으로 재면 6.1인데 화면에는 9.3으로 나옵니다. 사흘째 같습니다.",
         diagnostics: { attached: true },
         created_at: minutesBefore(now, 60 * 30), updated_at: minutesBefore(now, 60 * 5),
-        first_response_at: minutesBefore(now, 60 * 28), resolved_at: null,
+        resolved_at: null, closed_at: null,
       },
       messages: [
         { id: "mock-msg-21", author_role: "operator", created_at: minutesBefore(now, 60 * 28),
           body: "센서 보정값이 초기화된 것으로 보입니다. 보정 용액으로 다시 맞춘 뒤 값을 알려 주시겠어요?" },
-        { id: "mock-msg-22", author_role: "system", created_at: minutesBefore(now, 60 * 28), body: "상태가 '확인 중'으로 바뀌었습니다." },
+        { id: "mock-msg-22", author_role: "system", created_at: minutesBefore(now, 60 * 28), body: "status:open:in_progress" },
         { id: "mock-msg-23", author_role: "farmer", created_at: minutesBefore(now, 60 * 5),
           body: "보정했습니다. pH 7 용액에서 7.02, pH 4 용액에서 4.05가 나옵니다." },
       ],
@@ -746,13 +751,13 @@ export function mockSupportRequests(now: number): MockSupportThread[] {
         body: "다음 달에 육묘 베드를 늘립니다. 기기를 추가하려면 어떻게 해야 하나요?",
         diagnostics: {},
         created_at: minutesBefore(now, 60 * 24 * 9), updated_at: minutesBefore(now, 60 * 24 * 7),
-        first_response_at: minutesBefore(now, 60 * 24 * 9 - 90), resolved_at: minutesBefore(now, 60 * 24 * 7),
+        resolved_at: minutesBefore(now, 60 * 24 * 7), closed_at: minutesBefore(now, 60 * 24 * 7),
       },
       messages: [
         { id: "mock-msg-11", author_role: "operator", created_at: minutesBefore(now, 60 * 24 * 9 - 90),
           body: "농장·기기 관리에서 베드를 먼저 만드신 뒤 '기기 연결'을 누르면 됩니다. 설치 날짜를 알려 주시면 그날 원격으로 함께 확인해 드리겠습니다." },
         { id: "mock-msg-12", author_role: "farmer", created_at: minutesBefore(now, 60 * 24 * 7 - 30), body: "연결했습니다. 감사합니다." },
-        { id: "mock-msg-13", author_role: "system", created_at: minutesBefore(now, 60 * 24 * 7), body: "상태가 '해결됨'으로 바뀌었습니다." },
+        { id: "mock-msg-13", author_role: "system", created_at: minutesBefore(now, 60 * 24 * 7), body: "status:in_progress:resolved" },
       ],
     },
   ]

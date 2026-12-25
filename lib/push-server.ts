@@ -2,6 +2,7 @@ import webpush from "web-push"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { SUPER_ADMIN_EMAIL } from "@/lib/control-auth"
 import { createAdminClient } from "@/lib/supabase-server"
+import { truncateText } from "@/lib/integration-status"
 
 // 웹푸시 발송 — **서버 전용**.
 //
@@ -192,7 +193,7 @@ export async function pushToUsers(db: SupabaseClient, userIds: readonly string[]
     const { data: subs, error } = await db.from("push_subscriptions").select("endpoint, p256dh, auth").in("user_id", ids)
     if (error || !subs || subs.length === 0) return
 
-    const payload = JSON.stringify({ title: push.title, body: push.body.slice(0, 160), url: push.url, tag: push.tag })
+    const payload = JSON.stringify({ title: push.title, body: truncateText(push.body, 160), url: push.url, tag: push.tag })
     const expired: string[] = []
     const delivered: string[] = []
     await Promise.all((subs as { endpoint: string; p256dh: string; auth: string }[]).map(async (sub) => {
@@ -224,20 +225,36 @@ export async function pushToUsers(db: SupabaseClient, userIds: readonly string[]
   }
 }
 
-/** 운영자 계정들 — profiles.role = 'admin' 과 총 관리자(이메일로 찾는다). 실패하면 찾은 데까지만. */
+/** 운영자 목록을 기억해 두는 시간. 운영자가 바뀌어도 이 시간 뒤에는 반영된다. */
+const OPERATOR_CACHE_MS = 5 * 60_000
+let operatorCache: { ids: string[]; at: number } | null = null
+
+/**
+ * 운영자 계정들 — profiles.role = 'admin' 과 총 관리자(이메일로 찾는다). 실패하면 찾은 데까지만.
+ *
+ * 결과를 5분 동안 기억한다. 푸시 한 번마다 가입자 목록(auth.admin.listUsers 1000명)을 읽으면
+ * A/S 요청·답글이 몰릴 때 관리 API 를 그만큼 두드리게 된다. 한 명도 못 찾은 결과는 기억하지 않는다.
+ */
 export async function operatorUserIds(db: SupabaseClient): Promise<string[]> {
+  const now = Date.now()
+  if (operatorCache && now - operatorCache.at < OPERATOR_CACHE_MS) return [...operatorCache.ids]
   const ids = new Set<string>()
+  let complete = true
   try {
-    const { data } = await db.from("profiles").select("id").eq("role", "admin").limit(200)
+    const { data, error } = await db.from("profiles").select("id").eq("role", "admin").limit(200)
+    if (error) complete = false
     for (const p of data ?? []) ids.add(p.id as string)
-  } catch { /* 아래 총 관리자만이라도 */ }
+  } catch { complete = false /* 아래 총 관리자만이라도 */ }
   try {
     // 이메일로 한 명을 찾는 API 가 없어 목록에서 고른다. 가입자가 1000명을 넘으면 뒷쪽은 못 찾는다.
     const target = SUPER_ADMIN_EMAIL.trim().toLowerCase()
-    const { data } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 })
+    const { data, error } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 })
+    if (error) complete = false
     const owner = data?.users.find(u => (u.email ?? "").trim().toLowerCase() === target)
     if (owner) ids.add(owner.id)
-  } catch { /* 총 관리자를 못 찾아도 admin 들에게는 간다 */ }
+  } catch { complete = false /* 총 관리자를 못 찾아도 admin 들에게는 간다 */ }
+  // 읽다가 실패한 결과는 기억하지 않는다 — 일부만 찾은 목록이 5분 동안 굳지 않게.
+  if (complete && ids.size > 0) operatorCache = { ids: [...ids], at: now }
   return [...ids]
 }
 

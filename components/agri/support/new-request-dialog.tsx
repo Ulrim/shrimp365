@@ -12,9 +12,8 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { useAgriT } from "@/lib/i18n-context"
-import { AgriApiError } from "@/components/agri/forecast/forecast-api"
 import { CTA_CLS, DIALOG_CLS, FIELD_ERROR_CLS, INPUT_CLS, LABEL_CLS, fill } from "@/components/agri/farms/form-styles"
-import { SUPPORT_CATEGORIES, SUPPORT_LIMITS, createRequest, type TicketCategory } from "./support-api"
+import { SUPPORT_CATEGORIES, SUPPORT_LIMITS, createRequest, supportErrorText, type TicketCategory } from "./support-api"
 
 interface NewRequestDialogProps {
   open: boolean
@@ -26,8 +25,18 @@ interface NewRequestDialogProps {
   onCreated: (created: { id: string; ticket_no: number }) => void
 }
 
+/** 쓰던 글 — 대화창 밖(부모)에 둔다. */
+interface Draft { category: TicketCategory | null; title: string; body: string; contact: string }
+const EMPTY_DRAFT: Draft = { category: null, title: "", body: "", contact: "" }
+
 export function NewRequestDialog({ open, onOpenChange, farmId, initialCategory, mock, onCreated }: NewRequestDialogProps) {
   const { support: s } = useAgriT()
+  // 대화창은 닫히면 안쪽이 통째로 내려간다. 휴대폰에서 바깥을 잘못 건드리거나 Esc·X 로 닫혀도
+  // 길게 쓴 글이 사라지지 않게 글은 여기서 들고 있다. 농장을 바꾸면 그 농장 글이 아니므로 버린다.
+  const [saved, setSaved] = useState<{ farmId: string; draft: Draft } | null>(null)
+  const draft = saved?.farmId === farmId ? saved.draft : EMPTY_DRAFT
+  const setDraft = (patch: Partial<Draft>) =>
+    setSaved(prev => ({ farmId, draft: { ...(prev?.farmId === farmId ? prev.draft : EMPTY_DRAFT), ...patch } }))
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={cn(DIALOG_CLS, "sm:max-w-lg max-h-[85dvh] overflow-y-auto")}>
@@ -35,9 +44,10 @@ export function NewRequestDialog({ open, onOpenChange, farmId, initialCategory, 
           <DialogTitle>{s.form.dialogTitle}</DialogTitle>
           <DialogDescription className="sr-only">{s.subtitle}</DialogDescription>
         </DialogHeader>
-        {/* 닫으면 내용이 사라지고, 다시 열면 빈 폼으로 시작한다. */}
-        {open && <FormBody farmId={farmId} initialCategory={initialCategory ?? null} mock={mock}
-          onCancel={() => onOpenChange(false)} onCreated={onCreated} />}
+        {/* 바깥을 건드리거나 Esc·X 로 닫혔다 다시 열어도 쓰던 글이 남는다. 보냈거나 '취소'를 눌렀을 때만 비운다. */}
+        {open && <FormBody farmId={farmId} mock={mock}
+          draft={{ ...draft, category: draft.category ?? initialCategory ?? null }} onDraft={setDraft}
+          onCancel={() => { setSaved(null); onOpenChange(false) }} onCreated={c => { setSaved(null); onCreated(c) }} />}
       </DialogContent>
     </Dialog>
   )
@@ -45,19 +55,21 @@ export function NewRequestDialog({ open, onOpenChange, farmId, initialCategory, 
 
 type Field = "category" | "title" | "body" | "contact"
 
-function FormBody({ farmId, initialCategory, mock, onCancel, onCreated }: {
+function FormBody({ farmId, mock, draft, onDraft, onCancel, onCreated }: {
   farmId: string
-  initialCategory: TicketCategory | null
   mock: boolean
+  draft: Draft
+  onDraft: (patch: Partial<Draft>) => void
   onCancel: () => void
   onCreated: (created: { id: string; ticket_no: number }) => void
 }) {
   const { support: s } = useAgriT()
   const f = s.form
-  const [category, setCategory] = useState<TicketCategory | null>(initialCategory)
-  const [title, setTitle] = useState("")
-  const [body, setBody] = useState("")
-  const [contact, setContact] = useState("")
+  const { category, title, body, contact } = draft
+  const setCategory = (v: TicketCategory) => onDraft({ category: v })
+  const setTitle = (v: string) => onDraft({ title: v })
+  const setBody = (v: string) => onDraft({ body: v })
+  const setContact = (v: string) => onDraft({ contact: v })
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -107,12 +119,8 @@ function FormBody({ farmId, initialCategory, mock, onCancel, onCreated }: {
     try {
       onCreated(await createRequest({ farm_id: farmId, category, title, body, contact }, mock))
     } catch (e) {
-      const status = e instanceof AgriApiError ? e.status : 0
-      setFormError(
-        status === 409 || status === 429 ? s.limitReached
-          : status === 400 && e instanceof AgriApiError && e.message ? e.message
-            : f.failed,
-      )
+      // 서버 문구(한국어)를 그대로 내지 않는다 — 코드로 사전에서 고른다.
+      setFormError(supportErrorText(e, s))
       setBusy(false)
     }
   }
@@ -173,7 +181,7 @@ function FormBody({ farmId, initialCategory, mock, onCancel, onCreated }: {
 
       <div className="space-y-1.5">
         <Label htmlFor="sr-contact" className={LABEL_CLS}>{f.contact}</Label>
-        <Input id="sr-contact" ref={contactRef} value={contact} inputMode="tel" autoComplete="tel"
+        <Input id="sr-contact" ref={contactRef} value={contact} autoComplete="tel"
           onChange={e => { setContact(e.target.value); clear("contact") }}
           aria-invalid={errors.contact ? true : undefined} aria-describedby={errors.contact ? "sr-contact-err sr-contact-help" : "sr-contact-help"}
           className={cn(INPUT_CLS, "min-h-[44px] text-base sm:text-sm")} />

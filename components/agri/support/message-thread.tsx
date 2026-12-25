@@ -6,7 +6,7 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { Headset, StickyNote, User } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { seoulTime, type SupportMessage } from "./support-api"
+import { threadTime, type SupportMessage } from "./support-api"
 
 export interface MessageThreadLabels {
   aria: string
@@ -22,12 +22,14 @@ export interface MessageThreadLabels {
 interface MessageThreadProps {
   messages: readonly SupportMessage[]
   labels: MessageThreadLabels
+  /** 상태 기록(author_role = system)의 글 — 서버는 코드를 저장하므로 보는 사람의 말로 풀어 넘긴다. */
+  systemText: (body: string) => string
   /** 첫 글(요청 본문) 아래에 붙이는 한 줄 — 진단 첨부 안내 등. */
   firstNote?: ReactNode
   className?: string
 }
 
-export function MessageThread({ messages, labels, firstNote, className }: MessageThreadProps) {
+export function MessageThread({ messages, labels, systemText, firstNote, className }: MessageThreadProps) {
   const endRef = useRef<HTMLLIElement>(null)
   const seen = useRef(messages.length)
 
@@ -47,7 +49,7 @@ export function MessageThread({ messages, labels, firstNote, className }: Messag
           return (
             <li key={m.id} className="text-center text-xs text-muted-foreground break-words px-2">
               <span className="sr-only">{labels.system}: </span>
-              {m.body} · <time dateTime={m.created_at} className="tabular-nums">{seoulTime(m.created_at)}</time>
+              {systemText(m.body)} · <time dateTime={m.created_at} className="tabular-nums">{threadTime(m.created_at)}</time>
             </li>
           )
         }
@@ -67,7 +69,7 @@ export function MessageThread({ messages, labels, firstNote, className }: Messag
                   {operator ? labels.operator : labels.farmer}{internal && labels.internal ? ` · ${labels.internal}` : ""}
                 </span>
               </p>
-              <time dateTime={m.created_at} className="text-xs text-muted-foreground tabular-nums shrink-0">{seoulTime(m.created_at)}</time>
+              <time dateTime={m.created_at} className="text-xs text-muted-foreground tabular-nums shrink-0">{threadTime(m.created_at)}</time>
             </div>
             <p className="text-sm text-foreground whitespace-pre-wrap break-words">{m.body}</p>
             {i === 0 && firstNote}

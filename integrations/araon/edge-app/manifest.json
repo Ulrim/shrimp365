@@ -1,8 +1,8 @@
 {
   "name": "ai.culiver.farm365",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "title": "Farm365 연동",
-  "description": "시설 상태(광량·순환 유량·양액 수온)를 Farm365 로 보냅니다. 읽기 전용이며 장치를 제어하지 않습니다. 설정 화면에서 주소·기기 키·시설코드를 넣고 연결을 시험합니다.",
+  "description": "시설 상태(광량·순환 유량·양액 수온)를 Farm365 로 보냅니다. 읽기 전용이며 장치를 제어하지 않습니다. 설정 화면에서 주소·시설코드를 넣고, Farm365 에 6자리 코드를 입력해 기기를 연결한 뒤 시험합니다.",
   "icon": "assets/icon.svg",
   "main": "index.html",
   "runtime": "node.js",
@@ -58,6 +58,30 @@
               "ai.culiver.farm365"
             ],
             "description": "Farm365 연결 시험"
+          }
+        },
+        "pair/start": {
+          "POST": {
+            "callers": [
+              "ai.culiver.farm365"
+            ],
+            "description": "Farm365 와 코드로 연결 시작(코드와 남은 시간만 돌려준다)"
+          }
+        },
+        "pair/status": {
+          "GET": {
+            "callers": [
+              "ai.culiver.farm365"
+            ],
+            "description": "코드로 연결 진행 상태"
+          }
+        },
+        "pair/cancel": {
+          "POST": {
+            "callers": [
+              "ai.culiver.farm365"
+            ],
+            "description": "코드로 연결 취소·안내 닫기"
           }
         },
         "diagnostics": {

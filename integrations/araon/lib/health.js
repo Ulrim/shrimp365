@@ -5,15 +5,21 @@ const fs = require('node:fs');
 const { VERSION, AGENT } = require('./version');
 const { atomicWrite } = require('./config-store');
 const { maskSecrets } = require('./logger');
+const { monotonic } = require('./backoff');
+const { SERVER_AHEAD_TOLERANCE_MS } = require('./sender');
 
 const CLOCK_SKEW_WARN_S = 120;
 const iso = ms => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
 class Health {
-  /** @param {{file?:string|null, now?:()=>number, mask?:(s:string)=>string}} [o] */
-  constructor({ file = null, now = () => Date.now(), mask = s => maskSecrets(s) } = {}) {
+  /**
+   * @param {{file?:string|null, now?:()=>number, mono?:()=>number, mask?:(s:string)=>string}} [o]
+   *   mono = 쉬는 시간(gates)을 재는 단조 시계. 화면에 보일 retry_at 만 벽시계로 옮긴다.
+   */
+  constructor({ file = null, now = () => Date.now(), mono = monotonic, mask = s => maskSecrets(s) } = {}) {
     this.file = file;
     this.now = now;
+    this.mono = mono;
     this.mask = mask;
     this.startedAt = now();
     this.config = { ok: false, error: '아직 설정을 읽지 않았습니다.' };
@@ -49,7 +55,12 @@ class Health {
   noteSent(keyEnv, atMs = this.now()) {
     this.sent.count++;
     this.sent.lastAt = atMs;
-    this.key(keyEnv).last_sent_at = iso(atMs);
+    const k = this.key(keyEnv);
+    k.last_sent_at = iso(atMs);
+    // Farm365 가 이 키로 줄을 받았다 — 앞선 하트비트의 401·403 은 지난 일이다(다음 하트비트까지 5분을
+    // '키 거절'로 남겨 두면 멀쩡한 키를 바꾸게 만든다).
+    if (k.heartbeat_status === 401 || k.heartbeat_status === 403) k.heartbeat_status = null;
+    k.inactive = false;
   }
   noteError(message, keyEnv = null) {
     const e = { at: iso(this.now()), message: this.mask(message).slice(0, 300) };
@@ -74,24 +85,31 @@ class Health {
    */
   snapshot({ outbox = null, gates = null, mapping = null, hasKey = () => false, live = null, sampler = null, pipeline = null, connected = null } = {}) {
     const nowMs = this.now();
-    let stats = { pending: 0, oldest_at: null, byKey: new Map() };
-    if (outbox) { try { stats = outbox.stats(); } catch (e) { this.noteError(`outbox 를 읽지 못했습니다: ${e.message}`); } }
+    const monoMs = this.mono();
+    let stats = { pending: 0, oldest_at: null, ahead: 0, ahead_oldest_at: null, byKey: new Map() };
+    // Farm365 시계(하트비트로 잰 차이를 뺀 것)보다 허용 범위를 넘어 앞선 줄 — 장비 시계가 앞서 있을 때 쌓인 줄이다.
+    const serverNow = nowMs - (Number.isFinite(this.clock.skew_s) ? this.clock.skew_s * 1000 : 0);
+    if (outbox) { try { stats = outbox.stats(serverNow + SERVER_AHEAD_TOLERANCE_MS); } catch (e) { this.noteError(`outbox 를 읽지 못했습니다: ${e.message}`); } }
     const names = new Set(mapping ? [...mapping.devices.values()].map(d => d.keyEnv) : []);
     for (const k of stats.byKey.keys()) names.add(k);
     const keys = [...names].sort().map(name => {
       const k = this.key(name);
       const g = gates ? gates.get(name) : null;
-      const waiting = g && g.until > nowMs;
+      const waiting = g && g.until > monoMs;
       const has = !!hasKey(name);
       let state = 'ok';
       if (!has) state = 'missing';
+      // 꺼 둔 기기(하트비트의 active:false, 또는 측정값 401 '비활성화된 기기') — 키 거절보다 먼저 본다. 키를 바꿀 일이 아니다.
+      else if (k.inactive === true) state = 'inactive';
       else if ((g && g.kind === 'auth') || k.heartbeat_status === 401 || k.heartbeat_status === 403) state = 'key_rejected';
       else if (waiting) state = 'retrying';
-      const q = stats.byKey.get(name) || { pending: 0, oldest_at: null };
+      const q = stats.byKey.get(name) || { pending: 0, oldest_at: null, ahead: 0 };
       return {
-        key_env: name, has_key: has, state, pending: q.pending, oldest_at: q.oldest_at,
-        retry_at: waiting ? iso(g.until) : null, failures: g ? g.failures : 0, last_status: g ? g.status : null,
+        key_env: name, has_key: has, state, pending: q.pending, oldest_at: q.oldest_at, ahead: q.ahead || 0,
+        retry_at: waiting ? iso(nowMs + (g.until - monoMs)) : null, failures: g ? g.failures : 0, last_status: g ? g.status : null,
         last_sent_at: k.last_sent_at, last_error: k.last_error, heartbeat_at: k.heartbeat_at, clock_skew_s: k.clock_skew_s,
+        // 하트비트 답이 '꺼 둔 기기'라고 했다(Farm365 에서 다시 켜야 한다 — 키를 바꿀 일이 아니다).
+        inactive: k.inactive === true,
       };
     });
     const skew = this.clock.skew_s;
@@ -101,7 +119,13 @@ class Health {
       config_ok: this.config.ok, config_error: this.config.error,
       farm365_url: mapping ? mapping.url : null,
       connected,
-      outbox: { pending: stats.pending, oldest_at: stats.oldest_at, dropped: this.base.dropped + (outbox ? outbox.droppedCount : 0) },
+      outbox: {
+        pending: stats.pending, oldest_at: stats.oldest_at, dropped: this.base.dropped + (outbox ? outbox.droppedCount : 0),
+        // 이미 보낸 시각에 뒤늦게 온 항목(보내지 못함) — 이번 실행에서 센 수.
+        late: outbox ? outbox.lateCount || 0 : 0,
+        // 측정 시각이 Farm365 시계보다 5분 넘게 앞선 줄(수와 그중 가장 이른 시각). 10분 안에 보내거나, 더 앞선 줄은 바로 보낸다.
+        ahead: { count: stats.ahead || 0, oldest_at: stats.ahead_oldest_at || null },
+      },
       rejected: { count: this.base.rejected + (outbox ? outbox.rejectedCount : 0) },
       sent: { count: this.sent.count, last_at: iso(this.sent.lastAt) },
       last_error: this.lastError ? { at: this.lastError.at, message: this.lastError.message, key_env: this.lastError.key_env } : null,

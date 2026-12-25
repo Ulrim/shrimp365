@@ -117,7 +117,7 @@ components/agri/integration/
 
 1. `AgriPageHeader` — `icon={Cable}`, `actions` = 농장 `Select`(농장이 2개 이상일 때만) + "새로고침" 단추(`variant="outline"`, `RefreshCw`, `aria-label`).
 2. `IntegrationSummary`
-   - **답 한 줄**(`h2`, `text-lg font-semibold`) + 아이콘 `w-6 h-6`. 나쁜 것이 이긴다: 끊김 > 늦어짐 > 전부 정상 > 전부 아직.
+   - **답 한 줄**(`h2`, `text-lg font-semibold`) + 아이콘 `w-6 h-6`. 나쁜 것이 이긴다: 끊김 > **확인 필요** > 늦어짐 > 전부 정상 > 전부 아직. "확인 필요"(`headline.attention`, 경고 아이콘·위험색, `{{n}}` = 해당 기기 수)는 끊긴 기기는 없지만 꺼 두지 않은 기기에 막는 경고(`no_data`·`config_error`)가 붙어 있을 때다 — 상태 건수만 보면 그런 베드가 있어도 "모든 베드의 값이 잘 들어오고 있습니다"가 된다. 같은 조건에서 A/S 안내 띠도 뜬다. 키가 거절된 연동기는 하트비트도 보내지 못하므로 따로 경고가 없고 "끊김"으로 잡힌다.
    - 그 아래 `text-xs text-muted-foreground tabular-nums`로 "확인한 시각"(`generated_at`).
    - `StatCard` 4칸: 정상 / 늦어짐 / 끊김 / 전체. `iconBg`·`iconColor`는 정적 문자열(`bg-emerald-500/10`·`text-emerald-600 dark:text-emerald-400` 등). `never`는 "전체" 칸의 `sub`에 "아직 안 들어옴 N대"로 적는다.
    - 끊김이나 늦어짐이 1대 이상이면 요약 바로 아래에 **A/S 띠**: `rounded-xl border border-brand-a25 bg-brand-a10 p-4`, 문구 + `CTA_CLS` 단추 "A/S 요청하기". 전부 정상이면 띠 대신 페이지 맨 아래에 `variant="outline"` 단추만 둔다.
@@ -126,7 +126,7 @@ components/agri/integration/
 
 ### 1.3 `DeviceLinkCard`
 
-네 줄로 쌓는다: ① 베드 이름(`text-base font-semibold truncate`) + 오른쪽 `LinkStateBadge` md ② "아라온실 연동기 · v0.2.0"(`text-xs text-muted-foreground`, 버전 `font-mono`) ③ 타일 2개(`grid grid-cols-2 gap-2`, 값 `text-xl font-semibold tabular-nums`) ④ `LinkWarningList`(있을 때만).
+네 줄로 쌓는다: ① 베드 이름(`text-base font-semibold truncate`) + 오른쪽 `LinkStateBadge` md ② "아라온실 연동기 · v0.2.1"(`text-xs text-muted-foreground`, 버전 `font-mono`) ③ 타일 2개(`grid grid-cols-2 gap-2`, 값 `text-xl font-semibold tabular-nums`) ④ `LinkWarningList`(있을 때만).
 
 - "마지막으로 받은 때" = `last_seen_at` → `agoLabel`. 값 위에 마우스를 올리거나 눌렀을 때의 정확한 시각은 `title`이 아니라 타일 아래 `text-xs`로 항상 적는다(휴대폰에는 hover가 없다). `delayed`·`offline`이면 값 색을 `text-amber-600 dark:text-amber-400` / `text-red-600 dark:text-red-400`.
 - "최근 24시간" = `round(readings_24h / expected_24h × 100)`%, 100 초과는 100으로 자른다. `expected_24h`가 0이면 "—". 아래에 얇은 막대(`h-1.5 rounded-full bg-muted` 안에 `bg-brand`, 폭은 `style={{ width }}`), 막대에 `role="img"` + `aria-label`("최근 24시간 수신율 87%"). 막대 색은 한 가지 — 좋고 나쁨은 숫자와 배지가 말한다.
@@ -176,7 +176,7 @@ components/agri/integration/
 | 준비 중(503) | 연동 상태 화면을 준비하고 있습니다 / 곧 열립니다. 측정값은 지금도 평소처럼 저장되고 있습니다. | The link status screen is being set up / It will open soon. Your readings are still being saved as usual. |
 | 농장 없음 | `common.noFarmsTitle`·`common.noFarmsMsg`·`common.registerFarm` 재사용 → `/farm365/farms` | |
 | 기기 없음 | 연결된 기기가 없습니다 / 농장·기기 관리에서 베드에 기기를 연결하면 여기에 상태가 나옵니다. [기기 연결하러 가기] | No devices connected / Connect a device to a bed in Farms & devices and its status will show here. [Connect a device] |
-| 사건 없음 | 최근 30일 동안 끊긴 적이 없습니다 | No interruptions in the last 30 days |
+| 사건 없음 | 기록된 일이 없습니다 | Nothing has been recorded |
 | 테스트 계정 띠 | 체험 계정이라 예시 자료를 보여 드립니다. | This is a demo account, so sample data is shown. |
 
 자동 새로고침 60초(`useAutoRefresh`, 탭이 가려지면 멈춤). 새로고침 실패는 화면을 지우지 않고 요약 아래에 `role="status"` 한 줄("방금 새로 받지 못했습니다. 잠시 뒤 다시 받습니다.")만 띄운다.
@@ -250,7 +250,7 @@ components/agri/support/
   - 시스템: 가운데 `text-xs text-muted-foreground`(상태가 바뀐 기록).
   - 첫 말풍선은 요청 본문(`body`)이다. 시각은 `text-xs tabular-nums`, 절대 시각(`YYYY-MM-DD HH:mm`, 서울).
   - 새 글이 오면 목록 끝으로 스크롤하되 `prefers-reduced-motion`이면 `behavior: "auto"`.
-- `ReplyBox`: `Textarea rows={3}` + "답글 보내기"(`CTA_CLS`). `Label`은 보이게 둔다("답글"). `resolved`·`closed`에서는 입력 칸을 그리지 않는다.
+- `ReplyBox`: `Textarea rows={3}` + "답글 보내기"(`CTA_CLS`). `Label`은 보이게 둔다("답글"). `resolved`·`closed`에서는 입력 칸을 그리지 않는다. 예외: 보낸 답글이 "그 사이 닫혔다"(409 `closed_no_reply`)로 거절된 뒤에는 칸을 남긴다 — 최신 상태를 다시 받아 요청이 닫힘으로 바뀌어도 쓰던 글과 거절된 까닭(보는 사람의 언어)이 그대로 보이고, '다시 열기'를 누른 뒤 그대로 보낼 수 있다.
 - **닫기**: `variant="outline"` "이 요청 닫기" → 확인 `Dialog`("이 요청을 닫을까요? / 닫은 뒤에도 14일 동안은 다시 열 수 있습니다." [취소] [닫기]). **다시 열기**: 닫은 지 14일 안이면 `variant="outline"` "다시 열기", 지났으면 단추 대신 "닫은 지 14일이 지나 다시 열 수 없습니다. 새 요청을 내 주세요." + "새 요청" 링크.
 - 첨부된 진단은 농가에게 원문을 보여 주지 않는다. 첫 말풍선 아래에 `Paperclip` + "요청할 때의 연동 상태가 함께 전달되었습니다." 한 줄만 둔다.
 
@@ -308,7 +308,8 @@ components/admin/support/
 **≥1024px** 2단(`grid lg:grid-cols-[minmax(0,1fr)_360px] gap-4`): 왼쪽 = 요청 본문 + 대화 + 답글, 오른쪽 = 처리 + 진단. **390px**: 처리 → 대화 → 답글 → 진단 순으로 한 줄(진단은 `Section` 안 접이, 기본 접힘).
 
 - 머리: `← 목록`(링크, `min-h-[44px]`), `#번호`(`font-mono`), 제목, 농장명(→ `/admin/users/<user_id>` 링크), 요청자 가린 이메일, 연락처(있으면 `CopyButton`).
-- `TicketControls`(`Section icon={SlidersHorizontal} title="처리"`): 상태 `select`, 우선순위 `select`, 담당 `Input`(60자) + "저장". 바뀐 칸이 있을 때만 "저장"이 켜진다. 저장 뒤 `role="status"` "저장했습니다". `resolved`로 바꿀 때는 확인 없이 저장한다(되돌릴 수 있다).
+- `TicketControls`(`Section icon={SlidersHorizontal} title="처리"`): 상태 `select`, 우선순위 `select`, 담당 `Input`(60자) + "저장". 바뀐 칸이 있을 때만 "저장"이 켜진다. 저장 뒤 `role="status"` "저장했습니다". `resolved`로 바꿀 때는 확인 없이 저장한다(되돌릴 수 있다). 서버 값이 바뀌어 들어오면(농가가 닫음, 새로고침) 손대지 않은 칸만 그 값을 따르고 고쳐 둔 칸은 남긴다. 그때 **고쳐 둔 칸의 서버 값도 바뀌어 있으면**(`controlConflicts`) 폼 안에 알림(`role="alert"`, 주의색)을 띄운다: "저장하지 않은 사이에 다른 곳에서 값이 바뀌었습니다." + 칸마다 "상태 — 지금 저장된 값: 닫힘 · 고쳐 둔 값: 해결됨" + 단추 두 개 "저장된 값 따르기" / "고쳐 둔 값으로 덮어쓰기". 하나를 고르기 전에는 "저장"이 꺼져 있다. 새로고침 없이 저장을 눌러도 서버가 `expected_status`로 409를 내고(설계 4.5), 화면은 최신 값을 다시 읽어 같은 알림을 띄운다.
+- 진단의 요청 때 ↔ 지금 비교에서 "24시간 수신" 줄은 숫자(받은 건수·기대 건수·주기)로만 견준다. 주기의 출처 표기("(연동기 보고)")는 스냅숏에도 남기지만(`interval_source`), 그 칸이 없는 옛 스냅숏과 견줘도 숫자가 같으면 "(바뀜)"을 붙이지 않는다.
 - 대화: `MessageThread`를 다시 쓰되 `variant="admin"`(brand 색 없이 `bg-muted`), 내부 메모는 `border-dashed border-foreground/40 bg-muted` + `Lock` + 이름표 "내부 메모 — 농가에게 보이지 않음".
 - 답글: `ReplyBox` + **보낼 곳 고르기**(`role="radiogroup"` 단추 2개: "농가에게 답글" / "내부 메모"). 기본은 "농가에게 답글". 내부 메모를 고르면 입력 칸 테두리가 점선으로 바뀌고 버튼 글자가 "메모 남기기"로 바뀐다 — 잘못 보내는 사고를 색이 아니라 글자와 테두리로 막는다. 농가에게 답글일 때 버튼 아래에 "보내면 농가에게 알림이 갑니다."
 - `DiagnosticsCompare`(`Section icon={Stethoscope} title="연동 상태"`): 두 열 "요청할 때"(`diagnostics`, 시각 표기) / "지금"(현재 연동 상태). 줄은 기기별로 `LinkStateDot` + 마지막 수신 + 24시간 수신율 + 밀린 줄 + 거절 누계 + 시계 차이 + 버전 + `last_error`(원문, `font-mono text-xs break-all`). 두 열의 값이 다르면 "지금" 쪽을 `font-semibold`로 하고 앞에 "→"를 둔다. 390px에서는 열을 나란히 두지 않고 기기마다 "요청할 때 → 지금"을 위아래로 쌓는다. 맨 아래 "원문 보기"(접이, `pre` + `maskSecrets` 적용 뒤 `JSON.stringify`) + `CopyButton`.
@@ -420,7 +421,7 @@ edge-app/www/assets/js/api.js     app.ajax 를 감싼 call(method, path, body) �
 | `manageDevices` | 농장·기기 관리 | Farms & devices |
 | `warning.backlog.title` / `.body` (그리고 `config_error`, `clock_skew`, `rejected`) | 1.4 표 | 1.4 표 |
 | `eventsTitle` | 최근에 있었던 일 | Recent activity |
-| `eventsEmpty` | 최근 30일 동안 끊긴 적이 없습니다 | No interruptions in the last 30 days |
+| `eventsEmpty` | 기록된 일이 없습니다 | Nothing has been recorded |
 | `event.offline` … `event.clock_skew` (6개) | 1.5 표 | 1.5 표 |
 | `supportBanner` | 값이 계속 안 들어오면 저희가 원격으로 확인해 드립니다. 지금 상태가 함께 전달됩니다. | If data still does not arrive, we can check remotely. The current status is sent along. |
 | `supportCta` | A/S 요청하기 | Request service |

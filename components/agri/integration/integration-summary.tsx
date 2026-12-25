@@ -1,15 +1,16 @@
 "use client"
 
-// 연동 상태의 답 한 줄 + 요약 4칸. 나쁜 것이 이긴다: 끊김 > 늦어짐 > 정상 > 아직.
-import { CheckCircle2, CircleDashed, Clock, LayoutGrid, WifiOff } from "lucide-react"
+// 연동 상태의 답 한 줄 + 요약 4칸. 나쁜 것이 이긴다: 끊김 > 확인 필요 > 늦어짐 > 정상 > 아직.
+import { AlertTriangle, CheckCircle2, CircleDashed, Clock, LayoutGrid, WifiOff } from "lucide-react"
 import { useAgriT, useT } from "@/lib/i18n-context"
 import { StatCard } from "@/components/agri/dashboard/stat-card"
 import { fill } from "@/components/agri/farms/form-styles"
 import type { IconComponent } from "@/types"
-import { clockTime, headlineOf, type Headline, type IntegrationResponse } from "./integration-api"
+import { blockedCount, clockTime, headlineOf, type Headline, type IntegrationResponse } from "./integration-api"
 
 const HEADLINE_STYLES: Record<Headline, { icon: IconComponent; color: string }> = {
   offline: { icon: WifiOff,      color: "text-red-600 dark:text-red-400" },
+  attention: { icon: AlertTriangle, color: "text-red-600 dark:text-red-400" },
   delayed: { icon: Clock,        color: "text-amber-600 dark:text-amber-400" },
   ok:      { icon: CheckCircle2, color: "text-emerald-600 dark:text-emerald-400" },
   never:   { icon: CircleDashed, color: "text-muted-foreground" },
@@ -19,10 +20,10 @@ export function IntegrationSummary({ data }: { data: IntegrationResponse }) {
   const { integration: it } = useAgriT()
   const { locale } = useT()
   const s = data.summary
-  const kind = headlineOf(s)
+  const kind = headlineOf(s, data.devices)
   const style = HEADLINE_STYLES[kind]
   const Icon = style.icon
-  const n = kind === "offline" ? s.offline : kind === "delayed" ? s.delayed : 0
+  const n = kind === "offline" ? s.offline : kind === "attention" ? blockedCount(data.devices) : kind === "delayed" ? s.delayed : 0
 
   return (
     <section aria-labelledby="link-headline" className="space-y-4">

@@ -1,8 +1,8 @@
 // A/S 요청 답글(농가). 운영자가 답을 기다리던 요청(waiting_user)이면 처리 중으로 돌린다.
 import type { NextRequest } from "next/server"
-import { HttpError, readJson } from "@/lib/agri-forecast-server"
-import { SUPPORT_ERROR_TEXT, validateMessage } from "@/lib/support"
-import { MAX_MESSAGES_PER_REQUEST, loadOwnedRequest, pushToOperators, supportHandle } from "../../_lib/server"
+import { readJson } from "@/lib/agri-forecast-server"
+import { validateMessage } from "@/lib/support"
+import { MAX_MESSAGES_PER_REQUEST, fail, loadOwnedRequest, messageCount, pushToOperators, supportHandle } from "../../_lib/server"
 
 export const dynamic = "force-dynamic"
 
@@ -13,13 +13,9 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { id } = await params
     const { db, user, request } = await loadOwnedRequest(req, id)
     const checked = validateMessage(await readJson(req, 50_000))
-    if (!checked.ok) throw new HttpError(400, SUPPORT_ERROR_TEXT[checked.error])
-    if (request.status === "closed") throw new HttpError(409, "닫힌 요청에는 답글을 달 수 없습니다. 다시 열어 주세요.")
-
-    const { count, error: cErr } = await db.from("service_request_messages")
-      .select("id", { count: "exact", head: true }).eq("request_id", request.id)
-    if (cErr) throw cErr
-    if ((count ?? 0) >= MAX_MESSAGES_PER_REQUEST) throw new HttpError(409, "이 요청에는 더 적을 수 없습니다. 새 요청을 내 주세요.")
+    if (!checked.ok) fail(checked.error)
+    if (request.status === "closed") fail("closed_no_reply")
+    if ((await messageCount(db, request.id)) >= MAX_MESSAGES_PER_REQUEST) fail("thread_full")
 
     // internal 은 농가가 보내도 버린다 — 농가 글은 언제나 공개다.
     const { data, error } = await db.from("service_request_messages")

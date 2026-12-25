@@ -2,7 +2,7 @@
 // 시각은 모두 인자로 받는다. 시험: tests/agri/admin-console-support.test.ts
 import type { FarmIntegration } from "@/lib/integration-status"
 import {
-  OPEN_STATUSES, type ServiceRequestMessage, type SupportCategory, type SupportPriority, type SupportStatus,
+  OPEN_STATUSES, parseSystemMessage, type ServiceRequestMessage, type SupportCategory, type SupportPriority, type SupportStatus,
 } from "@/lib/support"
 import {
   deviceFacts, durationLabel, isDeviceState,
@@ -52,6 +52,10 @@ export interface TicketRequest {
   updated_at: string
   first_response_at: string | null
   resolved_at: string | null
+  /** 해결·닫힘이 된 때. 칸이 아직 없는 DB 에서는 오지 않는다. */
+  closed_at?: string | null
+  /** 농가가 이 요청을 마지막으로 열어 본 때. null = 아직 안 열어 봄. */
+  farmer_seen_at?: string | null
   requester: string
   requester_id: string
 }
@@ -64,6 +68,46 @@ export interface TicketResponse {
   current: FarmIntegration | null
 }
 
+// ── 처리 폼 ──────────────────────────────────────────────────────────────
+
+export interface ControlsForm { status: SupportStatus; priority: SupportPriority; assignee: string }
+
+/** 서버 값이 바뀌어 들어왔을 때 처리 폼을 맞춘다 — **손대지 않은 칸만** 새 값으로 옮긴다.
+ *  운영자가 고쳐 놓고 아직 저장하지 않은 칸(로컬 값 ≠ 예전 서버 값)은 그대로 둔다.
+ *  (농가가 답글을 달아 상태만 바뀌었는데 적어 둔 우선순위·담당이 지워지면 안 된다.) */
+export function rebaseControls(
+  local: ControlsForm,
+  base: Pick<TicketRequest, "status" | "priority" | "assignee">,
+  saved: Pick<TicketRequest, "status" | "priority" | "assignee">,
+): ControlsForm {
+  return {
+    status: local.status === base.status ? saved.status : local.status,
+    priority: local.priority === base.priority ? saved.priority : local.priority,
+    assignee: local.assignee.trim() === (base.assignee ?? "") ? saved.assignee ?? "" : local.assignee,
+  }
+}
+
+export type ControlField = "status" | "priority" | "assignee"
+
+/**
+ * 고쳐 놓고 저장하지 않은 칸 가운데 **서버 값도 그 사이 바뀐** 칸.
+ * rebaseControls 는 그런 칸의 로컬 값을 남긴다 — 그대로 저장하면 남(농가·다른 운영자)이 바꾼 값을 말없이
+ * 덮어쓴다(농가가 닫은 요청을 운영자가 모르고 '해결됨'으로 되돌리는 경우). 화면은 이 칸들을 알리고,
+ * 서버 값을 따를지 덮어쓸지 고르게 한 뒤에만 저장을 연다. 로컬 값이 새 서버 값과 같으면 다툴 것이 없다.
+ */
+export function controlConflicts(
+  local: ControlsForm,
+  base: Pick<TicketRequest, "status" | "priority" | "assignee">,
+  saved: Pick<TicketRequest, "status" | "priority" | "assignee">,
+): ControlField[] {
+  const out: ControlField[] = []
+  if (local.status !== base.status && saved.status !== base.status && local.status !== saved.status) out.push("status")
+  if (local.priority !== base.priority && saved.priority !== base.priority && local.priority !== saved.priority) out.push("priority")
+  const mine = local.assignee.trim()
+  if (mine !== (base.assignee ?? "") && (saved.assignee ?? "") !== (base.assignee ?? "") && mine !== (saved.assignee ?? "")) out.push("assignee")
+  return out
+}
+
 // ── 라벨 ─────────────────────────────────────────────────────────────────
 
 export const STATUS_LABEL: Record<SupportStatus, string> = {
@@ -73,6 +117,30 @@ export const STATUS_LABEL: Record<SupportStatus, string> = {
 /** open 이 빨강인 것은 "아직 아무도 안 봤다"는 뜻이다. */
 export const STATUS_TONE: Record<SupportStatus, Tone> = {
   open: "danger", in_progress: "warn", waiting_user: "idle", resolved: "ok", closed: "idle",
+}
+
+/** 대화 사이의 기록 한 줄 — 서버는 코드로 저장한다(`status:open:closed` 등). 운영자 말로 푼다.
+ *  코드가 아닌 옛 줄은 그대로 보인다. */
+export function systemMessageLabel(body: string): string {
+  const m = parseSystemMessage(body)
+  if (!m) return body
+  if (m.kind === "farmer_closed") return "농가가 요청을 닫았습니다"
+  if (m.kind === "farmer_reopened") return "농가가 요청을 다시 열었습니다"
+  return `상태: ${STATUS_LABEL[m.from]} → ${STATUS_LABEL[m.to]}`
+}
+
+/** 농가가 마지막 공개 답글을 읽었나 — 답을 보냈는데 반응이 없을 때 "아직 안 읽음"인지 가린다.
+ *  공개 답글이 없거나 열람 시각 칸이 없으면(undefined) null. */
+export function farmerReadState(
+  messages: readonly Pick<ServiceRequestMessage, "author_role" | "internal" | "created_at">[],
+  farmerSeenAt: string | null | undefined,
+): "read" | "unread" | null {
+  if (farmerSeenAt === undefined) return null
+  let last = ""
+  for (const m of messages) if (m.author_role === "operator" && !m.internal && m.created_at > last) last = m.created_at
+  if (!last) return null
+  const seen = farmerSeenAt ? Date.parse(farmerSeenAt) : NaN
+  return Number.isFinite(seen) && seen >= Date.parse(last) ? "read" : "unread"
 }
 
 export const PRIORITY_LABEL: Record<SupportPriority, string> = {
@@ -167,6 +235,7 @@ export function parseSnapshot(diagnostics: unknown): Snapshot | null {
       device_id: str(d.device_id), device_name: str(d.device_name), tank_name: str(d.tank_name),
       state: isDeviceState(d.state) ? d.state : null,
       last_seen_at: str(d.last_seen_at), readings_24h: num(d.readings_24h), expected_24h: num(d.expected_24h),
+      interval_s: num(d.interval_s), interval_source: str(d.interval_source), bridge_alive: bool(d.bridge_alive),
       warnings: Array.isArray(d.warnings) ? d.warnings.filter((w): w is string => typeof w === "string") : [],
       heartbeat: snapshotHeartbeat(d.heartbeat),
     }]

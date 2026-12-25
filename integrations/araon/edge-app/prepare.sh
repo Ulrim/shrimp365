@@ -3,7 +3,7 @@
 # 브리지(lib/)를 넣는다. 아라온실 원본은 저장소에 넣지 않는다(BSD-3, 시설원예연구소).
 #
 #   ./prepare.sh /경로/AGEdgeServer/workspace/ag.example.nodejs
-#   cd build && npm install && ./build.sh ai.culiver.farm365-<버전>
+#   cd build && npm ci && ./build.sh ai.culiver.farm365-<버전>
 set -eu
 sdk="${1:-}"
 if [ -z "$sdk" ] || [ ! -f "$sdk/frameworks/service.js" ] || [ ! -f "$sdk/build.sh" ]; then
@@ -14,16 +14,31 @@ here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/build"
 rm -rf "$out"
 mkdir -p "$out/storage"
-cp "$here/manifest.json" "$here/index.js" "$here/package.json" "$out/"
+# package-lock.json 을 함께 넣는다 — 묶을 때마다 그날의 최신 의존성이 들어가지 않고, 저장소에 적힌 판 그대로 설치된다(npm ci).
+if [ ! -f "$here/package-lock.json" ]; then
+  echo "edge-app/package-lock.json 이 없습니다. 잠금 파일 없이 묶지 않습니다."
+  exit 1
+fi
+cp "$here/manifest.json" "$here/index.js" "$here/package.json" "$here/package-lock.json" "$out/"
 cp -r "$here/services" "$out/"
 cp -r "$here/../lib" "$out/lib"
-# 설정 화면(www/)과, 화면이 쓰는 아라온실 UI 툴킷(인터넷 없이 열리게 앱에 함께 넣는다).
+# 설정 화면(www/)과, 화면이 쓰는 아라온실 UI 툴킷(앱에 함께 넣는다).
 if [ ! -d "$sdk/www/toolkits" ]; then
   echo "예제 폴더에 www/toolkits 가 없습니다. 설정 화면이 열리지 않으므로 묶지 않습니다."
   exit 1
 fi
 cp -r "$here/www" "$out/www"
 cp -r "$sdk/www/toolkits" "$out/www/toolkits"
+# 툴킷 CSS 첫 줄은 글꼴(Pretendard)을 CDN 에서 @import 한다. 인터넷이 없는 현장 태블릿에서는 그 요청이
+# 끝날 때까지 화면이 그려지지 않는다 — 복사본에서만 그 줄을 뺀다(화면은 system-ui 글꼴로 대신한다).
+for css in "$out/www/toolkits/css/"*.css; do
+  [ -f "$css" ] || continue
+  sed -E 's#@import[[:space:]]*(url\()?[[:space:]]*["'"'"']?https?://[^;]*;##g' "$css" > "$css.tmp" && mv "$css.tmp" "$css"
+done
+if grep -rqsE '@import[^;]*https?://' "$out/www/toolkits/css"; then
+  echo "툴킷 CSS 에 외부 @import 가 남았습니다. prepare.sh 의 sed 를 확인하세요."
+  exit 1
+fi
 cp -r "$sdk/frameworks" "$out/frameworks"
 cp "$sdk/build.sh" "$out/build.sh"
 [ -f "$sdk/build.bat" ] && cp "$sdk/build.bat" "$out/build.bat"
@@ -42,4 +57,4 @@ chmod +x "$out/build.sh"
 echo "준비 완료: $out"
 # 묶음 이름의 버전은 manifest 에서 읽는다(lib/version.js 와 같은지는 시험이 확인한다).
 version="$(sed -n 's/.*"version": *"\([0-9][0-9.]*\)".*/\1/p' "$here/manifest.json" | head -n 1)"
-echo "다음: cd \"$out\" && npm install && ./build.sh ai.culiver.farm365-${version}"
+echo "다음: cd \"$out\" && npm ci && ./build.sh ai.culiver.farm365-${version}"

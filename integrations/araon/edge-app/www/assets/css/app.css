@@ -56,8 +56,27 @@
 .f365 :focus-visible { outline: 2px solid var(--f-brand); outline-offset: 2px; }
 .f365-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 
-.f365-key { border-top: 1px solid var(--f-line); padding: 12px 0; display: grid; gap: 8px; grid-template-columns: 1fr; }
+.f365-key { border-top: 1px solid var(--f-line); padding: 12px 0; display: grid; gap: 10px; grid-template-columns: 1fr; }
+.f365-key-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 .f365-key-name { font-weight: 600; overflow-wrap: anywhere; }
+/* 코드로 연결 — 코드는 멀리서도 읽히게 크게. */
+.f365-pair { border: 2px solid var(--f-brand); border-radius: 12px; padding: 16px; background: var(--f-bg); }
+.f365-pair[data-state="expired"], .f365-pair[data-state="failed"] { border-color: var(--f-bad); background: #fff; }
+.f365-pair-title { font-size: 18px; font-weight: 600; }
+.f365-pair[data-state="paired"] .f365-pair-title { color: var(--f-ok); }
+.f365-pair-where { font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.f365-card .f365-code {
+  font-family: ui-monospace, monospace; font-size: 48px; line-height: 1.2; font-weight: 700; letter-spacing: .08em;
+  font-variant-numeric: tabular-nums; text-align: center; background: #fff; border: 1px solid var(--f-line);
+  border-radius: 12px; padding: 12px 8px; margin: 0 0 12px; overflow-wrap: anywhere;
+}
+.f365-steps { margin: 0 0 12px; padding-left: 24px; }
+.f365-steps li { margin-bottom: 4px; }
+.f365-adv summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--f-mute); font-size: 14px; }
+.f365-adv summary::before { content: "▸"; margin-right: 6px; }
+.f365-adv[open] summary::before { content: "▾"; }
+.f365-adv summary::-webkit-details-marker { display: none; }
+.f365-adv[open] { border: 1px solid var(--f-line); border-radius: 8px; padding: 0 12px 12px; }
 .f365-key-state[data-level="ok"] { color: var(--f-ok); }
 .f365-key-state[data-level="bad"] { color: var(--f-bad); }
 .f365-key-state[data-level="mute"] { color: var(--f-mute); }
@@ -82,9 +101,19 @@
 }
 @media (min-width: 1024px) {
   .f365-dl { grid-template-columns: 1fr 1fr; }
-  .f365-key { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto auto; align-items: center; }
   .f365-key .f365-btn { width: auto; }
-  .f365-key label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .f365-key .f365-adv .f365-input { max-width: 480px; }
+  .f365-card .f365-code { font-size: 64px; }
+  /* 칸 너비를 정해 둔다 — 자동 너비면 키 이름(FARM365_KEY_BED1)이 'FARM365_KE'에서 잘려 줄을 구별할 수 없다. */
+  .f365-table { table-layout: fixed; }
+  .f365-table th:nth-child(1) { width: 11%; }
+  .f365-table th:nth-child(2) { width: 14%; }
+  .f365-table th:nth-child(3) { width: 27%; }
+  .f365-table th:nth-child(4) { width: 26%; }
+  .f365-table th:nth-child(5) { width: 10%; }
+  .f365-table th:nth-child(6) { width: 12%; }
+  .f365-table td input, .f365-table td select { padding-left: 8px; padding-right: 8px; }
+  .f365-table td.f365-cell-del .f365-btn { padding-left: 8px; padding-right: 8px; }
   .f365-table thead { display: table-header-group; }
   .f365-table tbody { display: table-row-group; }
   .f365-table tr { display: table-row; border: 0; padding: 0; }

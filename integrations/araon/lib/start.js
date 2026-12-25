@@ -3,7 +3,7 @@
 //
 // 사람이 지켜보지 않아도 돌게 하는 부분이 여기 있다.
 //  · 설정이 틀려도 죽지 않는다 — config_ok:false 로 떠 있다가, 파일이 바뀌면 다시 읽는다.
-//  · 1분마다 상한 정리·health.json 쓰기, 5분마다 하트비트, 하루 한 번 보낸 표시 정리.
+//  · 1분마다 상한 정리·health.json 쓰기, 5분마다 하트비트(설정·키를 다시 읽은 직후에도 한 번), 하루 한 번 보낸 표시 정리.
 //  · 메시지 처리 중 오류(디스크 가득 등)는 로그로만 남긴다 — 프로세스가 죽으면 아라온실이 몇 번 뒤 다시 띄우지 않는다.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,46 +13,65 @@ const { Pipeline } = require('./pipeline');
 const { Outbox, flush } = require('./sender');
 const { FacilitySampler } = require('./facility');
 const { attachLive } = require('./live');
-const { Gates } = require('./backoff');
-const { Health } = require('./health');
+const { Gates, monotonic } = require('./backoff');
+const { Health, CLOCK_SKEW_WARN_S } = require('./health');
 const { createLogger } = require('./logger');
 const { sendHeartbeats, HEARTBEAT_MS } = require('./heartbeat');
 const { readKeys, signature } = require('./config-store');
+const { Pairings } = require('./pairing');
 
 // 한 번에 키마다 이만큼만 떼어 보낸다(1.1초 간격으로 약 2분). 나머지는 바로 이어서 보낸다.
 const PER_KEY_BATCH = 120;
 const DAY_MS = 86400_000;
+// 1분 사이에 벽시계와 단조 시계가 이만큼 어긋나면 장비 시각이 옮겨진 것이다(NTP 보정·수동 설정).
+const CLOCK_STEP_MS = 120_000;
 
 class Bridge {
   /**
    * @param {object} connector  아라온실 Service 의 this.connector (또는 같은 모양)
    * @param {{mappingPath:string, statePath:string, keysPath?:string|null, env?:Record<string,string|undefined>,
    *          log?:(m:string)=>void, fetchImpl?:Function, sleep?:Function, timers?:object, now?:()=>number,
-   *          healthMs?:number, heartbeatMs?:number, firstBeatMs?:number}} o
+   *          mono?:()=>number, healthMs?:number, heartbeatMs?:number, firstBeatMs?:number}} o
    *   keysPath 를 주면 기기 키는 그 파일에서만 읽는다(프로세스 환경변수를 키로 쓰지 않는다).
+   *   now 는 벽시계(기록 시각), mono 는 단조 시계(간격·쉬는 시간) — 장비 시각이 옮겨져도 주기가 흔들리지 않는다.
    */
   constructor(connector, {
     mappingPath, statePath, keysPath = null, env = process.env, log = m => console.error(m),
-    fetchImpl = fetch, sleep, timers = globalThis, now = () => Date.now(),
+    fetchImpl = fetch, sleep, timers = globalThis, now = () => Date.now(), mono = monotonic,
     healthMs = 60_000, heartbeatMs = HEARTBEAT_MS, firstBeatMs = 15_000,
   }) {
     if (!connector || typeof connector.on !== 'function' || typeof connector.subscribe !== 'function') {
       throw new TypeError('아라온실 connector 가 필요합니다.');
     }
-    Object.assign(this, { connector, mappingPath, statePath, keysPath, env, fetchImpl, sleep, timers, now, healthMs, heartbeatMs, firstBeatMs });
+    Object.assign(this, { connector, mappingPath, statePath, keysPath, env, fetchImpl, sleep, timers, now, mono, healthMs, heartbeatMs, firstBeatMs });
     this.secrets = [];
-    this.logger = createLogger({ sink: log, secrets: () => this.secrets, now });
+    // 가릴 값: 기기 키, 그리고 코드로 연결하는 동안의 연결 비밀.
+    this.logger = createLogger({ sink: log, secrets: () => (this.pairings ? [...this.secrets, ...this.pairings.secrets()] : this.secrets), now });
     this.log = m => this.logger.log(m);
+    // 코드로 연결(설정 화면 ③) — 연결 비밀은 이 객체의 메모리에만 있다.
+    this.pairings = new Pairings({
+      mappingPath, keysPath, statePath, fetchImpl, timers, now, mono, log: this.log, reload: reason => this.reload(reason),
+    });
     this.gates = new Gates();
-    this.health = new Health({ file: path.join(statePath, 'health.json'), now, mask: s => this.logger.mask(s) });
+    this.health = new Health({ file: path.join(statePath, 'health.json'), now, mono, mask: s => this.logger.mask(s) });
     this.outbox = null;
     this.mapping = null; this.pipeline = null; this.sampler = null; this.live = null;
     this.keyValues = {};
     this.hub = null;
     this.connected = false;
     this.signature = null;
-    this.lastSentPrune = now();
+    this.reloadOk = false;       // 마지막으로 읽은 설정이 그대로 돌고 있는가 — 아니면 1분마다 다시 읽어 본다
+    this.reloadError = null;     // 같은 오류를 분마다 로그에 되풀이하지 않게
+    this.generation = 0;         // 설정을 다시 읽을 때마다 올린다 — 옛 설정으로 돌던 보내기가 스스로 그만두게
+    this.began = false;
+    this.lastSentPrune = mono();
+    this.clockMark = { wall: now(), mono: mono() };
+    // 장비 시각을 믿을 수 없는 동안 — Farm365 가 시계를 확인해 줄 때까지(하트비트의 clock_skew_s) 나이로 줄을 버리지 않는다.
+    // 시각이 크게 옮겨진 뒤, 그리고 막 켜진 뒤가 그렇다: 배터리 없는 장비가 틀린 시각(7일 넘게 앞선)으로 켜지면
+    // 옮겨진 흔적이 없어 밀린 줄을 통째로 '오래됐다'고 버리게 된다. 하트비트를 쓰지 않으면 확인할 길이 없어 장비 시계를 믿는다.
+    this.clockSuspect = heartbeatMs > 0;
     this.beating = null;
+    this.beatAgain = false;
     this.flushTail = Promise.resolve();
     this.handles = [];
     this.stopped = false;
@@ -67,6 +86,7 @@ class Bridge {
   /** 시작 — 설정을 읽고 주기 작업을 건다. 설정이 틀려도 던지지 않는다. */
   begin() {
     this.reload('start');
+    this.began = true;
     const every = (ms, fn) => {
       if (!(ms > 0)) return;
       const h = this.timers.setInterval(() => { try { fn(); } catch (e) { this.log(`주기 작업 오류: ${e && e.message}`); } }, ms);
@@ -90,9 +110,24 @@ class Bridge {
    */
   reload(reason = 'manual') {
     this.signature = signature(this.mappingPath, this.keysPath);
+    const failed = (text) => {
+      this.reloadOk = false;
+      this.health.setConfig(false, text);
+      // 고쳐질 때까지 1분마다 다시 읽는다 — 같은 문구는 한 번만 남긴다.
+      if (text !== this.reloadError) this.log(`설정 오류(${reason}): ${text}${this.live ? ' — 앞선 설정으로 계속 보냅니다.' : ' — 고쳐지면 다시 읽습니다.'}`);
+      this.reloadError = text;
+      this.writeHealth();
+      return false;
+    };
+    // 저장 폴더 문제(디스크 가득·권한)는 설정 오류와 따로 알린다. 설정 파일을 고쳐도 풀리지 않는다.
+    if (!this.outbox) {
+      try { this.outbox = new Outbox(this.statePath); }
+      catch (e) { return failed(`저장 폴더(storage/state)를 쓸 수 없습니다: ${e && e.message ? e.message : e} — 디스크 여유와 권한을 확인하세요.`); }
+      if (this.outbox.unreadableCount > 0) this.log(`outbox 에서 읽지 못한 줄 ${this.outbox.unreadableCount}개를 버렸습니다(전원이 나가 쓰다 끊긴 줄).`);
+    }
     let mapping, keys, live, sampler, pipeline, hub;
+    const generation = this.generation + 1;
     try {
-      if (!this.outbox) this.outbox = new Outbox(this.statePath);
       keys = this.keysPath ? readKeys(this.keysPath) : null;
       if (!fs.existsSync(this.mappingPath)) throw new Error('아직 설정이 없습니다 — 설정 화면에서 Farm365 주소와 매핑을 저장하세요.');
       mapping = loadMapping(this.mappingPath, keys || this.env);
@@ -103,67 +138,110 @@ class Bridge {
       const outbox = this.outbox;
       live = attachLive(hub, {
         pipeline, outbox, sampler, topics: mapping.topics, intervalS: mapping.intervalS,
-        timers: this.timers, now: this.now,
+        timers: this.timers, now: this.now, mono: this.mono,
         report: e => this.log(e && e.message ? e.message : String(e)),
-        // 설정을 다시 읽는 사이 앞선 보내기가 아직 돌 수 있다 — 한 줄로 세워 두 보내기가 같은 파일을 만지지 않게 한다.
+        // 설정을 다시 읽는 사이 앞선 보내기가 아직 돌 수 있다 — 한 줄로 세워 두 보내기가 겹치지 않게 하고,
+        // 옛 설정의 보내기는 다음 줄부터 그만둔다(aborted). 옛 키·옛 주소로 더 보내지 않고, 새 키의 쉬는 시간을 건드리지 않는다.
         flush: () => {
-          const run = () => flush({
-            outbox, mapping, log: this.log, gates: this.gates, health: this.health, now: this.now,
-            fetchImpl: this.fetchImpl, perKey: PER_KEY_BATCH, ...(this.sleep ? { sleep: this.sleep } : {}),
-          });
+          const aborted = () => generation !== this.generation || this.stopped;
+          const run = async () => {
+            if (aborted()) return { sent: 0, rejected: 0, deferred: 0, more: 0, wakeMs: null };
+            let wakeMs = null;
+            const stats = await flush({
+              outbox, mapping, log: this.log, gates: this.gates, health: this.health, now: this.now, mono: this.mono,
+              fetchImpl: this.fetchImpl, perKey: PER_KEY_BATCH, ...(this.sleep ? { sleep: this.sleep } : {}),
+              skewMs: () => this.skewMs(), aborted, wake: ms => { wakeMs = ms; },
+            });
+            return { ...stats, wakeMs };
+          };
           const p = this.flushTail.then(run, run);
           this.flushTail = p.catch(() => {});
           return p;
         },
       });
     } catch (e) {
-      const text = e && e.message ? e.message : String(e);
-      this.health.setConfig(false, text);
-      this.log(`설정 오류(${reason}): ${text}${this.live ? ' — 앞선 설정으로 계속 보냅니다.' : ' — 설정을 고치면 다시 읽습니다.'}`);
-      this.writeHealth();
-      return false;
+      return failed(e && e.message ? e.message : String(e));
     }
     // 키가 바뀐 기기는 쉬는 시간을 지우고 바로 다시 보낸다.
     const names = [...new Set([...mapping.devices.values()].map(d => d.keyEnv))];
     const values = Object.fromEntries(names.map(n => [n, mapping.keyOf(n) || '']));
     for (const n of names) {
-      if (values[n] !== (this.keyValues[n] || '')) { this.gates.reset(n); this.health.key(n).heartbeat_status = null; }
+      if (values[n] !== (this.keyValues[n] || '')) { this.gates.reset(n); this.health.key(n).heartbeat_status = null; this.health.key(n).inactive = false; }
     }
     this.keyValues = values;
     this.secrets = Object.values(keys || values).filter(v => typeof v === 'string' && v);
     if (this.live) this.live.stop();
+    this.generation = generation;
     Object.assign(this, { mapping, pipeline, sampler, live, hub });
+    this.reloadOk = true;
+    this.reloadError = null;
     this.health.setConfig(true);
     if (mapping.missingKeys.length) this.log(`기기 키가 비었습니다: ${mapping.missingKeys.join(', ')} — 그 기기의 줄은 쌓아 두었다가 키를 넣으면 보냅니다.`);
     this.log(`설정을 읽었습니다(${reason}): 장치 ${mapping.devices.size}개, 시설코드 ${mapping.facility.length}개`);
     if (this.connected) hub.emit('connect');   // 이미 붙어 있으면 새 시설 토픽을 바로 구독
     this.writeHealth();
+    // 설정이나 키가 바뀌었다(화면에서 저장, 코드로 연결, 틀린 설정을 고침) — 다음 5분 주기를 기다리지 않고 알린다.
+    // 첫 저장 때는 키가 아직 없어 보낼 곳이 없다. 그래서 '처음 맞는 설정'만이 아니라 다시 읽을 때마다 보낸다.
+    if (this.began && this.heartbeatMs > 0) this.beat({ again: true });
     return true;
   }
 
-  /** 1분마다: 설정 파일이 바뀌었으면 다시 읽고, 상한을 지키고, 상태를 파일로 남긴다. */
+  /** 장비 시계 − Farm365 시계(ms). 하트비트로 잰 값이고, 아직 모르면 0. */
+  skewMs() {
+    const s = this.health.clock.skew_s;
+    return Number.isFinite(s) ? s * 1000 : 0;
+  }
+
+  /** 1분마다: 설정 파일이 바뀌었으면(또는 앞서 읽지 못했으면) 다시 읽고, 상한을 지키고, 상태를 파일로 남긴다. */
   housekeeping() {
-    if (signature(this.mappingPath, this.keysPath) !== this.signature) this.reload('file-changed');
+    // 설정 파일이 아닌 까닭(저장 폴더, 잠깐의 읽기 오류)으로 실패했을 수도 있다 — 파일이 그대로여도 다시 해 본다.
+    if (!this.reloadOk) this.reload('retry');
+    else if (signature(this.mappingPath, this.keysPath) !== this.signature) this.reload('file-changed');
+    const wall = this.now(), mono = this.mono();
+    // 벽시계가 단조 시계와 다르게 움직였으면 장비 시각이 옮겨진 것이다. 7일 넘게 앞으로 튀면 나이 상한이
+    // 밀린 줄을 전부 버리므로, Farm365 가 시계를 확인해 줄 때까지(하트비트) 나이로는 버리지 않는다.
+    const step = (wall - this.clockMark.wall) - (mono - this.clockMark.mono);
+    this.clockMark = { wall, mono };
+    if (Math.abs(step) > CLOCK_STEP_MS) {
+      this.clockSuspect = true;
+      this.health.clock = { skew_s: null, at: null };   // 앞서 잰 차이는 옛 시각 기준이다
+      this.log(`장비 시각이 ${Math.round(step / 1000)}초 옮겨졌습니다 — Farm365 와 시계를 다시 맞춰 볼 때까지 오래된 줄을 나이로 버리지 않습니다.`);
+      if (this.heartbeatMs > 0) this.beat();
+    } else if (this.clockSuspect && Number.isFinite(this.health.clock.skew_s) && Math.abs(this.health.clock.skew_s) <= CLOCK_SKEW_WARN_S) {
+      this.clockSuspect = false;
+    }
     if (this.outbox) {
       try {
-        const dropped = this.outbox.enforceLimits({ nowMs: this.now() });
+        const skew = this.health.clock.skew_s;
+        const trusted = !this.clockSuspect && !(Number.isFinite(skew) && Math.abs(skew) > CLOCK_SKEW_WARN_S);
+        const dropped = this.outbox.enforceLimits({ nowMs: wall, ...(trusted ? {} : { maxAgeMs: Infinity }) });
         if (dropped > 0) {
           this.log(`보내지 못한 줄이 상한(7일 또는 20만 줄)을 넘어 오래된 ${dropped}줄을 버렸습니다.`);
           this.health.noteError(`outbox 상한 초과로 ${dropped}줄 버림`);
         }
-        if (this.now() - this.lastSentPrune >= DAY_MS) { this.lastSentPrune = this.now(); this.outbox.pruneSent(this.now()); }
+        if (mono - this.lastSentPrune >= DAY_MS) { this.lastSentPrune = mono; this.outbox.pruneSent(wall); }
+        this.outbox.maybeCompact();
       } catch (e) { this.log(`정리 중 오류: ${e.message}`); }
     }
     this.writeHealth();
   }
 
-  /** 하트비트 한 번. 겹쳐 돌지 않고, 실패해도 던지지 않는다. */
-  beat() {
-    if (this.beating || !this.mapping || this.stopped) return this.beating || Promise.resolve({ ok: 0, failed: 0 });
-    this.beating = sendHeartbeats({
+  /**
+   * 하트비트 한 번. 겹쳐 돌지 않고, 실패해도 던지지 않는다.
+   * again:true — 이미 보내는 중이면(옛 설정·옛 키로) 끝난 뒤 새 설정으로 한 번 더 보낸다.
+   */
+  beat({ again = false } = {}) {
+    if (this.stopped || !this.mapping) return this.beating || Promise.resolve({ ok: 0, failed: 0 });
+    if (this.beating) { if (again) this.beatAgain = true; return this.beating; }
+    const run = () => sendHeartbeats({
       mapping: this.mapping, health: this.health, snapshot: () => this.status(),
       fetchImpl: this.fetchImpl, log: this.log, now: this.now,
-    }).catch(() => ({ ok: 0, failed: 0 })).finally(() => { this.beating = null; });
+    }).catch(() => ({ ok: 0, failed: 0 })).then(result => {
+      if (!this.beatAgain || this.stopped || !this.mapping) return result;
+      this.beatAgain = false;
+      return run();
+    });
+    this.beating = run().finally(() => { this.beating = null; this.beatAgain = false; });
     return this.beating;
   }
 
@@ -187,6 +265,7 @@ class Bridge {
 
   stop() {
     this.stopped = true;
+    this.pairings.stop();
     for (const off of this.handles.splice(0)) off();
     if (this.live) this.live.stop();
     this.writeHealth();

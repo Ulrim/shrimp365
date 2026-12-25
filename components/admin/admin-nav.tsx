@@ -28,12 +28,14 @@ export function adminPageTitle(pathname: string): string {
 }
 
 /** 아직 아무도 보지 않은(접수됨) A/S 요청 수 — 웹푸시가 닿지 않아도 메뉴에서 보이게.
- *  활성 항목은 바탕이 뒤집혀 있어 배지도 뒤집는다. */
+ *  활성 항목은 바탕이 뒤집혀 있어 배지도 뒤집는다.
+ *  `relative` 는 빼면 안 된다 — sr-only 글자는 position:absolute 라, 기준이 될 조상이 없으면
+ *  가로 스크롤 탭(overflow-x-auto)의 잘림을 빠져나가 좁은 화면에서 문서 전체를 옆으로 넓힌다. */
 function OpenBadge({ count, active }: { count: number; active: boolean }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-semibold tabular-nums",
+        "relative inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-semibold tabular-nums",
         active ? "bg-background text-foreground" : "bg-foreground text-background",
       )}
     >

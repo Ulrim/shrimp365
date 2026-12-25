@@ -1,6 +1,9 @@
 "use client"
 
-// 베드(기기) 한 장 — 이름·상태 / 연동기·버전 / 마지막 수신·24시간 수신율 / 경고.
+// 베드(기기) 한 장 — 이름·상태 / 연동기·버전·살아 있는지 / 마지막 수신·24시간 수신율 / 경고.
+//
+// "마지막으로 받은 때"는 **측정값**이 마지막으로 도착한 때다. 연동기가 살아 있다는 신호는
+// 값이 아니므로 따로 적는다 — 연동기만 켜져 있고 값은 몇 시간째 안 오는 일이 실제로 있다.
 import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -43,6 +46,11 @@ export function DeviceLinkCard({ device }: { device: LinkDevice }) {
             <>
               {it.bridgeName}
               {hb.version && <> · <span className="font-mono tabular-nums">v{hb.version}</span></>}
+              {typeof device.bridge_alive === "boolean" && (
+                <> · <span className={cn("tabular-nums", !device.bridge_alive && "font-medium text-amber-600 dark:text-amber-400")}>
+                  {fill(device.bridge_alive ? it.bridgeAlive : it.bridgeSilent, { ago: agoLabel(t.time, hb.reported_at) || "—" })}
+                </span></>
+              )}
             </>
           ) : device.device_name}
         </p>
@@ -58,7 +66,8 @@ export function DeviceLinkCard({ device }: { device: LinkDevice }) {
             </Link>
           </div>
         ) : (
-          <dl className="grid grid-cols-2 gap-2">
+          // 수신율은 알 때만 그린다 — 전송 주기를 모르거나 막 설치한 기기에 낮은 숫자를 지어내지 않는다.
+          <dl className={cn("grid gap-2", pct !== null && "grid-cols-2")}>
             <div className={TILE_CLS}>
               <dt className="text-xs text-muted-foreground">{it.lastSeen}</dt>
               <dd className={cn("text-xl font-semibold tabular-nums break-words", SEEN_CLS[device.state])}>
@@ -67,10 +76,10 @@ export function DeviceLinkCard({ device }: { device: LinkDevice }) {
               {/* 정확한 시각은 늘 적어 둔다 — 휴대폰에는 마우스를 올리는 동작이 없다. */}
               <dd className="text-xs text-muted-foreground tabular-nums">{fmtTime(device.last_seen_at, locale)}</dd>
             </div>
-            <div className={TILE_CLS}>
-              <dt className="text-xs text-muted-foreground">{it.rate24h}</dt>
-              <dd className="text-xl font-semibold tabular-nums text-foreground">{pct === null ? "—" : `${pct}%`}</dd>
-              {pct !== null && (
+            {pct !== null && (
+              <div className={TILE_CLS}>
+                <dt className="text-xs text-muted-foreground">{it.rate24h}</dt>
+                <dd className="text-xl font-semibold tabular-nums text-foreground">{pct}%</dd>
                 <dd>
                   <div className="h-1.5 rounded-full bg-muted overflow-hidden mt-1" role="img" aria-label={fill(it.rate24hAria, { pct })}>
                     <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
@@ -79,8 +88,8 @@ export function DeviceLinkCard({ device }: { device: LinkDevice }) {
                     {fill(it.rateCount, { got: device.readings_24h.toLocaleString(), expected: device.expected_24h.toLocaleString() })}
                   </p>
                 </dd>
-              )}
-            </div>
+              </div>
+            )}
           </dl>
         )}
 

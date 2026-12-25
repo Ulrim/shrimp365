@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 import { OPEN_STATUSES, SUPPORT_LIMITS, type ServiceRequestMessage } from "@/lib/support"
 import { LoadProblemView, StatsLoading, problemOf, type LoadProblem } from "@/components/admin/stats-status"
 import { CopyButton, Section, absTime } from "@/components/admin/user-detail/parts"
-import { CATEGORY_LABEL, elapsedInfo, type TicketResponse } from "@/components/admin/support/logic"
+import { CATEGORY_LABEL, elapsedInfo, farmerReadState, systemMessageLabel, type TicketResponse } from "@/components/admin/support/logic"
 import { ElapsedText, PriorityBadge, TicketStatusDot, ticketNo } from "@/components/admin/support/parts"
 import { TicketControls } from "@/components/admin/support/ticket-controls"
 import { DiagnosticsCompare } from "@/components/admin/support/diagnostics-compare"
@@ -39,7 +39,7 @@ function Message({ m }: { m: ServiceRequestMessage }) {
   if (m.author_role === "system") {
     return (
       <li className="text-center text-xs text-muted-foreground break-words">
-        {m.body} · <time dateTime={m.created_at} className="tabular-nums">{absTime(m.created_at)}</time>
+        {systemMessageLabel(m.body)} · <time dateTime={m.created_at} className="tabular-nums">{absTime(m.created_at)}</time>
       </li>
     )
   }
@@ -247,6 +247,7 @@ export function AdminSupportTicketView({ id }: { id: string }) {
   }
 
   const { request: r, farm, messages, diagnostics, current } = detail
+  const readState = farmerReadState(messages, r.farmer_seen_at)
   const closed = !OPEN_STATUSES.includes(r.status)
   const farmName = farm?.name || current?.farm_name || "농장 이름 없음"
 
@@ -286,6 +287,8 @@ export function AdminSupportTicketView({ id }: { id: string }) {
             {" · "}경과 <ElapsedText info={elapsedInfo(r, now)} />
             {r.first_response_at && <> · 첫 답글 <span className="tabular-nums">{absTime(r.first_response_at)}</span></>}
             {r.resolved_at && <> · 해결 <span className="tabular-nums">{absTime(r.resolved_at)}</span></>}
+            {readState === "unread" && <> · <span className="font-medium text-foreground">농가가 마지막 답글을 아직 안 읽음</span></>}
+            {readState === "read" && r.farmer_seen_at && <> · 농가 확인 <span className="tabular-nums">{absTime(r.farmer_seen_at)}</span></>}
           </p>
         </div>
         <Button

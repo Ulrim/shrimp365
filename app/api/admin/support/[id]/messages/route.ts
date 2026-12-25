@@ -2,10 +2,10 @@
 import { NextRequest, NextResponse } from "next/server"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { requireAdmin } from "@/lib/admin-auth"
-import { HttpError, readJson } from "@/lib/agri-forecast-server"
-import { SUPPORT_ERROR_TEXT, isUuid, validateMessage } from "@/lib/support"
+import { readJson } from "@/lib/agri-forecast-server"
+import { isUuid, validateMessage } from "@/lib/support"
 import {
-  MAX_MESSAGES_PER_REQUEST, MESSAGE_COLS, pushToUsers, readRequest, supportHandle,
+  MAX_MESSAGES_PER_REQUEST, MESSAGE_COLS, fail, messageCount, notFound, pushToUsers, readRequest, supportHandle,
 } from "@/app/api/agri/support/_lib/server"
 
 export const dynamic = "force-dynamic"
@@ -19,15 +19,12 @@ export async function POST(req: NextRequest, { params }: Params) {
     const db = auth.admin as unknown as SupabaseClient
     const { id } = await params
     const request = isUuid(id) ? await readRequest(db, id) : null
-    if (!request) throw new HttpError(404, "요청을 찾을 수 없습니다.")
+    if (!request) notFound()
     const checked = validateMessage(await readJson(req, 50_000))
-    if (!checked.ok) throw new HttpError(400, SUPPORT_ERROR_TEXT[checked.error])
+    if (!checked.ok) fail(checked.error)
     const { body, internal } = checked.value
 
-    const { count, error: cErr } = await db.from("service_request_messages")
-      .select("id", { count: "exact", head: true }).eq("request_id", request.id)
-    if (cErr) throw cErr
-    if ((count ?? 0) >= MAX_MESSAGES_PER_REQUEST) throw new HttpError(409, "이 요청에는 더 적을 수 없습니다.")
+    if ((await messageCount(db, request.id)) >= MAX_MESSAGES_PER_REQUEST) fail("thread_full")
 
     const { data, error } = await db.from("service_request_messages")
       .insert({ request_id: request.id, author_id: auth.user.id, author_role: "operator", body, internal })

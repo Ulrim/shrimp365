@@ -64,6 +64,13 @@ GRANT EXECUTE ON FUNCTION auth.uid() TO anon;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO anon;
 
+-- Supabase 의 서버 역할 — 마이그레이션이 다시 열기 함수의 실행 권한을 이 역할에만 준다.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    CREATE ROLE service_role NOLOGIN BYPASSRLS;
+  END IF;
+END $$;
+
 -- add_sensor_devices.sql 과 같은 모양(기기 키 포함, 주인만 보는 정책)
 CREATE TABLE public.sensor_devices (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -128,12 +135,20 @@ INSERT INTO integration_events (device_id,farm_id,kind,detail) VALUES
 INSERT INTO service_requests (id,farm_id,user_id,category,title,body,contact,created_at,updated_at) VALUES
   ('70000000-0000-0000-0000-00000000000a','10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','connection','A 요청','측정값이 안 와요','010-0000-0000','2026-12-01','2026-12-01'),
   ('70000000-0000-0000-0000-00000000000b','10000000-0000-0000-0000-00000000000b','00000000-0000-0000-0000-00000000000b','data','B 요청','값이 이상해요',NULL,'2026-12-01','2026-12-01');
+-- 닫은 시각 칸이 생기기 전에 끝난 요청 흉내(closed_at 없음) — 두 번째 적용이 채워야 한다.
+INSERT INTO service_requests (id,farm_id,user_id,category,title,body,status,created_at,updated_at,resolved_at) VALUES
+  ('70000000-0000-0000-0000-0000000000a3','10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','data','A 옛 해결','끝난 요청','resolved','2026-11-01','2026-11-25','2026-11-20'),
+  ('70000000-0000-0000-0000-0000000000a4','10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','data','A 옛 닫힘','끝난 요청','closed','2026-11-01','2026-11-25',NULL);
 INSERT INTO service_request_messages (request_id,author_id,author_role,body,internal) VALUES
   ('70000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','farmer','A 농가 글',false),
   ('70000000-0000-0000-0000-00000000000a',NULL,'operator','A 운영자 답글',false),
   ('70000000-0000-0000-0000-00000000000a',NULL,'operator','A 내부 메모',true),
   ('70000000-0000-0000-0000-00000000000b',NULL,'operator','B 운영자 답글',false),
   ('70000000-0000-0000-0000-00000000000b',NULL,'operator','B 내부 메모',true);
+-- first_reported_at 칸이 생기기 전의 하트비트 흉내(B 브리지) — 두 번째 적용이 채워야 한다.
+ALTER TABLE integration_heartbeats ALTER COLUMN first_reported_at DROP NOT NULL;
+UPDATE integration_heartbeats SET first_reported_at = NULL, started_at = '2026-12-20 00:00+00', reported_at = '2026-12-24 00:00+00'
+  WHERE device_id = '50000000-0000-0000-0000-00000000000b';
 SQL
 
 # ── 검증(PASS/FAIL 줄만 낸다) ──
@@ -148,6 +163,14 @@ BEGIN
   RAISE NOTICE 'FAIL %', label;
 EXCEPTION WHEN insufficient_privilege THEN
   RAISE NOTICE 'PASS %', label;
+END $$;
+-- 정해진 SQLSTATE 로 거절돼야 한다
+CREATE FUNCTION pg_temp.raises(label text, stmt text, state text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE stmt;
+  RAISE NOTICE 'FAIL %', label;
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE '% %', CASE WHEN SQLSTATE = state THEN 'PASS' ELSE 'FAIL(' || SQLSTATE || ')' END, label;
 END $$;
 CREATE FUNCTION pg_temp.violates(label text, stmt text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -210,7 +233,7 @@ SELECT pg_temp.expect('같은 기기의 새 시각 줄은 들어간다',
 -- ── 두 번째 적용이 자료를 건드리지 않았다 ──
 SELECT pg_temp.expect('재적용 뒤에도 자료가 그대로다',
   (SELECT count(*) FROM integration_heartbeats) = 2 AND (SELECT count(*) FROM integration_events) = 2
-  AND (SELECT count(*) FROM service_requests) = 2 AND (SELECT count(*) FROM service_request_messages) = 5);
+  AND (SELECT count(*) FROM service_requests) = 4 AND (SELECT count(*) FROM service_request_messages) = 5);
 SELECT pg_temp.expect('네 표 모두 RLS 가 켜져 있다',
   (SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relrowsecurity
      AND relname IN ('integration_heartbeats','integration_events','service_requests','service_request_messages')) = 4);
@@ -233,12 +256,119 @@ SELECT pg_temp.violates('버전 형식이 틀리면 거절된다', $$UPDATE inte
 SELECT pg_temp.violates('300자를 넘는 오류 문구는 거절된다', $$UPDATE integration_heartbeats SET last_error = repeat('가', 301)$$);
 SELECT pg_temp.violates('모르는 요청 상태는 거절된다', $$UPDATE service_requests SET status = 'deleted'$$);
 SELECT pg_temp.violates('모르는 글쓴이 역할은 거절된다', $$INSERT INTO service_request_messages (request_id,author_role,body) VALUES ('70000000-0000-0000-0000-00000000000a','admin','x')$$);
-SELECT pg_temp.expect('요청 번호(ticket_no)가 서로 다르게 붙는다', (SELECT count(DISTINCT ticket_no) FROM service_requests) = 2);
+SELECT pg_temp.expect('요청 번호(ticket_no)가 서로 다르게 붙는다', (SELECT count(DISTINCT ticket_no) FROM service_requests) = 4);
 UPDATE service_requests SET priority = 'high' WHERE id = '70000000-0000-0000-0000-00000000000b';
 SELECT pg_temp.expect('요청을 고치면 updated_at 이 바뀐다',
   (SELECT updated_at > now() - interval '5 minutes' AND created_at = '2026-12-01' FROM service_requests WHERE id = '70000000-0000-0000-0000-00000000000b'));
 SELECT pg_temp.expect('고치지 않은 요청의 updated_at 은 그대로다',
   (SELECT updated_at = '2026-12-01' FROM service_requests WHERE id = '70000000-0000-0000-0000-00000000000a'));
+
+-- ── 닫은 시각(closed_at)·열람 시각(farmer_seen_at) ──
+SELECT pg_temp.expect('새 칸이 있다(closed_at·farmer_seen_at·dedupe_key)',
+  (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
+     AND (table_name, column_name) IN (('service_requests','closed_at'),('service_requests','farmer_seen_at'),('integration_events','dedupe_key'))) = 3);
+SELECT pg_temp.expect('이 칸이 생기기 전에 끝난 요청은 해결 시각으로 채워졌다(updated_at 은 그대로)',
+  (SELECT closed_at = '2026-11-20' AND updated_at = '2026-11-25' FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000a3'));
+SELECT pg_temp.expect('해결 시각이 없는 닫힌 요청은 마지막 변경 시각으로 채워졌다',
+  (SELECT closed_at = '2026-11-25' AND updated_at = '2026-11-25' FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000a4'));
+SELECT pg_temp.expect('열려 있는 요청의 닫은 시각은 비어 있다',
+  (SELECT closed_at IS NULL FROM service_requests WHERE id = '70000000-0000-0000-0000-00000000000a'));
+UPDATE service_requests SET farmer_seen_at = now() WHERE id = '70000000-0000-0000-0000-00000000000a';
+SELECT pg_temp.expect('열어 보기만 해서는(farmer_seen_at) updated_at 이 움직이지 않는다',
+  (SELECT updated_at = '2026-12-01' AND farmer_seen_at IS NOT NULL FROM service_requests WHERE id = '70000000-0000-0000-0000-00000000000a'));
+-- 30일 전에 해결된 요청을 농가가 "닫기"로 바꿔도 닫은 시각은 그대로다(14일 창을 되살릴 수 없다)
+UPDATE service_requests SET status = 'closed' WHERE id = '70000000-0000-0000-0000-0000000000a3';
+SELECT pg_temp.expect('해결 → 닫힘으로 옮겨도 닫은 시각은 처음 그대로다',
+  (SELECT closed_at = '2026-11-20' AND updated_at > now() - interval '5 minutes' FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000a3'));
+UPDATE service_requests SET assignee = '김담당', first_response_at = now() WHERE id = '70000000-0000-0000-0000-0000000000a3';
+SELECT pg_temp.expect('닫힌 요청의 다른 칸을 고쳐도 닫은 시각은 그대로다',
+  (SELECT closed_at = '2026-11-20' FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000a3'));
+UPDATE service_requests SET closed_at = now(), assignee = '이담당' WHERE id = '70000000-0000-0000-0000-0000000000a3';
+SELECT pg_temp.expect('다른 칸과 함께 닫은 시각을 덮어쓰려 해도 그대로다',
+  (SELECT closed_at = '2026-11-20' FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000a3'));
+UPDATE service_requests SET status = 'open', resolved_at = NULL WHERE id = '70000000-0000-0000-0000-0000000000a3';
+SELECT pg_temp.expect('다시 열면 닫은 시각이 지워진다',
+  (SELECT closed_at IS NULL FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000a3'));
+UPDATE service_requests SET status = 'resolved', resolved_at = now() WHERE id = '70000000-0000-0000-0000-0000000000a3';
+SELECT pg_temp.expect('다시 해결하면 닫은 시각이 새로 찍힌다',
+  (SELECT closed_at > now() - interval '5 minutes' FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000a3'));
+DELETE FROM service_requests WHERE id IN ('70000000-0000-0000-0000-0000000000a3','70000000-0000-0000-0000-0000000000a4');
+
+-- ── 연동 사건 중복 방지(dedupe_key) ──
+INSERT INTO integration_events (device_id,farm_id,kind,detail,dedupe_key) VALUES
+  ('50000000-0000-0000-0000-0000000000a2','10000000-0000-0000-0000-00000000000a','offline','끊김','offline:2026-12-25T02:00:00.000Z');
+SELECT pg_temp.violates('같은 기기·같은 키의 사건은 두 번 남지 않는다(겹친 감시 실행)',
+  $$INSERT INTO integration_events (device_id,farm_id,kind,dedupe_key) VALUES ('50000000-0000-0000-0000-0000000000a2','10000000-0000-0000-0000-00000000000a','offline','offline:2026-12-25T02:00:00.000Z')$$);
+INSERT INTO integration_events (device_id,farm_id,kind,dedupe_key) VALUES
+  ('50000000-0000-0000-0000-0000000000a2','10000000-0000-0000-0000-00000000000a','offline','offline:2026-12-25T05:00:00.000Z'),
+  ('50000000-0000-0000-0000-00000000000b','10000000-0000-0000-0000-00000000000b','offline','offline:2026-12-25T02:00:00.000Z'),
+  ('50000000-0000-0000-0000-0000000000a2','10000000-0000-0000-0000-00000000000a','restart',NULL),
+  ('50000000-0000-0000-0000-0000000000a2','10000000-0000-0000-0000-00000000000a','restart',NULL);
+SELECT pg_temp.expect('다른 끊김·다른 기기·키 없는 사건은 그대로 들어간다',
+  (SELECT count(*) FROM integration_events WHERE device_id = '50000000-0000-0000-0000-0000000000a2') = 4
+  AND (SELECT count(*) FROM integration_events WHERE device_id = '50000000-0000-0000-0000-00000000000b' AND dedupe_key IS NOT NULL) = 1);
+SELECT pg_temp.violates('120자를 넘는 키는 거절된다',
+  $$INSERT INTO integration_events (farm_id,kind,dedupe_key) VALUES ('10000000-0000-0000-0000-00000000000a','restart',repeat('k',121))$$);
+DELETE FROM integration_events WHERE device_id = '50000000-0000-0000-0000-0000000000a2' OR dedupe_key IS NOT NULL;
+
+-- ── 연동기가 처음 신호를 보낸 때(first_reported_at) ──
+SELECT pg_temp.expect('first_reported_at 칸은 비울 수 없고 기본값이 있다',
+  (SELECT is_nullable = 'NO' AND column_default ILIKE '%now()%' FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'integration_heartbeats' AND column_name = 'first_reported_at'));
+SELECT pg_temp.expect('이 칸이 생기기 전의 줄은 알던 가장 이른 시각(시작 시각)으로 채워졌다',
+  (SELECT first_reported_at = '2026-12-20 00:00+00' FROM integration_heartbeats WHERE device_id = '50000000-0000-0000-0000-00000000000b'));
+-- 서버의 하트비트 저장(upsert)과 같은 모양 — first_reported_at 을 보내지 않는다.
+INSERT INTO integration_heartbeats (device_id, agent, reported_at) VALUES ('50000000-0000-0000-0000-00000000000b', 'araon-bridge', now())
+  ON CONFLICT (device_id) DO UPDATE SET agent = excluded.agent, reported_at = excluded.reported_at;
+SELECT pg_temp.expect('하트비트를 덮어써도 처음 신호 시각은 그대로다',
+  (SELECT first_reported_at = '2026-12-20 00:00+00' AND reported_at > now() - interval '5 minutes'
+   FROM integration_heartbeats WHERE device_id = '50000000-0000-0000-0000-00000000000b'));
+INSERT INTO integration_heartbeats (device_id, agent) VALUES ('50000000-0000-0000-0000-0000000000a2', 'araon-bridge');
+SELECT pg_temp.expect('첫 하트비트는 처음 신호 시각을 서버 시각으로 찍는다',
+  (SELECT first_reported_at > now() - interval '5 minutes' FROM integration_heartbeats WHERE device_id = '50000000-0000-0000-0000-0000000000a2'));
+DELETE FROM integration_heartbeats WHERE device_id = '50000000-0000-0000-0000-0000000000a2';
+
+-- ── 열린 요청 상한(농장당 10) ──
+-- A 농장에는 열린 요청이 1건 있다. 9건을 더 넣으면 10건 — 11번째는 거절된다.
+INSERT INTO service_requests (farm_id,user_id,category,title,body)
+  SELECT '10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','other','cap ' || g,'b' FROM generate_series(1, 9) g;
+SELECT pg_temp.expect('열린 요청 10건까지는 들어간다',
+  (SELECT count(*) FROM service_requests WHERE farm_id = '10000000-0000-0000-0000-00000000000a' AND status = 'open') = 10);
+SELECT pg_temp.raises('11번째 열린 요청은 DB 가 거절한다(SR001)',
+  $$INSERT INTO service_requests (farm_id,user_id,category,title,body) VALUES ('10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','other','cap 11','b')$$, 'SR001');
+INSERT INTO service_requests (id,farm_id,user_id,category,title,body,status) VALUES
+  ('70000000-0000-0000-0000-0000000000c1','10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','other','cap closed','b','closed'),
+  ('70000000-0000-0000-0000-0000000000c2','10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','other','cap resolved','b','resolved');
+SELECT pg_temp.expect('끝난 요청은 상한과 무관하게 들어간다',
+  (SELECT count(*) FROM service_requests WHERE id IN ('70000000-0000-0000-0000-0000000000c1','70000000-0000-0000-0000-0000000000c2')) = 2);
+INSERT INTO service_requests (farm_id,user_id,category,title,body) VALUES ('10000000-0000-0000-0000-00000000000b','00000000-0000-0000-0000-00000000000b','other','cap B','b');
+SELECT pg_temp.expect('다른 농장은 A 농장의 상한에 걸리지 않는다',
+  (SELECT count(*) FROM service_requests WHERE farm_id = '10000000-0000-0000-0000-00000000000b' AND status = 'open') = 2);
+SELECT pg_temp.expect('상한에 닿은 농장의 다시 열기는 open_limit — 상태는 그대로',
+  public.service_request_farmer_reopen('70000000-0000-0000-0000-0000000000c1', 'closed') = 'open_limit'
+  AND (SELECT status FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000c1') = 'closed');
+UPDATE service_requests SET status = 'in_progress' WHERE id = '70000000-0000-0000-0000-0000000000c2';
+SELECT pg_temp.expect('운영자의 상태 변경(UPDATE)은 상한에 막히지 않는다',
+  (SELECT status FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000c2') = 'in_progress');
+UPDATE service_requests SET status = 'resolved' WHERE id = '70000000-0000-0000-0000-0000000000c2';
+DELETE FROM service_requests WHERE title = 'cap 9';
+SELECT pg_temp.expect('읽었던 상태와 다르면 conflict(운영자가 먼저 바꿈)',
+  public.service_request_farmer_reopen('70000000-0000-0000-0000-0000000000c2', 'closed') = 'conflict'
+  AND (SELECT status FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000c2') = 'resolved');
+SELECT pg_temp.expect('열린 요청·없는 요청은 다시 열 수 없다(conflict)',
+  public.service_request_farmer_reopen('70000000-0000-0000-0000-00000000000a', 'open') = 'conflict'
+  AND public.service_request_farmer_reopen('70000000-0000-0000-0000-0000000000ff', 'closed') = 'conflict');
+SELECT pg_temp.expect('자리가 있으면 다시 열기가 ok 를 돌려준다',
+  public.service_request_farmer_reopen('70000000-0000-0000-0000-0000000000c1', 'closed') = 'ok');
+SELECT pg_temp.expect('다시 열린 요청은 접수됨 — 닫은 시각·해결 시각이 지워졌다',
+  (SELECT status = 'open' AND closed_at IS NULL AND resolved_at IS NULL FROM service_requests WHERE id = '70000000-0000-0000-0000-0000000000c1'));
+SELECT pg_temp.expect('방금 다시 열어 10건이 됐으니 다음 다시 열기는 open_limit',
+  public.service_request_farmer_reopen('70000000-0000-0000-0000-0000000000c2', 'resolved') = 'open_limit');
+SELECT pg_temp.expect('다시 열기 함수는 서버 역할만 실행할 수 있다',
+  has_function_privilege('service_role', 'public.service_request_farmer_reopen(uuid, text)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.service_request_farmer_reopen(uuid, text)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.service_request_farmer_reopen(uuid, text)', 'EXECUTE'));
+DELETE FROM service_requests WHERE title LIKE 'cap%';
 
 -- ── 농가 A ──
 SET ROLE authenticated;
@@ -384,6 +514,47 @@ run_quiet "farm_viewers·device_id 제거" psql_db araon_nofv -q -c "
   ALTER TABLE public.water_quality_readings DROP COLUMN device_id;"
 run_quiet "마이그레이션 1회차(farm_viewers 없음)" psql_db araon_nofv -q -f "$MIGRATION"
 run_quiet "마이그레이션 2회차(farm_viewers 없음)" psql_db araon_nofv -q -f "$MIGRATION"
+
+# (3) 동시에 누른 다시 열기·새 요청 — 두 접속이 같은 농장의 마지막 한 자리를 두고 다툰다.
+#     첫 접속이 트랜잭션을 연 채 2초 머무는 동안 둘째 접속이 들어온다. 잠금이 없으면 둘 다 "9건"을 보고 통과한다.
+psql -h /tmp -p "$PGPORT" -U postgres -q -c "create database araon_race template araon_base;"
+run_quiet "선행 스키마(동시성)" psql_db araon_race -q -f "$WORK/prereq.sql"
+run_quiet "마이그레이션(동시성)" psql_db araon_race -q -f "$MIGRATION"
+run_quiet "동시성 자료" psql_db araon_race -q -c "
+  INSERT INTO auth.users VALUES ('00000000-0000-0000-0000-00000000000a');
+  INSERT INTO farms (id,user_id,name) VALUES ('10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','A');
+  INSERT INTO service_requests (farm_id,user_id,category,title,body)
+    SELECT '10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','other','open ' || g,'b' FROM generate_series(1, 9) g;
+  INSERT INTO service_requests (id,farm_id,user_id,category,title,body,status) VALUES
+    ('70000000-0000-0000-0000-0000000000d1','10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','other','x','b','closed'),
+    ('70000000-0000-0000-0000-0000000000d2','10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','other','y','b','closed');"
+race_sql() { psql -h /tmp -p "$PGPORT" -U postgres -d araon_race -At "$@" 2>&1; }
+open_a() { race_sql -c "SELECT count(*) FROM service_requests WHERE status IN ('open','in_progress','waiting_user')"; }
+{
+  # 다시 열기 ↔ 다시 열기
+  race_sql -c "BEGIN" -c "SELECT public.service_request_farmer_reopen('70000000-0000-0000-0000-0000000000d1','closed')" -c "SELECT pg_sleep(2)" -c "COMMIT" >"$WORK/race1.log" &
+  RACE_PID=$!
+  sleep 0.7
+  SECOND="$(race_sql -c "SELECT public.service_request_farmer_reopen('70000000-0000-0000-0000-0000000000d2','closed')")"
+  wait "$RACE_PID" || true
+  if grep -qx 'ok' "$WORK/race1.log" && [ "$SECOND" = "open_limit" ] && [ "$(open_a)" = "10" ]; then
+    echo "PASS 동시에 누른 다시 열기 둘 중 하나만 통과한다(열린 요청 10건)"
+  else
+    echo "FAIL 동시에 누른 다시 열기 둘 중 하나만 통과한다 — 첫째 $(tr '\n' ' ' <"$WORK/race1.log") 둘째 $SECOND 열린 $(open_a)"
+  fi
+  # 다시 열기 ↔ 새 요청
+  race_sql -c "UPDATE service_requests SET status = 'closed' WHERE id = '70000000-0000-0000-0000-0000000000d1'" >/dev/null
+  race_sql -c "BEGIN" -c "SELECT public.service_request_farmer_reopen('70000000-0000-0000-0000-0000000000d1','closed')" -c "SELECT pg_sleep(2)" -c "COMMIT" >"$WORK/race2.log" &
+  RACE_PID=$!
+  sleep 0.7
+  SECOND="$(race_sql -c "INSERT INTO service_requests (farm_id,user_id,category,title,body) VALUES ('10000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000a','other','late','b')" || true)"
+  wait "$RACE_PID" || true
+  if grep -qx 'ok' "$WORK/race2.log" && echo "$SECOND" | grep -q 'open_limit' && [ "$(open_a)" = "10" ]; then
+    echo "PASS 다시 열기와 동시에 낸 새 요청은 거절된다(열린 요청 10건)"
+  else
+    echo "FAIL 다시 열기와 동시에 낸 새 요청은 거절된다 — 첫째 $(tr '\n' ' ' <"$WORK/race2.log") 둘째 $SECOND 열린 $(open_a)"
+  fi
+} >>"$WORK/extra.log"
 
 # NOTICE: 접두사를 떼고 PASS/FAIL 줄만 남긴다. psql 이 중간에 멈추면 그것도 실패다.
 STATUS=0

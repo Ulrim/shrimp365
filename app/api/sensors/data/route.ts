@@ -6,6 +6,7 @@ import { ENV_PARAMS, ENV_KEYS, ENV_LATER_KEYS, parseEnvEach, type EnvParamKey } 
 import { parsePowerPayload, breakerAlerts } from "@/lib/power"
 import { parseIrrigationPayload } from "@/lib/irrigation"
 import { strictNumber } from "@/lib/strict-number"
+import { supersedeWindow } from "@/lib/integration-status"
 
 /** 환경·기상 칸별 수신 범위 — lib/env-params.ts 에서 만든다. */
 const ENV_RANGE = Object.fromEntries(ENV_PARAMS.map(p => [p.key, p.range])) as Record<EnvParamKey, readonly [number, number]>
@@ -32,6 +33,19 @@ function checkRateLimit(key: string): boolean {
 }
 
 /** 기기가 보내는 짧은 식별 문자열만 통과시킨다(로그·화면 오염 방지). */
+/** 측정 시각이 서버 시각보다 이만큼까지 앞서도 보낸 그대로 저장한다(브리지 normalize.js 의 허용폭과 같다). */
+const FUTURE_SKEW_MS = 5 * 60_000
+
+/** 재전송된 줄의 전력·관수 기록이 이미 있는지 — 있으면 다시 넣지 않는다. 확인하지 못하면 넣지 않는 쪽으로. */
+async function alreadyStored(
+  db: ReturnType<typeof createAdminClient>, table: "power_readings" | "irrigation_readings",
+  deviceId: string, recordedAt: string,
+): Promise<boolean> {
+  const { data, error } = await db.from(table).select("id").eq("device_id", deviceId).eq("recorded_at", recordedAt).limit(1)
+  if (error) return true
+  return (data ?? []).length > 0
+}
+
 function readShortString(v: unknown, max = 64): string | null {
   if (typeof v !== "string") return null
   const trimmed = v.trim().slice(0, max)
@@ -224,12 +238,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "측정값이 하나도 없습니다." }, { status: 422 })
   }
 
-  // recorded_at: ISO8601 형식만 허용, 미래 시각 차단
-  let recordedAt = new Date().toISOString()
+  // recorded_at: ISO8601 형식만 허용. 미래 시각은 FUTURE_SKEW_MS(5분)까지만 그대로 받는다.
+  //
+  // 장비 시계가 서버보다 조금 빠르거나, 브리지가 분 단위 칸으로 반올림해 찍으면 측정 시각이 서버의
+  // "지금"보다 몇 초 앞선다. 예전에는 그런 값을 서버 시각으로 바꿔 저장했는데, 그러면 저장된 시각이
+  // 장비가 보낸 시각과 달라져 (device_id, recorded_at) 중복 방지가 듣지 않는다 — 응답을 못 받은 브리지가
+  // 다시 보내면 같은 측정이 두 줄이 된다. 그래서 5분 안쪽은 **보낸 그대로** 저장한다.
+  // 5분을 넘게 앞선 값은 시계가 틀린 장비다. 그 시각을 믿으면 "가장 새 값" 자리를 오래 차지하므로
+  // 예전처럼 서버 시각으로 바꾼다(이 경우 재전송은 중복으로 걸러지지 않는다).
+  // 응답의 recorded_at(저장한 시각)·recorded_at_adjusted(바꿨는지)로 장비가 이 사실을 알 수 있다.
+  const receivedAtMs = Date.now()
+  let recordedAt = new Date(receivedAtMs).toISOString()
+  let recordedAtAdjusted = false
   if (typeof body.recorded_at === "string") {
     const parsed = new Date(body.recorded_at)
-    if (!isNaN(parsed.getTime()) && parsed.getTime() <= Date.now()) {
-      recordedAt = parsed.toISOString()
+    if (!isNaN(parsed.getTime())) {
+      if (parsed.getTime() <= receivedAtMs + FUTURE_SKEW_MS) recordedAt = parsed.toISOString()
+      else recordedAtAdjusted = true
     }
   }
 
@@ -253,6 +278,8 @@ export async function POST(req: NextRequest) {
   }
   let reading: Record<string, unknown> | null = null
   let insertError: { message?: string; code?: string } | null = null
+  // 이미 저장된 줄을 다시 받았다(재전송).
+  let duplicate = false
 
   // 전력 회로만 온 줄(수질·환경 값 없음)은 수질 기록에 빈 줄을 남기지 않는다.
   for (let attempt = 0; hasWater || hasEnv; attempt++) {
@@ -263,8 +290,11 @@ export async function POST(req: NextRequest) {
     if (!insertError) break
 
     // 같은 기기·같은 시각 줄이 이미 있다(uq_wqr_device_recorded) — 브리지가 응답을 못 받고
-    // 다시 보낸 것이다. 저장된 줄을 돌려주고 끝낸다. 500 으로 답하면 브리지 뒷줄이 막힌다.
-    // 알림 판정·마지막 측정값 갱신은 하지 않는다(처음 받았을 때 이미 했다).
+    // 다시 보낸 것이다. 500 으로 답하면 브리지 뒷줄이 막히므로 저장된 줄을 돌려준다.
+    //
+    // 여기서 바로 끝내지 않고 **뒷일을 이어서 한다.** 첫 요청이 측정값만 저장하고 죽었을 수 있다
+    // (시간 초과 등). 그러면 그 값의 알림·전력·관수 줄·수조 상태는 영영 빠진다. 아래 일들은 다시 해도
+    // 같은 결과다 — 알림은 열린 알림이 있으면 갱신만 하고, 전력·관수는 이미 있으면 건너뛴다.
     if (insertError.code === "23505") {
       const { data: existing } = await supabaseAdmin
         .from("water_quality_readings")
@@ -274,17 +304,10 @@ export async function POST(req: NextRequest) {
         .limit(1)
         .maybeSingle()
       if (!existing) break  // 다른 유일 제약이다 — 아래에서 500
-      try {
-        await supabaseAdmin.from("sensor_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", device.id)
-      } catch (e) { console.warn("[sensors/data] non-fatal:", e instanceof Error ? e.message : e) }
-      return NextResponse.json({
-        success: true,
-        reading_id: existing.id,
-        tank_id: device.tank_id,
-        duplicate: true,
-        alerts_triggered: 0,
-        trend_alerts: 0,
-      })
+      reading = existing
+      insertError = null
+      duplicate = true
+      break
     }
 
     const msg = insertError.message || ""
@@ -319,7 +342,7 @@ export async function POST(req: NextRequest) {
   }
 
   // 3-1. 전력 회로 기록 — 실패해도 수질 수신은 그대로 간다(마이그레이션 전 DB 등).
-  if (powerCircuits.length > 0) {
+  if (powerCircuits.length > 0 && !(duplicate && await alreadyStored(supabaseAdmin, "power_readings", device.id, recordedAt))) {
     const { error: powerError } = await supabaseAdmin.from("power_readings").insert(
       powerCircuits.map(c => ({
         tank_id: device.tank_id,
@@ -339,7 +362,7 @@ export async function POST(req: NextRequest) {
   }
 
   // 3-2. 관수 밸브 기록 — 실패해도 수질 수신은 그대로 간다(irrigation_readings.sql 전 DB 등).
-  if (valves.length > 0) {
+  if (valves.length > 0 && !(duplicate && await alreadyStored(supabaseAdmin, "irrigation_readings", device.id, recordedAt))) {
     const { error: irrError } = await supabaseAdmin.from("irrigation_readings").insert(
       valves.map(v => ({
         tank_id: device.tank_id,
@@ -424,12 +447,16 @@ export async function POST(req: NextRequest) {
   let current = fresh
   if (current) {
     try {
-      const { data: newer, error } = await supabaseAdmin
+      // "더 새 줄"은 서버 시각을 기준으로 가린다(supersedeWindow). 5분까지 앞선 시각을 그대로 저장하므로,
+      // 시계가 잠깐 앞섰다가 바로잡힌 장비의 미래 줄 하나가 방금 잰 값들을 "옛 값"으로 만들면 안 된다.
+      const window = supersedeWindow(new Date(recordedAt).getTime(), Date.now())
+      let newerQuery = supabaseAdmin
         .from("water_quality_readings")
         .select("id")
         .eq("device_id", device.id)
-        .gt("recorded_at", recordedAt)
-        .limit(1)
+        .gt("recorded_at", window.after)
+      if (window.until) newerQuery = newerQuery.lte("recorded_at", window.until)
+      const { data: newer, error } = await newerQuery.limit(1)
       if (!error && newer && newer.length > 0) current = false
     } catch { /* 확인 못 하면 15분 기준만 쓴다 */ }
   }
@@ -590,6 +617,10 @@ export async function POST(req: NextRequest) {
     success: true,
     reading_id: reading?.id,
     tank_id: device.tank_id,
+    // 저장한 측정 시각. recorded_at_adjusted 가 true 면 보낸 시각이 5분 넘게 앞서 있어 서버 시각으로 바꿨다.
+    recorded_at: recordedAt,
+    recorded_at_adjusted: recordedAtAdjusted,
+    ...(duplicate ? { duplicate: true } : {}),
     alerts_triggered: thresholdAlerts.length,
     trend_alerts: trendAlerts.length,
   })

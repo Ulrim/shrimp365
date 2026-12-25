@@ -44,6 +44,18 @@ export interface AgriSupportDict {
   /** `{{time}}` */
   receivedAt: string
   thread: { aria: string; me: string; operator: string; system: string; diagAttached: string }
+  /** 대화 사이의 기록 한 줄 — 서버는 코드만 저장하고(`status:open:closed` 등) 글은 여기서 만든다.
+   *  `{{to}}` = 바뀐 상태의 이름(위 `status`). 농가가 한 일은 1인칭으로 적는다. */
+  systemMsg: { status: string; farmerClosed: string; farmerReopened: string }
+  /** 서버가 돌려준 오류 코드별 문구. 서버 문구(한국어)는 화면에 그대로 내지 않는다. */
+  errors: {
+    invalid: string
+    rateLimited: string
+    changed: string
+    closedNoReply: string
+    threadFull: string
+    signedOut: string
+  }
   reply: { label: string; placeholder: string; send: string; sending: string }
   close: { button: string; title: string; body: string; confirm: string }
   reopen: { button: string; expired: string }
@@ -108,6 +120,19 @@ export const agriSupport: Record<Locale, AgriSupportDict> = {
       operator: "Farm365 담당자",
       system: "알림",
       diagAttached: "요청할 때의 연동 상태가 함께 전달되었습니다.",
+    },
+    systemMsg: {
+      status: "상태가 바뀌었습니다: {{to}}",
+      farmerClosed: "내가 이 요청을 닫았습니다",
+      farmerReopened: "내가 이 요청을 다시 열었습니다",
+    },
+    errors: {
+      invalid: "입력한 내용을 다시 확인해 주세요.",
+      rateLimited: "요청을 너무 자주 보냈습니다. 잠시 뒤 다시 시도해 주세요.",
+      changed: "그 사이 요청의 상태가 바뀌었습니다. 최신 상태를 다시 받았으니 확인해 주세요.",
+      closedNoReply: "닫힌 요청에는 답글을 달 수 없습니다. 먼저 다시 열어 주세요.",
+      threadFull: "이 요청은 대화가 너무 길어 더 이어 쓸 수 없습니다. 새 요청을 내 주세요.",
+      signedOut: "로그인이 풀렸습니다. 다시 로그인해 주세요.",
     },
     reply: { label: "답글", placeholder: "답글을 적어 주세요", send: "답글 보내기", sending: "보내는 중…" },
     close: {
@@ -177,6 +202,19 @@ export const agriSupport: Record<Locale, AgriSupportDict> = {
       system: "Notice",
       diagAttached: "The link status at the time of the request was sent along.",
     },
+    systemMsg: {
+      status: "Status changed to: {{to}}",
+      farmerClosed: "You closed this request",
+      farmerReopened: "You reopened this request",
+    },
+    errors: {
+      invalid: "Please check what you entered.",
+      rateLimited: "Too many requests in a short time. Please try again later.",
+      changed: "The request's status changed in the meantime. The latest status is now shown.",
+      closedNoReply: "You cannot reply to a closed request. Reopen it first.",
+      threadFull: "This conversation is too long to continue. Please open a new request.",
+      signedOut: "You have been signed out. Please sign in again.",
+    },
     reply: { label: "Reply", placeholder: "Write your reply", send: "Send reply", sending: "Sending…" },
     close: {
       button: "Close this request",
@@ -245,6 +283,19 @@ export const agriSupport: Record<Locale, AgriSupportDict> = {
       system: "Thông báo",
       diagAttached: "Tình trạng kết nối lúc gửi yêu cầu đã được gửi kèm.",
     },
+    systemMsg: {
+      status: "Trạng thái đã chuyển sang: {{to}}",
+      farmerClosed: "Bạn đã đóng yêu cầu này",
+      farmerReopened: "Bạn đã mở lại yêu cầu này",
+    },
+    errors: {
+      invalid: "Vui lòng kiểm tra lại nội dung đã nhập.",
+      rateLimited: "Bạn gửi quá nhiều lần trong thời gian ngắn. Vui lòng thử lại sau.",
+      changed: "Trạng thái yêu cầu đã thay đổi trong lúc đó. Màn hình đã hiển thị trạng thái mới nhất.",
+      closedNoReply: "Không thể trả lời yêu cầu đã đóng. Hãy mở lại trước.",
+      threadFull: "Cuộc trao đổi này đã quá dài, không thể viết tiếp. Vui lòng gửi yêu cầu mới.",
+      signedOut: "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.",
+    },
     reply: { label: "Trả lời", placeholder: "Viết trả lời của bạn", send: "Gửi trả lời", sending: "Đang gửi…" },
     close: {
       button: "Đóng yêu cầu này",
@@ -312,6 +363,19 @@ export const agriSupport: Record<Locale, AgriSupportDict> = {
       operator: "Petugas Farm365",
       system: "Pemberitahuan",
       diagAttached: "Status koneksi saat permintaan dibuat ikut dikirim.",
+    },
+    systemMsg: {
+      status: "Status berubah menjadi: {{to}}",
+      farmerClosed: "Anda menutup permintaan ini",
+      farmerReopened: "Anda membuka kembali permintaan ini",
+    },
+    errors: {
+      invalid: "Periksa kembali isian Anda.",
+      rateLimited: "Terlalu banyak permintaan dalam waktu singkat. Silakan coba lagi nanti.",
+      changed: "Status permintaan berubah sementara itu. Status terbaru sudah ditampilkan.",
+      closedNoReply: "Permintaan yang sudah ditutup tidak dapat dibalas. Buka kembali terlebih dahulu.",
+      threadFull: "Percakapan ini sudah terlalu panjang untuk dilanjutkan. Silakan buat permintaan baru.",
+      signedOut: "Anda telah keluar. Silakan masuk kembali.",
     },
     reply: { label: "Balasan", placeholder: "Tulis balasan Anda", send: "Kirim balasan", sending: "Mengirim…" },
     close: {

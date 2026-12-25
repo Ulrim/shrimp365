@@ -8,6 +8,13 @@
 --   service_requests           A/S 요청
 --   service_request_messages   A/S 대화(운영자 내부 메모 포함)
 --   uq_wqr_device_recorded     같은 기기·같은 시각 측정값은 한 줄만
+--   (2차) integration_events.dedupe_key      같은 연동 사건은 한 줄만(겹친 실행·횟수 제한)
+--         service_requests.closed_at         닫은 시각 — 다시 열기 14일의 기준
+--         service_requests.farmer_seen_at    농가가 마지막으로 열어 본 시각('새 답변' 표시)
+--   (3차) integration_heartbeats.first_reported_at   연동기가 처음 신호를 보낸 때("한 번도 안 옴" 알림의 기준)
+--         service_requests_open_guard()             열린 요청 상한(농장당 10) — 새 요청을 넣을 때 DB 가 센다
+--         service_request_farmer_reopen()           농가의 다시 열기 — 세기와 고치기를 한 번에
+--   이미 실행한 DB 에서도 다시 실행하면 2·3차 것만 더해진다. 그 전에도 서버는 예전 방식으로 돈다.
 --
 -- 쓰기는 모두 서버(service_role)만 한다. 농가는 읽기만 하고, 진단·티켓을 고칠 수 없다.
 -- 기기 키(sensor_devices.api_key)는 이 표들 어디에도 없다.
@@ -56,6 +63,16 @@ CREATE TABLE IF NOT EXISTS public.integration_heartbeats (
   config_ok         boolean NOT NULL DEFAULT true,
   detail            jsonb NOT NULL DEFAULT '{}'::jsonb
 );
+-- 연동기가 **처음** 신호를 보낸 때(서버 시각). 하트비트는 같은 줄을 덮어쓰지만 이 칸은 서버가 보내지 않아
+-- 처음 넣을 때의 기본값이 그대로 남는다. "연동기는 켜져 있는데 값이 한 번도 안 왔다" 알림을 여기서부터 센다 —
+-- 기기를 만든 때부터 세면, 미리 등록해 둔 기기는 연동기를 켜자마자 고장으로 알린다.
+-- 이 칸이 생기기 전의 줄은 그때 알던 가장 이른 시각으로 채운다(연동기가 말한 시작 시각은 미래일 수 없다).
+ALTER TABLE public.integration_heartbeats ADD COLUMN IF NOT EXISTS first_reported_at timestamptz;
+UPDATE public.integration_heartbeats
+  SET first_reported_at = least(reported_at, coalesce(started_at, reported_at))
+  WHERE first_reported_at IS NULL;
+ALTER TABLE public.integration_heartbeats ALTER COLUMN first_reported_at SET DEFAULT now();
+ALTER TABLE public.integration_heartbeats ALTER COLUMN first_reported_at SET NOT NULL;
 
 -- ── 2. 연동 사건 ─────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS public.integration_events (
@@ -66,6 +83,13 @@ CREATE TABLE IF NOT EXISTS public.integration_events (
   detail      text CHECK (detail IS NULL OR length(detail) <= 300),
   created_at  timestamptz NOT NULL DEFAULT now()
 );
+-- 같은 사건을 두 번 남기지 않기 위한 키(서버가 붙인다). 끊김은 "마지막으로 값이 온 시각", 재시작·설정 오류는
+-- 15분 칸, 시계 어긋남은 날짜 — 겹쳐 도는 감시 배치·하트비트가 같은 키를 내면 한 줄만 남는다.
+-- 키가 없는 줄(예전 줄)은 제한하지 않는다.
+ALTER TABLE public.integration_events
+  ADD COLUMN IF NOT EXISTS dedupe_key text CHECK (dedupe_key IS NULL OR length(dedupe_key) <= 120);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_integration_events_dedupe
+  ON public.integration_events (device_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_integration_events_farm_time ON public.integration_events (farm_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_integration_events_device_time ON public.integration_events (device_id, created_at DESC);
 
@@ -94,15 +118,96 @@ CREATE INDEX IF NOT EXISTS idx_service_requests_farm_time ON public.service_requ
 -- 운영자 목록은 상태로 거르고 최근 변경 순으로 본다.
 CREATE INDEX IF NOT EXISTS idx_service_requests_status_updated ON public.service_requests (status, updated_at DESC);
 
+-- 해결되거나 닫힌 시각 — 농가의 "다시 열기 14일"을 여기서부터 센다. 아래 트리거가 찍고 지운다.
+-- (updated_at 으로 세면 닫힌 요청을 건드릴 때마다 14일이 처음부터 다시 시작한다.)
+ALTER TABLE public.service_requests ADD COLUMN IF NOT EXISTS closed_at timestamptz;
+-- 농가가 이 요청을 마지막으로 열어 본 시각 — 목록의 '새 답변' 표시가 이것으로 꺼진다.
+ALTER TABLE public.service_requests ADD COLUMN IF NOT EXISTS farmer_seen_at timestamptz;
+
 CREATE OR REPLACE FUNCTION public.service_requests_set_updated_at() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+  -- 열람 시각·닫은 시각만 바뀐 것은 요청의 변경이 아니다 — updated_at 을 그대로 둔다.
+  -- (농가가 열어 보기만 해도 목록 순서가 바뀌면 안 된다. 아래 closed_at 채우기도 여기로 지나간다.)
+  IF (NEW.farmer_seen_at IS DISTINCT FROM OLD.farmer_seen_at OR NEW.closed_at IS DISTINCT FROM OLD.closed_at)
+     AND (to_jsonb(NEW) - 'farmer_seen_at' - 'closed_at' - 'updated_at')
+       = (to_jsonb(OLD) - 'farmer_seen_at' - 'closed_at' - 'updated_at') THEN
+    NEW.updated_at := OLD.updated_at;
+    RETURN NEW;
+  END IF;
+
   NEW.updated_at := now();
+  -- 닫은 시각은 열린 상태에서 해결·닫힘으로 **넘어갈 때만** 찍는다. 해결 → 닫힘처럼 끝난 상태끼리
+  -- 옮기거나 닫힌 요청의 다른 칸을 고쳐도 그대로다. 다시 열리면 지운다.
+  IF NEW.status IN ('resolved','closed') THEN
+    IF OLD.status IN ('resolved','closed') THEN
+      NEW.closed_at := coalesce(OLD.closed_at, now());
+    ELSE
+      NEW.closed_at := now();
+    END IF;
+  ELSE
+    NEW.closed_at := NULL;
+  END IF;
   RETURN NEW;
 END $$;
 DROP TRIGGER IF EXISTS trg_service_requests_updated_at ON public.service_requests;
 CREATE TRIGGER trg_service_requests_updated_at BEFORE UPDATE ON public.service_requests
   FOR EACH ROW EXECUTE FUNCTION public.service_requests_set_updated_at();
+
+-- 이 칸이 생기기 전에 끝난 요청은 닫은 시각을 모른다 — 해결 시각, 없으면 마지막 변경 시각으로 채운다.
+-- (위 트리거가 이 UPDATE 에서는 updated_at 을 건드리지 않는다. 다시 실행하면 채울 줄이 없다.)
+UPDATE public.service_requests
+  SET closed_at = coalesce(resolved_at, updated_at)
+  WHERE closed_at IS NULL AND status IN ('resolved','closed');
+
+-- 열린 요청 상한(농장당 10건) — 세고 나서 넣는/여는 사이에 다른 요청이 끼어들지 못하게 DB 에서 한 번에 한다.
+-- 서버(lib/support.ts SUPPORT_LIMITS.openPerFarm)와 같은 수다. 바꿀 때는 두 곳을 함께 바꾼다.
+--
+--  · 농장마다 잠금 하나(pg_advisory_xact_lock)를 잡고 센다. 같은 농장의 새 요청·다시 열기는 줄을 서고,
+--    앞사람이 끝난(커밋된) 뒤의 수를 본다. 다른 농장은 서로 기다리지 않는다.
+--  · 새 요청(INSERT)은 트리거가 막는다 — SQLSTATE 'SR001'. 서버는 이 코드를 open_limit(409)으로 답한다.
+--  · 농가의 다시 열기는 아래 함수가 "상태가 그대로인지 → 상한 → 고치기"를 한 트랜잭션에서 한다.
+--  · 운영자가 상태를 고치는 것(UPDATE)은 막지 않는다 — 상한은 농가가 요청을 쌓는 것을 막는 장치이고,
+--    운영자는 상한과 무관하게 요청을 다시 열 수 있어야 한다.
+CREATE OR REPLACE FUNCTION public.service_requests_open_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.status IN ('open','in_progress','waiting_user') THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('service_requests_open:' || NEW.farm_id::text, 0));
+    IF (SELECT count(*) FROM public.service_requests r
+        WHERE r.farm_id = NEW.farm_id AND r.status IN ('open','in_progress','waiting_user')) >= 10 THEN
+      RAISE EXCEPTION 'open_limit' USING ERRCODE = 'SR001';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_service_requests_open_guard ON public.service_requests;
+CREATE TRIGGER trg_service_requests_open_guard BEFORE INSERT ON public.service_requests
+  FOR EACH ROW EXECUTE FUNCTION public.service_requests_open_guard();
+
+-- 농가의 다시 열기. 돌려주는 값: 'ok' | 'conflict'(그 사이 상태가 바뀜·없는 요청) | 'open_limit'.
+-- p_from 은 서버가 읽었던 상태다 — 그대로일 때만 고친다(운영자와 동시에 누른 경우).
+-- 누가 부를 수 있는지는 서버가 확인한다(농장 주인) — 이 함수는 service_role 만 실행할 수 있다.
+CREATE OR REPLACE FUNCTION public.service_request_farmer_reopen(p_id uuid, p_from text) RETURNS text
+LANGUAGE plpgsql SET search_path = public AS $$
+DECLARE v_farm uuid;
+BEGIN
+  SELECT farm_id INTO v_farm FROM public.service_requests WHERE id = p_id;
+  IF v_farm IS NULL THEN RETURN 'conflict'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('service_requests_open:' || v_farm::text, 0));
+  -- 잠금을 기다리는 동안 바뀌었을 수 있다 — 줄을 잠그고 다시 본다.
+  PERFORM 1 FROM public.service_requests
+    WHERE id = p_id AND status = p_from AND status IN ('resolved','closed') FOR UPDATE;
+  IF NOT FOUND THEN RETURN 'conflict'; END IF;
+  IF (SELECT count(*) FROM public.service_requests r
+      WHERE r.farm_id = v_farm AND r.status IN ('open','in_progress','waiting_user')) >= 10 THEN
+    RETURN 'open_limit';
+  END IF;
+  UPDATE public.service_requests SET status = 'open', resolved_at = NULL WHERE id = p_id;
+  RETURN 'ok';
+END $$;
+REVOKE ALL ON FUNCTION public.service_request_farmer_reopen(uuid, text) FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.service_request_farmer_reopen(uuid, text) TO service_role;
 
 CREATE TABLE IF NOT EXISTS public.service_request_messages (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),

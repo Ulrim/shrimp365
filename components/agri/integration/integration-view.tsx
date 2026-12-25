@@ -23,7 +23,7 @@ import { useAgriFarms } from "./use-agri-farms"
 import { IntegrationSummary } from "./integration-summary"
 import { DeviceLinkCard } from "./device-link-card"
 import { IntegrationEvents } from "./integration-events"
-import { fetchIntegration, sortDevices, supportHref, type IntegrationResponse } from "./integration-api"
+import { blockedCount, fetchIntegration, sortDevices, supportHref, type IntegrationResponse } from "./integration-api"
 
 type Outcome =
   | { status: "loading" }
@@ -152,7 +152,9 @@ export function IntegrationView() {
   }
 
   const devices = sortDevices(data.devices, locale)
-  const trouble = data.summary.offline + data.summary.delayed > 0
+  // 연동기는 켜져 있는데 값이 한 번도 안 온 기기("아직" 상태 + no_data)도 기다려서 풀리는 일이 아니다.
+  // 설정 오류(config_error)도 같다 — 마지막 값이 아직 새것이라 "정상"으로 보여도 전송은 멈춰 있다.
+  const trouble = data.summary.offline + data.summary.delayed > 0 || blockedCount(data.devices) > 0
   const ownerOnly = (
     <p className="text-sm text-muted-foreground flex items-center gap-1.5">
       <span aria-hidden="true" className="inline-flex shrink-0"><Lock className="w-4 h-4" /></span>{support.ownerOnly}
@@ -191,7 +193,7 @@ export function IntegrationView() {
         </ul>
       </section>
 
-      <IntegrationEvents events={data.events} />
+      <IntegrationEvents events={data.events} devices={data.devices} quietWhenEmpty={trouble || data.tablesMissing === true} />
 
       {!trouble && (
         farm.owned ? (

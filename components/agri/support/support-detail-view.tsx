@@ -22,7 +22,10 @@ import { isTestAccount } from "@/lib/mock-data"
 import { MessageThread } from "./message-thread"
 import { ReplyBox } from "./reply-box"
 import { TicketStatusBadge } from "./ticket-status-badge"
-import { changeRequest, getThread, seoulTime, sendReply, type SupportMessage, type SupportThread } from "./support-api"
+import {
+  changeRequest, getThread, sendReply, showReplyBox, supportErrorText, systemMessageText, threadTime,
+  type SupportMessage, type SupportThread,
+} from "./support-api"
 
 type Outcome =
   | { status: "loading" }
@@ -65,6 +68,8 @@ function SupportDetailInner({ id }: { id: string }) {
   const [confirmClose, setConfirmClose] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  // 답글을 보냈는데 그 사이 요청이 닫혀 거절됐다 — 쓰던 글과 까닭이 든 답글 칸을 치우지 않는다.
+  const [keepReplyBox, setKeepReplyBox] = useState(false)
 
   useEffect(() => {
     if (!user) return
@@ -135,8 +140,9 @@ function SupportDetailInner({ id }: { id: string }) {
       setConfirmClose(false)
       await reload().catch(() => setAttempt(n => n + 1))
     } catch (e) {
-      // 그 사이 상태가 바뀌었을 수 있다 — 서버 문구를 보이고 최신 상태를 다시 받는다.
-      setActionError(e instanceof AgriApiError && e.message ? e.message : s.form.failed)
+      // 그 사이 상태가 바뀌었을 수 있다 — 까닭을 보는 사람의 말로 알리고 최신 상태를 다시 받는다.
+      // (서버 문구는 한국어뿐이라 그대로 내지 않는다. 코드로 사전에서 고른다.)
+      setActionError(supportErrorText(e, s))
       setConfirmClose(false)
       void reload().catch(() => {})
     } finally {
@@ -148,8 +154,14 @@ function SupportDetailInner({ id }: { id: string }) {
     try {
       await sendReply(id, body, mock)
     } catch (e) {
-      throw new Error(e instanceof AgriApiError && e.status !== 0 && e.message ? e.message : "")
+      // 닫힌 요청에 답글(409) 등 — 최신 상태를 다시 받아 배지와 단추가 맞게 바뀌게 한다.
+      // 다시 받으면 요청이 "닫힘"이 되어 답글 칸이 사라질 차례인데, 그러면 길게 쓴 글과 거절된 까닭이
+      // 함께 없어진다. 칸을 남겨 둔다 — 글은 그대로 있고, '다시 열기'를 누른 뒤 그대로 보낼 수 있다.
+      setKeepReplyBox(true)
+      void reload().catch(() => {})
+      throw new Error(supportErrorText(e, s))
     }
+    setKeepReplyBox(false)
     // 보낸 글은 저장됐다. 다시 받기가 실패해도 답글 실패로 보이면 안 된다.
     await reload().catch(() => {})
   }
@@ -164,7 +176,7 @@ function SupportDetailInner({ id }: { id: string }) {
         </div>
         <h1 className="text-xl sm:text-2xl font-bold text-foreground tracking-tight break-words">{r.title}</h1>
         <p className="text-xs text-muted-foreground tabular-nums">
-          {s.category[r.category] ?? r.category} · {fill(s.receivedAt, { time: seoulTime(r.created_at) })}
+          {s.category[r.category] ?? r.category} · {fill(s.receivedAt, { time: threadTime(r.created_at) })}
         </p>
       </div>
 
@@ -187,6 +199,7 @@ function SupportDetailInner({ id }: { id: string }) {
       <MessageThread
         messages={messages}
         labels={{ aria: s.thread.aria, farmer: s.thread.me, operator: s.thread.operator, system: s.thread.system }}
+        systemText={body => systemMessageText(body, s)}
         firstNote={hasDiagnostics && (
           <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
             <span aria-hidden="true" className="inline-flex shrink-0 mt-0.5"><Paperclip className="w-3.5 h-3.5" /></span>
@@ -195,7 +208,7 @@ function SupportDetailInner({ id }: { id: string }) {
         )}
       />
 
-      {!finished && (
+      {showReplyBox(finished, keepReplyBox) && (
         <ReplyBox onSend={reply}
           labels={{
             label: s.reply.label, placeholder: s.reply.placeholder, send: s.reply.send, sending: s.reply.sending,

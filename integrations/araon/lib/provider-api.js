@@ -4,13 +4,17 @@
 //
 // 이 API 는 앱 키를 아는 호출자면 부를 수 있다(로그인 사용자 검사가 없다). 그래서
 //  · 기기 키를 돌려주는 경로가 없다(쓰기 전용). 응답은 마지막에 한 번 더 훑어 키 값을 가린다.
+//  · 코드로 연결(pair/*)도 같다: 화면에는 6자리 코드와 남은 시간만 가고, 연결 비밀과 받은 키는 서비스 안에만 있다(lib/pairing.js).
 //  · Farm365 주소의 호스트를 바꾸면 저장된 키를 지운다 — 주소만 바꿔 키를 남의 서버로 보내게 하지 못하게.
+//    앞선 주소를 알 수 없을 때(설정 파일이 없거나 깨짐)도 '바뀐 것'으로 보고 지운다. 그래서 키는 설정을
+//    저장한 뒤에만 받는다 — 먼저 넣은 키가 첫 저장 때 지워지는 일이 없게.
 const { parseMapping, mappingToRaw, MappingError, ENV_NAME } = require('./mapping');
 const { METRICS } = require('./normalize');
 const { readKeys, writeKeys, readMappingRaw, writeMappingRaw } = require('./config-store');
-const { maskKnown, maskSecrets } = require('./logger');
+const { maskKnown } = require('./logger');
 const { VERSION, AGENT } = require('./version');
-const { ENDPOINT } = require('./sender');
+const { probeDevice } = require('./probe');
+const { PairingError, KEY_VALUE } = require('./pairing');
 
 const ROUTES = Object.freeze([
   ['GET', 'status', '연결 상태 조회'],
@@ -18,11 +22,15 @@ const ROUTES = Object.freeze([
   ['PUT', 'config', '설정 저장'],
   ['PUT', 'keys', '기기 키 저장(쓰기 전용)'],
   ['POST', 'test', 'Farm365 연결 시험'],
+  ['POST', 'pair/start', 'Farm365 와 코드로 연결 시작(코드와 남은 시간만 돌려준다)'],
+  ['GET', 'pair/status', '코드로 연결 진행 상태'],
+  ['POST', 'pair/cancel', '코드로 연결 취소·안내 닫기'],
   ['GET', 'diagnostics', 'A/S 진단 묶음'],
 ]);
 const LIMITS = Object.freeze({ bodyBytes: 200_000, devices: 200, facility: 500, topics: 20, keys: 64, testKeys: 20 });
-// 기기 키 값: 공백·따옴표·역슬래시 없는 보이는 ASCII 8~200자.
-const KEY_VALUE = /^[\x21\x23-\x5B\x5D-\x7E]{8,200}$/;
+// 연결 시험 전체에 주는 시간. 설정 화면은 15초, 아라온실 provider 는 30초에 포기한다 — 그보다 먼저 키별 결과를 돌려준다.
+const TEST_DEADLINE_MS = 8_000;
+// 기기 키 값의 규칙(KEY_VALUE)은 lib/pairing.js 와 함께 쓴다: 공백·따옴표·역슬래시 없는 보이는 ASCII 8~200자.
 
 class ApiError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
@@ -81,11 +89,16 @@ const handlers = {
     // 읽을 것이 없는 설정은 브리지가 시작하지 못한다 — 저장하기 전에 막는다.
     if (clean.live.facility.length === 0 && clean.live.topics.length === 0) throw bad('INVALID_CONFIG', '시설코드 매핑이 한 줄 이상 있어야 합니다.');
     const before = readMappingRaw(ctx.mappingPath).raw;
+    // 앞선 주소를 모르면(파일 없음·깨짐·주소 칸이 이상함) null 이고, 새 주소와 같을 수 없다 — 키를 지운다.
     const prevOrigin = before ? originOf(before.farm365_url) : null;
     let keysCleared = false;
-    if (prevOrigin && prevOrigin !== originOf(clean.farm365_url) && Object.keys(keysOf(ctx)).length) {
-      writeKeys(ctx.keysPath, {});
-      keysCleared = true;
+    if (prevOrigin !== originOf(clean.farm365_url)) {
+      // 기다리던 코드 연결도 버린다 — 옛 서버가 내줄 키를 새 서버용으로 저장하지 않는다.
+      if (ctx.bridge.pairings) ctx.bridge.pairings.cancelAll('Farm365 주소가 바뀌어 연결을 그만두었습니다. 다시 연결해 주세요.');
+      if (Object.keys(keysOf(ctx)).length) {
+        writeKeys(ctx.keysPath, {});
+        keysCleared = true;
+      }
     }
     writeMappingRaw(ctx.mappingPath, clean);
     const applied = ctx.bridge.reload('settings');
@@ -96,6 +109,11 @@ const handlers = {
     const b = objectBody(body);
     const entries = Object.entries(b);
     if (entries.length === 0) throw bad('INVALID_KEYS', '저장할 키가 없습니다.');
+    // 키 값은 어느 서버로 갈지 정해진 뒤에만 받는다(지우기는 언제나 된다).
+    const target = readMappingRaw(ctx.mappingPath).raw;
+    if (!(target && originOf(target.farm365_url)) && entries.some(([, v]) => v !== null && v !== '')) {
+      throw new ApiError(409, 'CONFIG_REQUIRED', '먼저 Farm365 주소와 시설코드 매핑을 저장해 주세요(②·④). 그다음에 기기 키를 넣습니다.');
+    }
     let keys;
     try { keys = readKeys(ctx.keysPath); }
     catch { keys = {}; }   // 깨진 keys.json 은 새로 쓴다
@@ -105,6 +123,8 @@ const handlers = {
       // 오류 문구에 값을 싣지 않는다.
       if (typeof value !== 'string' || !KEY_VALUE.test(value.trim())) throw bad('INVALID_KEYS', `${name}: 키 값은 공백·따옴표 없는 8~200자입니다.`);
       keys[name] = value.trim();
+      // 키를 손으로 넣었다 — 같은 이름으로 기다리던 코드 연결은 그만둔다(나중에 승인돼 이 키를 덮지 않게).
+      if (ctx.bridge.pairings) ctx.bridge.pairings.cancel(name);
     }
     if (Object.keys(keys).length > LIMITS.keys) throw bad('INVALID_KEYS', `키는 ${LIMITS.keys}개까지입니다.`);
     writeKeys(ctx.keysPath, keys);
@@ -120,35 +140,33 @@ const handlers = {
     try { mapping = parseMapping(stored.raw, keys); }
     catch (e) { throw new ApiError(409, 'CONFIG_INVALID', `먼저 설정을 저장하세요: ${e instanceof MappingError ? e.message : '설정 오류'}`); }
     const names = [...new Set([...mapping.devices.values()].map(d => d.keyEnv))].filter(n => !only || n === only).sort().slice(0, LIMITS.testKeys);
-    const clip = v => (typeof v === 'string' ? v.slice(0, 80) : null);
-    const results = [];
-    for (const keyEnv of names) {
-      const key = keys[keyEnv];
-      if (!key) { results.push({ key_env: keyEnv, ok: false, reason: 'no_key', message: '기기 키가 없습니다.' }); continue; }
-      try {
-        const res = await ctx.fetchImpl(mapping.url + ENDPOINT, {
-          method: 'GET', headers: { 'X-Device-Key': key }, redirect: 'manual', signal: AbortSignal.timeout(10_000),
-        });
-        let json = null;
-        try { json = JSON.parse((await res.text()).slice(0, 4000)); } catch { /* JSON 이 아닌 답 */ }
-        if (res.ok && json && typeof json === 'object') {
-          // 아는 칸만 옮긴다 — 서버가 무엇을 더 보내든 화면으로 넘기지 않는다.
-          results.push({ key_env: keyEnv, ok: true, status: res.status, device_name: clip(json.device_name), active: json.active !== false,
-            tank_name: clip(json.tank_name), farm_name: clip(json.farm_name), account: clip(json.account) });
-        } else {
-          const [reason, message] =
-            res.status === 401 || res.status === 403 ? ['key_rejected', 'Farm365 가 이 기기 키를 받지 않습니다. 키를 다시 확인하세요.']
-              : res.status === 429 ? ['rate_limited', '요청이 너무 잦습니다. 1분 뒤 다시 해 보세요.']
-                : res.status >= 300 && res.status < 400 ? ['redirect', '주소가 다른 곳으로 넘어갑니다. 최종 주소를 적으세요.']
-                  : res.status >= 500 ? ['server_error', 'Farm365 서버 오류입니다. 잠시 뒤 다시 해 보세요.']
-                    : ['unexpected', 'Farm365 가 예상과 다른 답을 했습니다. 주소를 확인하세요.'];
-          results.push({ key_env: keyEnv, ok: false, status: res.status, reason, message });
-        }
-      } catch (e) {
-        results.push({ key_env: keyEnv, ok: false, reason: 'network', message: `Farm365 에 닿지 못했습니다: ${maskSecrets(e && e.message ? e.message : '통신 오류', Object.values(keys)).slice(0, 200)}` });
-      }
-    }
+    // 키마다 차례로 10초씩 기다리면 Farm365 에 닿지 않을 때(시험 단추를 누르는 바로 그때) 화면이 먼저 포기한다 —
+    // 한꺼번에 묻고, 전체에 한 번의 시한을 둔다.
+    const limitMs = ctx.testDeadlineMs > 0 ? ctx.testDeadlineMs : TEST_DEADLINE_MS;
+    const deadline = AbortSignal.timeout(limitMs);
+    const late = keyEnv => ({ key_env: keyEnv, ok: false, reason: 'network', message: `Farm365 에 닿지 못했습니다: ${Math.round(limitMs / 1000)}초 안에 답이 없습니다. 인터넷 연결과 주소를 확인하세요.` });
+    // 시한이 지나면 매달린 요청을 기다리지 않고 그 키만 '답 없음'으로 돌려준다.
+    const expired = new Promise(resolve => deadline.addEventListener('abort', () => resolve(null), { once: true }));
+    const probe = async keyEnv => {
+      const r = await probeDevice({ fetchImpl: ctx.fetchImpl, url: mapping.url, keyEnv, key: keys[keyEnv], signal: deadline, secrets: Object.values(keys) });
+      return r.late ? late(keyEnv) : r;
+    };
+    const results = await Promise.all(names.map(keyEnv => Promise.race([probe(keyEnv), expired.then(() => late(keyEnv))])));
     return { status: 200, body: { url: mapping.url, tested_at: new Date(ctx.now()).toISOString(), results } };
+  },
+
+  'POST pair/start': async (body, ctx) => {
+    const b = objectBody(body);
+    // 돌려주는 것은 코드와 남은 시간뿐이다 — 연결 비밀은 서비스 메모리 밖으로 나가지 않는다.
+    return { status: 200, body: { ok: true, pairing: await ctx.bridge.pairings.start(b.key_env, { replace: b.replace === true }) } };
+  },
+
+  'GET pair/status': (_b, ctx) => ({ status: 200, body: { pairings: ctx.bridge.pairings.view() } }),
+
+  'POST pair/cancel': (body, ctx) => {
+    const b = objectBody(body);
+    if (typeof b.key_env !== 'string' || !ENV_NAME.test(b.key_env)) throw bad('INVALID_KEYS', '키 이름은 대문자·숫자·밑줄입니다(예: FARM365_KEY_BED1).');
+    return { status: 200, body: { ok: true, cancelled: ctx.bridge.pairings.cancel(b.key_env), pairings: ctx.bridge.pairings.view() } };
   },
 
   'GET diagnostics': (_b, ctx) => ({
@@ -159,6 +177,8 @@ const handlers = {
       runtime: { node: process.version, platform: process.platform, arch: process.arch, uptime_s: Math.round(process.uptime()) },
       status: ctx.bridge.status(),
       config: configView(ctx),
+      // 코드로 연결의 진행 상태만(코드·연결 비밀 없음).
+      pairings: ctx.bridge.pairings ? ctx.bridge.pairings.view({ withCode: false }) : [],
       rejected_recent: ctx.bridge.rejectedSummary(),
       logs: ctx.bridge.logs(),
     },
@@ -167,7 +187,7 @@ const handlers = {
 
 /**
  * @param {{method:string, path:string, body?:unknown, query?:object}} req
- * @param {{bridge:object|null, mappingPath:string, keysPath:string, fetchImpl?:Function, now?:()=>number}} context
+ * @param {{bridge:object|null, mappingPath:string, keysPath:string, fetchImpl?:Function, now?:()=>number, testDeadlineMs?:number}} context
  * @returns {Promise<{status:number, body:object}>}
  */
 async function handle(req, context) {
@@ -177,11 +197,11 @@ async function handle(req, context) {
   let out;
   if (!ROUTES.some(([, p]) => p === route)) out = { status: 404, body: { code: 'NOT_FOUND', message: '없는 경로입니다.' } };
   else if (!handlers[`${method} ${route}`]) out = { status: 405, body: { code: 'METHOD_NOT_ALLOWED', message: '지원하지 않는 메서드입니다.' } };
-  else if (!ctx.bridge) out = { status: 503, body: { code: 'BRIDGE_NOT_READY', message: '브리지가 아직 시작되지 않았습니다.' } };
+  else if (!ctx.bridge || (route.startsWith('pair/') && !ctx.bridge.pairings)) out = { status: 503, body: { code: 'BRIDGE_NOT_READY', message: '브리지가 아직 시작되지 않았습니다.' } };
   else {
     try { out = await handlers[`${method} ${route}`](req.body, ctx); }
     catch (e) {
-      if (e instanceof ApiError) out = { status: e.status, body: { code: e.code, message: e.message } };
+      if (e instanceof ApiError || e instanceof PairingError) out = { status: e.status, body: { code: e.code, message: e.message } };
       else {
         if (typeof ctx.bridge.log === 'function') ctx.bridge.log(`설정 API 오류(${method} ${route}): ${e && e.message}`);
         out = { status: 500, body: { code: 'UNEXPECTED_ERROR', message: '처리 중 오류가 났습니다. 진단 묶음의 로그를 확인하세요.' } };
@@ -190,10 +210,11 @@ async function handle(req, context) {
   }
   // 마지막 방어선: 어떤 경로든 응답에 기기 키 값이 섞였으면 가린다.
   try {
-    return { status: out.status, body: JSON.parse(maskKnown(JSON.stringify(out.body), Object.values(keysOf(ctx)))) };
+    const hidden = [...Object.values(keysOf(ctx)), ...(ctx.bridge && ctx.bridge.pairings ? ctx.bridge.pairings.secrets() : [])];
+    return { status: out.status, body: JSON.parse(maskKnown(JSON.stringify(out.body), hidden)) };
   } catch {
     return { status: 500, body: { code: 'UNEXPECTED_ERROR', message: '응답을 만들지 못했습니다.' } };
   }
 }
 
-module.exports = { handle, ROUTES, LIMITS, ApiError };
+module.exports = { handle, ROUTES, LIMITS, ApiError, TEST_DEADLINE_MS };

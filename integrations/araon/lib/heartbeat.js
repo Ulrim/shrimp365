@@ -6,8 +6,11 @@ const { CLOCK_SKEW_WARN_S } = require('./health');
 const HEARTBEAT_ENDPOINT = '/api/sensors/heartbeat';
 const HEARTBEAT_MS = 5 * 60_000;
 
-/** 상태 스냅숏 → 그 기기 키의 하트비트 본문. 키 값은 들어가지 않는다. */
-function heartbeatBody(snap, keyEnv, nowMs = Date.now()) {
+/**
+ * 상태 스냅숏 → 그 기기 키의 하트비트 본문. 키 값은 들어가지 않는다.
+ * intervalS = 이 기기로 측정값을 보내는 주기(초). Farm365 가 24시간 수신율의 분모로 쓴다. 모르면 싣지 않는다.
+ */
+function heartbeatBody(snap, keyEnv, nowMs = Date.now(), intervalS = null) {
   const k = snap.keys.find(x => x.key_env === keyEnv) || {};
   const body = {
     agent: snap.agent, version: snap.version,
@@ -21,6 +24,7 @@ function heartbeatBody(snap, keyEnv, nowMs = Date.now()) {
       dropped: snap.outbox.dropped,
     },
   };
+  if (Number.isInteger(intervalS) && intervalS > 0) body.detail.interval_s = intervalS;
   if (k.last_sent_at) body.sent = { last_at: k.last_sent_at };
   // 이 기기의 오류, 없으면 기기와 무관한 오류(설정 등)만 싣는다 — 남의 기기 오류를 싣지 않는다.
   const err = k.last_error || (snap.last_error && !snap.last_error.key_env ? snap.last_error : null);
@@ -37,12 +41,14 @@ async function sendHeartbeats({ mapping, health, snapshot, fetchImpl = fetch, lo
   let snap;
   try { snap = snapshot(); } catch { return result; }
   const names = [...new Set([...mapping.devices.values()].map(d => d.keyEnv))].filter(n => mapping.keyOf(n));
+  // 주기를 아는 것은 시설 상태를 분 시계로 뽑는 기기뿐이다(live.topics 로 오는 기록은 보내는 쪽이 주기를 정한다).
+  const sampled = new Set((mapping.facility || []).map(c => (mapping.devices.get(c.device) || {}).keyEnv));
   await Promise.all(names.map(async keyEnv => {
     try {
       const res = await fetchImpl(mapping.url + HEARTBEAT_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Device-Key': mapping.keyOf(keyEnv) },
-        body: JSON.stringify(heartbeatBody(snap, keyEnv, now())),
+        body: JSON.stringify(heartbeatBody(snap, keyEnv, now(), sampled.has(keyEnv) ? mapping.intervalS : null)),
         redirect: 'manual',
         signal: AbortSignal.timeout(10_000),
       });
@@ -53,7 +59,13 @@ async function sendHeartbeats({ mapping, health, snapshot, fetchImpl = fetch, lo
       if (health.noteHeartbeat(keyEnv, { status: res.status, skew })) {
         log(`장비 시계가 Farm365 와 ${Math.round(skew)}초 어긋납니다(허용 ±${CLOCK_SKEW_WARN_S}초). 엣지 서버의 시각 동기를 확인하세요.`);
       }
-      if (res.ok) { result.ok++; return; }
+      if (res.ok) {
+        // Farm365 에서 꺼 둔 기기다 — 서버는 이 하트비트를 저장하지 않았고, 측정값은 401 로 돌려보낸다.
+        const off = !!json && json.active === false;
+        if (off && !health.key(keyEnv).inactive) log(`Farm365 에서 꺼 둔 기기입니다(${keyEnv}). Farm365 의 기기 목록에서 다시 켜야 값이 저장됩니다. 줄은 버리지 않고 남겨 둡니다.`);
+        health.key(keyEnv).inactive = off;
+        result.ok++; return;
+      }
       result.failed++;
       if (first) log(`하트비트 ${res.status}(${keyEnv}) — 상태 보고만 실패했습니다. 측정값 전송은 계속합니다.`);
     } catch (e) {

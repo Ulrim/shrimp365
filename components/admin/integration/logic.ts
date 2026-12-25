@@ -1,7 +1,8 @@
 // 연동 관제(운영자) 화면의 순수 계산 — 라벨·경과 표기·기기 한 대의 사실 줄·농장별 집계.
 // 시각은 모두 인자로 받는다(렌더 중 시계를 읽지 않게). 시험: tests/agri/admin-console-support.test.ts
-import type {
-  DeviceState, FarmIntegration, IntegrationSummary, IntegrationWarning,
+import {
+  bridgeAlive,
+  type DeviceState, type FarmIntegration, type IntegrationSummary, type IntegrationWarning,
 } from "@/lib/integration-status"
 
 export type Tone = "ok" | "warn" | "danger" | "idle"
@@ -77,11 +78,16 @@ export interface LooseDevice {
   last_seen_at?: string | null
   readings_24h?: number | null
   expected_24h?: number | null
+  /** 전송 주기(초)와 그 출처. 예전 스냅숏에는 없다. */
+  interval_s?: number | null
+  interval_source?: string | null
+  /** 연동기가 살아 있나. 예전 스냅숏에는 없어 하트비트 시각으로 다시 잰다. */
+  bridge_alive?: boolean | null
   warnings?: readonly string[] | null
   heartbeat?: LooseHeartbeat | null
 }
 
-export type FactKey = "state" | "last_seen" | "rate" | "backlog" | "rejected" | "skew" | "version" | "config" | "error"
+export type FactKey = "state" | "last_seen" | "bridge" | "rate" | "backlog" | "rejected" | "skew" | "version" | "config" | "error"
 
 export interface DeviceFact {
   key: FactKey
@@ -102,11 +108,21 @@ export function deviceFacts(d: LooseDevice, refMs: number): DeviceFact[] {
   const seen = ageLabel(refMs, d.last_seen_at)
   const count = d.readings_24h ?? null
   const expected = d.expected_24h ?? null
+  // 기대 건수 0 = 주기를 모른다(또는 막 설치했다) — 비율을 지어내지 않고 받은 건수만 적는다.
+  const interval = d.interval_s && d.interval_s > 0
+    ? ` · ${num.format(d.interval_s)}초 주기${d.interval_source === "reported" ? "(연동기 보고)" : d.interval_source === "observed" ? "(받은 값으로 추정)" : ""}`
+    : ""
   const rate = count == null
     ? "—"
     : expected && expected > 0
-      ? `${num.format(count)} / ${num.format(expected)} (${Math.min(999, Math.round((count / expected) * 100))}%)`
-      : num.format(count)
+      ? `${num.format(count)} / ${num.format(expected)} (${Math.min(100, Math.round((count / expected) * 100))}%)${interval}`
+      : `${num.format(count)}건 (기대 건수 모름)${interval}`
+
+  // 측정값 수신(last_seen)과 따로 본다 — 연동기만 살아 있고 값은 안 오는 경우를 가르는 줄이다.
+  const alive = d.bridge_alive ?? bridgeAlive(refMs, hb)
+  const bridge = !hb || alive == null
+    ? "—"
+    : `${alive ? "살아 있음" : "응답 없음"} (${ageLabel(refMs, hb.reported_at)})`
 
   const pending = hb?.outbox_pending ?? null
   const backlog = pending == null
@@ -123,7 +139,10 @@ export function deviceFacts(d: LooseDevice, refMs: number): DeviceFact[] {
   return [
     fact("state", "상태", d.state ? LINK_STATE_LABEL[d.state] : "—"),
     fact("last_seen", "마지막 수신", seen),
-    fact("rate", "24시간 수신", rate),
+    fact("bridge", "연동기", bridge, !hb || alive == null ? "—" : alive ? "alive" : "silent"),
+    // 견줄 때는 숫자만 본다 — 주기의 출처 표기("(연동기 보고)")는 옛 스냅숏에 없어, 글자째 견주면
+    // 숫자가 같아도 "(바뀜)"이 된다.
+    fact("rate", "24시간 수신", rate, count == null ? "—" : `${count}/${expected ?? 0}/${d.interval_s ?? 0}`),
     fact("backlog", "밀린 줄", backlog, pending == null ? "—" : String(pending)),
     fact("rejected", "거절 누계", hb?.rejected_count == null ? "—" : `${num.format(hb.rejected_count)}건`),
     fact("skew", "시계 차이", hb ? skewLabel(hb.clock_skew_s) : "—"),
@@ -135,7 +154,7 @@ export function deviceFacts(d: LooseDevice, refMs: number): DeviceFact[] {
 
 // ── 농장별 집계 ──────────────────────────────────────────────────────────
 
-const WARNING_ORDER: readonly IntegrationWarning[] = ["config_error", "backlog", "rejected", "clock_skew"]
+const WARNING_ORDER: readonly IntegrationWarning[] = ["no_data", "config_error", "backlog", "rejected", "clock_skew"]
 
 export interface FleetRow {
   farm_id: string

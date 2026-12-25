@@ -14,8 +14,11 @@
 // 제어 명령은 보내지 않는다(읽기 전용).
 
 const { METRICS } = require('./normalize');
+const { monotonic } = require('./backoff');
 
 const CLOCK_TOPIC = 'service/ag.system.clock/alarm/public/minute';
+// 장비 시계가 이보다 앞이면(배터리 없는 장비가 1970·2000년으로 뜬 직후) 시각 동기 전이다 — 그 시각으로 줄을 만들지 않는다.
+const CLOCK_FLOOR_MS = Date.UTC(2026, 0, 1);
 const UNITS = Object.fromEntries(Object.entries(METRICS).map(([k, v]) => [k, v.unit]));
 
 function recordsOf(payload) {
@@ -30,11 +33,13 @@ function recordsOf(payload) {
 /**
  * @param {import('node:events').EventEmitter & {subscribe:(t:string,q?:number)=>unknown}} connector
  * @param {{pipeline:object, outbox:object, flush:Function, topics?:string[], sampler?:object|null,
- *          intervalS?:number, report?:Function, fallbackMs?:number, now?:()=>number, timers?:object}} o
+ *          intervalS?:number, report?:Function, fallbackMs?:number, now?:()=>number, mono?:()=>number, timers?:object}} o
+ *   now = 벽시계(측정 시각), mono = 단조 시계(시계 토픽이 끊겼는지 재는 데만).
+ *   flush 가 돌려주는 값에 wakeMs 가 있으면 그만큼 뒤에 한 번 더 보낸다(쉬는 시간이 끝나는 때).
  */
 function attachLive(connector, {
   pipeline, outbox, flush, topics = [], sampler = null, intervalS = 60,
-  report = e => console.error(e), fallbackMs = 90_000, now = () => Date.now(), timers = globalThis,
+  report = e => console.error(e), fallbackMs = 90_000, now = () => Date.now(), mono = monotonic, timers = globalThis,
 }) {
   if (!connector || typeof connector.on !== 'function' || typeof connector.subscribe !== 'function') {
     throw new TypeError('아라온실 connector 가 필요합니다.');
@@ -45,20 +50,29 @@ function attachLive(connector, {
     throw new TypeError('구독할 것이 없습니다 — 설정 live.facility 또는 live.topics 를 채우세요.');
   }
   let flushing = null;
-  const state = { received: 0, unknown: 0, flushes: 0, samples: 0, lastSampleSlot: null };
+  const state = { received: 0, unknown: 0, flushes: 0, samples: 0, lastSampleSlot: null, clockUnset: false };
 
   let stopped = false;
+  let again = null;
+  // 한 번만 걸어 둔다. 울릴 때 멈췄는지 다시 본다 — 설정을 다시 읽은 뒤 옛 설정으로 한 번 더 보내지 않게.
+  function later(ms) {
+    if (stopped) return;
+    if (again) timers.clearTimeout(again);
+    again = timers.setTimeout(() => { again = null; if (!stopped) kick(); }, ms);
+    if (again && typeof again.unref === 'function') again.unref();
+  }
   function kick() {
+    if (stopped) return Promise.resolve();
     if (flushing) return flushing;
     flushing = Promise.resolve()
       .then(() => flush())
       .then(stats => {
         state.flushes++;
+        if (!stats) return;
         // 밀린 줄이 한 묶음보다 많으면 다음 분을 기다리지 않고 이어 보낸다(보낸 것이 있을 때만 — 막힌 키로 헛돌지 않게).
-        if (!stopped && stats && stats.more > 0 && stats.sent > 0) {
-          const again = timers.setTimeout(kick, 1000);
-          if (again && typeof again.unref === 'function') again.unref();
-        }
+        if (stats.more > 0 && stats.sent > 0) later(1000);
+        // 쉬는 시간이 끝나는 때에 맞춰 한 번 더 — 분 알림만 기다리면 '5초 뒤'가 다음 분, '1분 뒤'가 2분 뒤가 된다.
+        else if (Number.isFinite(stats.wakeMs) && stats.wakeMs > 0) later(Math.min(stats.wakeMs, 1_800_000) + 50);
       })
       .catch(report)
       .finally(() => { flushing = null; });
@@ -72,15 +86,23 @@ function attachLive(connector, {
       const rec = pipeline.accept(raw, null);
       if (rec) stored.push(rec);
     }
-    if (stored.length) outbox.push(pipeline.build(stored));
+    if (!stored.length) return;
+    const late = outbox.lateCount || 0;
+    outbox.push(pipeline.build(stored));
+    const n = (outbox.lateCount || 0) - late;
+    if (n > 0) report(new Error(`이미 보낸 시각의 항목이 뒤늦게 와 ${n}건을 보내지 못했습니다 — 같은 기기·같은 시각의 항목은 같은 분 안에 와야 한 줄로 갑니다.`));
   }
 
   // 분마다 한 번: 시설 상태에서 한 건씩 뽑고 밀린 줄을 보낸다.
   // 시계 알림은 정각 무렵에 오므로 가장 가까운 칸으로(조금 일찍 와도 그 분이 빠지지 않게),
   // 대체 타이머는 지난 칸으로 정한다.
   function tick(fromClock = false) {
-    if (sampler) {
-      const t = now();
+    const t = now();
+    if (sampler && t < CLOCK_FLOOR_MS) {
+      if (!state.clockUnset) report(new Error('장비 시계가 아직 맞지 않습니다(2026년 이전) — 시각이 맞을 때까지 측정 줄을 만들지 않습니다.'));
+      state.clockUnset = true;
+    } else if (sampler) {
+      state.clockUnset = false;
       const ms = intervalS * 1000;
       const slot = fromClock ? Math.round(t / ms) : Math.floor(t / ms);
       if (slot !== state.lastSampleSlot) {   // 시계와 대체 타이머가 같은 분에 겹쳐도 한 번만
@@ -95,9 +117,12 @@ function attachLive(connector, {
 
   // 시계 토픽이 안 오면 보내기가 멈춘다 — 시계가 fallbackMs 넘게 안 오면 10초마다 살펴
   // 칸이 바뀔 때마다 스스로 돈다(칸 검사로 같은 분은 한 번만).
-  let lastClock = now();
+  // 타이머 안에서 던지면 잡을 곳이 없어 프로세스가 죽는다(디스크 가득으로 outbox 에 못 쓸 때) — 여기서 잡아 로그로 남긴다.
+  let lastClock = mono();
   const timer = fallbackMs > 0
-    ? timers.setInterval(() => { if (now() - lastClock > fallbackMs) tick(false); }, Math.min(10_000, fallbackMs))
+    ? timers.setInterval(() => {
+      try { if (mono() - lastClock > fallbackMs) tick(false); } catch (e) { report(e); }
+    }, Math.min(10_000, fallbackMs))
     : null;
   if (timer && typeof timer.unref === 'function') timer.unref();
 
@@ -108,7 +133,7 @@ function attachLive(connector, {
     connector.subscribe(CLOCK_TOPIC, 0);
   });
   connector.on('message', (incoming, message) => {
-    if (incoming === CLOCK_TOPIC) { lastClock = now(); tick(true); return; }
+    if (incoming === CLOCK_TOPIC) { lastClock = mono(); tick(true); return; }
     const isFacility = sampler && facilityTopics.includes(incoming);
     if (!isFacility && !recordTopics.has(incoming)) return;
     let payload;
@@ -120,7 +145,7 @@ function attachLive(connector, {
   });
 
   kick();   // 시작하자마자 앞서 밀린 줄부터 보낸다
-  return { state, flushNow: kick, tick, stop: () => { stopped = true; if (timer) timers.clearInterval(timer); }, CLOCK_TOPIC };
+  return { state, flushNow: kick, tick, stop: () => { stopped = true; if (timer) timers.clearInterval(timer); if (again) timers.clearTimeout(again); }, CLOCK_TOPIC };
 }
 
-module.exports = { attachLive, recordsOf, CLOCK_TOPIC };
+module.exports = { attachLive, recordsOf, CLOCK_TOPIC, CLOCK_FLOOR_MS };

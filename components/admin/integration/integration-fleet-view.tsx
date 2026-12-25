@@ -2,7 +2,7 @@
 
 // 연동 관제(/admin/integration) — 브리지로 붙은 모든 농장의 연동 상태를 농장 단위로 본다.
 // 줄을 펼치면 기기별 상태(마지막 수신·버전·밀린 줄·마지막 오류)가 나온다.
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { Cable, ChevronDown, RefreshCw, Search } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -69,6 +69,9 @@ export function AdminIntegrationFleetView() {
   const [data, setData] = useState<FleetResponse | null>(null)
   const [tickets, setTickets] = useState<Map<string, OpenTicket[]>>(new Map())
   const [problem, setProblem] = useState<{ kind: LoadProblem; setup: boolean } | null>(null)
+  // 이미 뜬 판을 두고 새로 읽기만 실패했다 — 판은 그대로 두고 한 줄로 알린다.
+  const [stale, setStale] = useState(false)
+  const hasData = useRef(false)
   const [loading, setLoading] = useState(true)
   const [manual, setManual] = useState(false)
   const [now, setNow] = useState(0)
@@ -77,6 +80,14 @@ export function AdminIntegrationFleetView() {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
 
   const load = useCallback(async () => {
+    // 관제판은 띄워 두고 보는 화면이다. 한 번의 통신 실패로 판을 지우면 누가 다시 누를 때까지
+    // 죽은 화면이 된다. 권한 거절만은 곧바로 보여 준다(선임 해제 등).
+    const fail = (kind: LoadProblem, setup: boolean) => {
+      if (hasData.current && kind !== "forbidden" && !setup) { setStale(true); return }
+      hasData.current = false
+      setProblem({ kind, setup })
+      setData(null)
+    }
     try {
       // 열린 요청은 곁들이는 정보다 — 못 읽어도 연동 상태는 보여 준다.
       const [res, tRes] = await Promise.all([
@@ -85,11 +96,12 @@ export function AdminIntegrationFleetView() {
       ])
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { setup?: boolean } | null
-        setProblem({ kind: problemOf(res.status), setup: body?.setup === true })
-        setData(null)
+        fail(problemOf(res.status), body?.setup === true)
         return
       }
       setData(await res.json() as FleetResponse)
+      hasData.current = true
+      setStale(false)
       setProblem(null)
       setNow(Date.now())
       if (tRes?.ok) {
@@ -101,8 +113,7 @@ export function AdminIntegrationFleetView() {
         setTickets(byFarm)
       }
     } catch {
-      setProblem({ kind: "failed", setup: false })
-      setData(null)
+      fail("failed", false)
     } finally {
       setLoading(false)
     }
@@ -167,8 +178,13 @@ export function AdminIntegrationFleetView() {
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">
             기준 {absTime(data.generated_at)} · 1분마다 새로 읽습니다
-            {lastRefreshed ? ` · 자동 갱신 ${lastRefreshed.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}` : ""}
+            {lastRefreshed && !stale ? ` · 자동 갱신 ${lastRefreshed.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}` : ""}
           </p>
+          {stale && (
+            <p role="status" className="text-xs font-medium text-amber-600 dark:text-amber-400">
+              방금 새로 읽지 못했습니다. 위 기준 시각의 자료이며, 1분 뒤 다시 읽습니다.
+            </p>
+          )}
         </div>
         <Button
           variant="outline"

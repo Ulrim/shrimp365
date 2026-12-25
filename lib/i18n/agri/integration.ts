@@ -16,7 +16,8 @@ export interface AgriIntegrationDict {
   checkedAt: string
   refreshFailed: string
   /** 맨 위 답 한 줄. `{{n}}` = 기기 수 */
-  headline: { offline: string; delayed: string; ok: string; never: string }
+  /** attention — 끊긴 기기는 없지만 값이 멈췄거나 곧 멈출 경고(no_data·config_error)가 있다. `{{n}}` */
+  headline: { offline: string; attention: string; delayed: string; ok: string; never: string }
   summary: { ok: string; delayed: string; offline: string; total: string; neverSub: string }
   /** 상태 배지 글자. 키는 lib/integration-status.ts 의 DeviceState 와 같다. */
   state: { ok: string; delayed: string; offline: string; never: string; inactive: string }
@@ -28,11 +29,15 @@ export interface AgriIntegrationDict {
   /** `{{got}}`, `{{expected}}` */
   rateCount: string
   bridgeName: string
+  /** 연동기(온실 장비 옆 프로그램)가 살아 있는지 — 값이 들어오는지와는 별개다. `{{ago}}` = "2분 전" */
+  bridgeAlive: string
+  bridgeSilent: string
   neverHint: string
   inactiveHint: string
   manageDevices: string
-  /** 경고 4종. `backlog`·`rejected` 는 `{{n}}`, `clock_skew` 는 `{{m}}`(분). */
-  warning: { backlog: WarningText; config_error: WarningText; clock_skew: WarningText; rejected: WarningText }
+  /** 경고 5종. `backlog`·`rejected` 는 `{{n}}`, `clock_skew` 는 `{{m}}`(분).
+   *  `no_data` = 연동기는 켜져 있는데 측정값이 안 들어온다. */
+  warning: { no_data: WarningText; backlog: WarningText; config_error: WarningText; clock_skew: WarningText; rejected: WarningText }
   eventsTitle: string
   eventsEmpty: string
   /** 최근 사건. `{{name}}` = 베드(없으면 기기) 이름 */
@@ -59,6 +64,7 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
     refreshFailed: "방금 새로 받지 못했습니다. 잠시 뒤 다시 받습니다.",
     headline: {
       offline: "{{n}}대에서 값이 들어오지 않습니다",
+      attention: "{{n}}대를 확인해야 합니다",
       delayed: "{{n}}대가 평소보다 늦게 들어옵니다",
       ok: "모든 베드의 값이 잘 들어오고 있습니다",
       never: "아직 들어온 값이 없습니다",
@@ -71,10 +77,16 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
     rate24hAria: "최근 24시간 수신율 {{pct}}%",
     rateCount: "{{got}} / {{expected}}건",
     bridgeName: "아라온실 연동기",
+    bridgeAlive: "켜져 있음 · {{ago}} 확인",
+    bridgeSilent: "응답 없음 · 마지막 확인 {{ago}}",
     neverHint: "기기를 연결했지만 아직 값이 한 번도 오지 않았습니다. 설치가 끝났는데도 이렇다면 A/S를 요청해 주세요.",
     inactiveHint: "이 기기는 꺼 두었습니다. 농장·기기 관리에서 다시 켤 수 있습니다.",
     manageDevices: "농장·기기 관리",
     warning: {
+      no_data: {
+        title: "연동기는 켜져 있는데 측정값이 들어오지 않습니다",
+        body: "온실 장비에서 값을 읽지 못하고 있거나 연동기 설정이 맞지 않을 수 있습니다. A/S를 요청해 주세요.",
+      },
       backlog: {
         title: "아직 못 보낸 값이 {{n}}건 있습니다",
         body: "인터넷이 다시 이어지면 자동으로 올라옵니다. 한 시간이 지나도 줄지 않으면 A/S를 요청해 주세요.",
@@ -93,7 +105,7 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
       },
     },
     eventsTitle: "최근에 있었던 일",
-    eventsEmpty: "최근 30일 동안 끊긴 적이 없습니다",
+    eventsEmpty: "기록된 일이 없습니다",
     event: {
       offline: "{{name}} — 값이 끊겼습니다",
       recovered: "{{name}} — 다시 들어옵니다",
@@ -121,6 +133,7 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
     refreshFailed: "Could not refresh just now. Trying again shortly.",
     headline: {
       offline: "{{n}} device(s) are not sending data",
+      attention: "{{n}} device(s) need checking",
       delayed: "{{n}} device(s) are sending later than usual",
       ok: "All beds are sending data normally",
       never: "No data has come in yet",
@@ -133,10 +146,16 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
     rate24hAria: "{{pct}}% received in the last 24 hours",
     rateCount: "{{got}} of {{expected}}",
     bridgeName: "Araon link device",
+    bridgeAlive: "on · checked {{ago}}",
+    bridgeSilent: "not responding · last heard {{ago}}",
     neverHint: "The device is connected but no data has arrived yet. If installation is finished, please request service.",
     inactiveHint: "This device is turned off. You can turn it on in Farms & devices.",
     manageDevices: "Farms & devices",
     warning: {
+      no_data: {
+        title: "The link device is on, but no readings are coming in",
+        body: "It may be unable to read from the greenhouse equipment, or its settings may be wrong. Please request service.",
+      },
       backlog: {
         title: "{{n}} readings are waiting to be sent",
         body: "They upload on their own once the connection is back. If the number does not go down within an hour, request service.",
@@ -155,7 +174,7 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
       },
     },
     eventsTitle: "Recent activity",
-    eventsEmpty: "No interruptions in the last 30 days",
+    eventsEmpty: "Nothing has been recorded",
     event: {
       offline: "{{name}} — data stopped coming in",
       recovered: "{{name}} — data is coming in again",
@@ -183,6 +202,7 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
     refreshFailed: "Vừa rồi chưa tải lại được. Lát nữa sẽ thử lại.",
     headline: {
       offline: "{{n}} thiết bị không gửi số liệu về",
+      attention: "{{n}} thiết bị cần được kiểm tra",
       delayed: "{{n}} thiết bị gửi về chậm hơn thường lệ",
       ok: "Số liệu của mọi luống đang về đều",
       never: "Chưa có số liệu nào về",
@@ -195,10 +215,16 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
     rate24hAria: "Nhận được {{pct}}% trong 24 giờ qua",
     rateCount: "{{got}} / {{expected}} lần",
     bridgeName: "Bộ kết nối Araon",
+    bridgeAlive: "đang bật · kiểm tra {{ago}}",
+    bridgeSilent: "không phản hồi · lần cuối {{ago}}",
     neverHint: "Thiết bị đã được nối nhưng chưa có số liệu nào về. Nếu đã lắp đặt xong mà vẫn vậy, hãy gửi yêu cầu hỗ trợ.",
     inactiveHint: "Thiết bị này đang tắt. Bạn có thể bật lại trong Nông trại & thiết bị.",
     manageDevices: "Nông trại & thiết bị",
     warning: {
+      no_data: {
+        title: "Bộ kết nối vẫn bật nhưng số liệu đo không về",
+        body: "Có thể bộ kết nối không đọc được số liệu từ thiết bị nhà kính, hoặc cài đặt chưa đúng. Vui lòng gửi yêu cầu hỗ trợ.",
+      },
       backlog: {
         title: "Còn {{n}} số liệu chưa gửi được",
         body: "Khi mạng nối lại, số liệu sẽ tự gửi lên. Nếu sau một giờ vẫn không giảm, hãy gửi yêu cầu hỗ trợ.",
@@ -217,7 +243,7 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
       },
     },
     eventsTitle: "Việc xảy ra gần đây",
-    eventsEmpty: "30 ngày qua không bị gián đoạn lần nào",
+    eventsEmpty: "Chưa có sự việc nào được ghi lại",
     event: {
       offline: "{{name}} — số liệu ngừng về",
       recovered: "{{name}} — số liệu đã về lại",
@@ -245,6 +271,7 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
     refreshFailed: "Baru saja gagal memuat ulang. Akan dicoba lagi sebentar lagi.",
     headline: {
       offline: "{{n}} perangkat tidak mengirim data",
+      attention: "{{n}} perangkat perlu diperiksa",
       delayed: "{{n}} perangkat mengirim lebih lambat dari biasanya",
       ok: "Data semua bedeng masuk dengan lancar",
       never: "Belum ada data yang masuk",
@@ -257,10 +284,16 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
     rate24hAria: "{{pct}}% diterima dalam 24 jam terakhir",
     rateCount: "{{got}} dari {{expected}}",
     bridgeName: "Penghubung Araon",
+    bridgeAlive: "menyala · diperiksa {{ago}}",
+    bridgeSilent: "tidak merespons · terakhir {{ago}}",
     neverHint: "Perangkat sudah terhubung tetapi belum ada data yang masuk. Jika pemasangan sudah selesai, silakan minta layanan.",
     inactiveHint: "Perangkat ini dimatikan. Anda dapat menyalakannya di Kebun & perangkat.",
     manageDevices: "Kebun & perangkat",
     warning: {
+      no_data: {
+        title: "Penghubung menyala, tetapi data pengukuran tidak masuk",
+        body: "Mungkin penghubung tidak dapat membaca data dari perangkat rumah kaca, atau pengaturannya tidak sesuai. Silakan minta layanan.",
+      },
       backlog: {
         title: "{{n}} data belum terkirim",
         body: "Data akan terkirim sendiri setelah internet tersambung lagi. Jika dalam satu jam tidak berkurang, silakan minta layanan.",
@@ -279,7 +312,7 @@ export const agriIntegration: Record<Locale, AgriIntegrationDict> = {
       },
     },
     eventsTitle: "Kejadian terbaru",
-    eventsEmpty: "Tidak ada gangguan dalam 30 hari terakhir",
+    eventsEmpty: "Belum ada kejadian yang tercatat",
     event: {
       offline: "{{name}} — data berhenti masuk",
       recovered: "{{name}} — data masuk kembali",

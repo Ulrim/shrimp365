@@ -55,7 +55,7 @@ test('401 — 줄을 버리지 않고 그 키만 쉬다가, 키를 고치면 순
   outbox.push([row('FARM365_KEY_BED1', 0), row('FARM365_KEY_BED1', 1), row('FARM365_KEY_BED2', 0)]);
   const gates = new Gates();
   let t = 1_000_000;
-  const health = new Health({ now: () => t });
+  const health = new Health({ mono: () => t });
   let good = false;
   const hits = [];
   const fetchImpl = async (url, o) => {
@@ -64,7 +64,7 @@ test('401 — 줄을 버리지 않고 그 키만 쉬다가, 키를 고치면 순
     if (o.headers['X-Device-Key'] === KEYS.FARM365_KEY_BED1 && !good) return json(401, { error: '유효하지 않은 기기 키입니다.' });
     return stored();
   };
-  const opts = { outbox, mapping: mappingFor(), fetchImpl, sleep: noSleep, gates, health, now: () => t };
+  const opts = { outbox, mapping: mappingFor(), fetchImpl, sleep: noSleep, gates, health, mono: () => t };   // 쉬는 시간은 단조 시계로 잰다
   let st = await flush(opts);
   assert.deepEqual(st, { sent: 1, rejected: 0, deferred: 2, more: 0 });       // BED2 는 그대로 간다
   assert.equal(fs.existsSync(path.join(dir, 'rejected.jsonl')), false);      // 거절로 버리지 않았다
@@ -105,7 +105,7 @@ test('5xx·통신 오류 — 키별로 쉬는 시간이 늘고 성공하면 지�
     if (mode === 'throw') throw new Error('ECONNREFUSED');
     return mode === 200 ? stored() : new Response('', { status: mode, headers: mode === 301 ? { location: 'https://elsewhere.example/' } : {} });
   };
-  const opts = { outbox, mapping: mappingFor(), fetchImpl, sleep: noSleep, gates, now: () => t };
+  const opts = { outbox, mapping: mappingFor(), fetchImpl, sleep: noSleep, gates, mono: () => t };
   await flush(opts);
   assert.equal(gates.get('FARM365_KEY_BED1').until, 5000);
   t = 4999; await flush(opts);
@@ -296,6 +296,9 @@ test('브리지 — 하트비트가 응답 없이 매달려도 측정값은 나�
     t = Date.UTC(2026, 11, 22, 0, 1, 0);
     conn.emit('message', CLOCK_TOPIC, { getJSON: () => ({}) });
     await bridge.flushNow();
+    assert.equal(data.length, 0);                                     // 측정 시각이 서버 시계로 지나기 전에는 보내지 않는다
+    t += 1000;
+    await bridge.flushNow();
     assert.deepEqual(data.map(d => d.ppfd ?? d.temperature).sort(), [19.2, 72]);
     const s = bridge.status();
     assert.equal(s.sent.count, 2);
@@ -332,7 +335,8 @@ test('설정 화면 API — 키는 쓰기 전용: 어떤 경로도(진단 포함
 
     const fetchImpl = async (url, o) => json(200, { device_name: '센서', active: true, tank_name: '베드 1', farm_name: '시험 농장', account: 'ab***@example.com', echo: o.headers['X-Device-Key'] });
     const all = [];
-    for (const [method, route] of ROUTES) {
+    // 코드로 연결(pair/*)은 Farm365 의 답이 따로 필요하다 — test/pairing.test.js 가 같은 검사(비밀이 어느 응답에도 없다)를 한다.
+    for (const [method, route] of ROUTES.filter(([, r]) => !r.startsWith('pair/'))) {
       const body = method === 'PUT' && route === 'config' ? { mapping: savedMapping } : method === 'PUT' ? { FARM365_KEY_BED1: KEYS.FARM365_KEY_BED1 } : {};
       const res = await handle({ method, path: route, body }, { ...ctx, fetchImpl });
       assert.equal(res.status, 200, `${method} ${route}`);
@@ -451,7 +455,7 @@ test('로그 — 키를 가리고 최근 200줄만 둔다', () => {
 test('버전 — lib/version.js, manifest.json, package.json 이 같다. manifest 는 설정 화면 API 를 선언한다', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'edge-app', 'manifest.json'), 'utf8'));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'edge-app', 'package.json'), 'utf8'));
-  assert.equal(VERSION, '0.2.0');
+  assert.equal(VERSION, '0.3.0');
   assert.equal(manifest.version, VERSION);
   assert.equal(pkg.version, VERSION);
   assert.ok(manifest.permissions.includes('ag.webapp.service.ACCESS'));
