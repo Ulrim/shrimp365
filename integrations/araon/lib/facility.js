@@ -13,7 +13,9 @@
 // 장치가 끊겼는데 마지막 값을 계속 보내면 멀쩡해 보이기 때문이다.
 
 const FACILITY_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
-const CODE = /^[A-Z][A-Z0-9]*(_[A-Za-z0-9]+)?$/;   // 항목코드 또는 항목코드_위치코드 (예: CIDT, CIDT_Q1)
+// 항목코드 또는 항목코드_위치코드 (예: CIDT, CIDT_Q1). 개발 가이드라인 6.2.1 의 '임시 항목 코드'는
+// 중·소분류에 영소문자를 쓰므로(예: ECrhhd) 소문자도 받는다. 대분류(앞 두 글자)는 대문자다.
+const CODE = /^[A-Z]{2}[A-Za-z0-9]*(_[A-Za-z0-9]+)?$/;
 const STATUS_TOPIC = /^facility\/([^/]+)\/status$/;
 
 class FacilityConfigError extends Error {}
