@@ -5,15 +5,18 @@
 import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutGrid, Users, Droplets, Radar, UserCog, Stethoscope, type LucideIcon } from "lucide-react"
+import { LayoutGrid, Users, Droplets, Radar, UserCog, Stethoscope, LifeBuoy, Cable, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ADMIN_PAGES, adminPageOf, type AdminAccess, type AdminPageKey } from "@/lib/admin-access"
+import { useOpenTicketCount } from "@/components/admin/support/open-count"
 
 const META: Record<AdminPageKey, { label: string; icon: LucideIcon }> = {
   overview:    { label: "개요",       icon: LayoutGrid },
   users:       { label: "사용자",     icon: Users },
   readings:    { label: "수질 기록",   icon: Droplets },
   control:     { label: "관제센터",   icon: Radar },
+  support:     { label: "A/S 요청",   icon: LifeBuoy },
+  integration: { label: "연동 관제",   icon: Cable },
   managers:    { label: "매니저 관리", icon: UserCog },
   diagnostics: { label: "시스템 진단", icon: Stethoscope },
 }
@@ -24,11 +27,28 @@ export function adminPageTitle(pathname: string): string {
   return key ? META[key].label : "관리자 콘솔"
 }
 
+/** 아직 아무도 보지 않은(접수됨) A/S 요청 수 — 웹푸시가 닿지 않아도 메뉴에서 보이게.
+ *  활성 항목은 바탕이 뒤집혀 있어 배지도 뒤집는다. */
+function OpenBadge({ count, active }: { count: number; active: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-semibold tabular-nums",
+        active ? "bg-background text-foreground" : "bg-foreground text-background",
+      )}
+    >
+      <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      <span className="sr-only">미처리 {count}건</span>
+    </span>
+  )
+}
+
 export function AdminNav({ access, variant }: { access: AdminAccess; variant: "sidebar" | "tabs" }) {
   const pathname = usePathname() ?? ""
   const current = adminPageOf(pathname)
   const items = ADMIN_PAGES.filter(p => access[p.key])
   const activeRef = useRef<HTMLAnchorElement | null>(null)
+  const openCount = useOpenTicketCount(access.support)
 
   // 가로 탭 — 들어오거나 화면이 바뀌면 활성 탭이 보이게 민다(오른쪽 끝 탭이
   // 가려져 지금 어디인지 모르는 일이 없게). 세로 목록은 다 보이니 하지 않는다.
@@ -60,6 +80,7 @@ export function AdminNav({ access, variant }: { access: AdminAccess; variant: "s
             >
               <Icon className="w-4 h-4" aria-hidden="true" />
               {label}
+              {key === "support" && !!openCount && <OpenBadge count={openCount} active={active} />}
             </Link>
           )
         })}
@@ -83,7 +104,8 @@ export function AdminNav({ access, variant }: { access: AdminAccess; variant: "s
             )}
           >
             <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-            {label}
+            <span className="flex-1 min-w-0">{label}</span>
+            {key === "support" && !!openCount && <OpenBadge count={openCount} active={active} />}
           </Link>
         )
       })}

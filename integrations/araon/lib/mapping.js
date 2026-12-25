@@ -24,6 +24,8 @@ function parseMapping(raw, env = process.env) {
   if (parsed.protocol !== 'https:' && !(local && parsed.protocol === 'http:')) {
     throw new MappingError('farm365_url 은 https 여야 합니다(기기 키가 평문으로 나가지 않게).');
   }
+  // 주소에 계정·비밀번호를 넣으면 설정 파일과 화면에 그대로 남는다.
+  if (parsed.username || parsed.password) throw new MappingError('farm365_url 에 계정이나 비밀번호를 넣지 마세요.');
   const intervalS = raw.interval_s === undefined ? 60 : raw.interval_s;
   if (!Number.isInteger(intervalS) || intervalS < 1) throw new MappingError('interval_s 는 1 이상의 정수(초)입니다.');
 
@@ -70,4 +72,17 @@ function loadMapping(path, env = process.env) {
   return parseMapping(raw, env);
 }
 
-module.exports = { parseMapping, loadMapping, MappingError };
+/** 검사를 통과한 설정을 저장용 JSON 으로 — 아는 칸만 남긴다(설정 화면이 보낸 군더더기·비밀이 파일에 남지 않게). */
+function mappingToRaw(m) {
+  return {
+    farm365_url: m.url,
+    interval_s: m.intervalS,
+    devices: Object.fromEntries([...m.devices].map(([d, s]) => [d, { key_env: s.keyEnv, metrics: [...s.metrics] }])),
+    live: {
+      facility: m.facility.map(c => ({ facility: c.facility, code: c.code, device: c.device, metric: c.metric, ...(c.scale === 1 ? {} : { scale: c.scale }) })),
+      topics: [...m.topics],
+    },
+  };
+}
+
+module.exports = { parseMapping, loadMapping, mappingToRaw, MappingError, ENV_NAME };

@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 import {
   Home, LayoutDashboard, Droplets, ClipboardList,
   MoreHorizontal, Building2, FlaskConical, Package,
-  BarChart3, Settings, LogOut, ShieldCheck, ChevronRight, BookOpen, BrainCircuit, MessageSquare, Layers, Video, HelpCircle, Beaker, Leaf, ExternalLink, HardHat, ShoppingBasket, TrendingUp,
+  BarChart3, Settings, LogOut, ShieldCheck, ChevronRight, BookOpen, BrainCircuit, MessageSquare, Layers, Video, HelpCircle, Beaker, Leaf, ExternalLink, HardHat, ShoppingBasket, TrendingUp, Cable, LifeBuoy,
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { SettingsPanel } from "@/components/layout/settings-panel"
@@ -95,6 +95,8 @@ export function BottomNav() {
     { href: "/farm365/water-quality", icon: Droplets,  label: agri.nav.nutrient },
     { href: "/farm365/journal",       icon: BookOpen,  label: agri.nav.journal },
     { href: "/farm365/farms",         icon: Building2, label: agri.nav.farms },
+    { href: "/farm365/integration",   icon: Cable,     label: agri.nav.integration },
+    { href: "/farm365/support",       icon: LifeBuoy,  label: agri.nav.support },
     { href: "/farm365/work",          icon: HardHat,   label: agri.nav.work },
     ...SHARED_MORE,
   ]

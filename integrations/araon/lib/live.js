@@ -47,11 +47,19 @@ function attachLive(connector, {
   let flushing = null;
   const state = { received: 0, unknown: 0, flushes: 0, samples: 0, lastSampleSlot: null };
 
+  let stopped = false;
   function kick() {
     if (flushing) return flushing;
     flushing = Promise.resolve()
       .then(() => flush())
-      .then(() => { state.flushes++; })
+      .then(stats => {
+        state.flushes++;
+        // 밀린 줄이 한 묶음보다 많으면 다음 분을 기다리지 않고 이어 보낸다(보낸 것이 있을 때만 — 막힌 키로 헛돌지 않게).
+        if (!stopped && stats && stats.more > 0 && stats.sent > 0) {
+          const again = timers.setTimeout(kick, 1000);
+          if (again && typeof again.unref === 'function') again.unref();
+        }
+      })
       .catch(report)
       .finally(() => { flushing = null; });
     return flushing;
@@ -112,7 +120,7 @@ function attachLive(connector, {
   });
 
   kick();   // 시작하자마자 앞서 밀린 줄부터 보낸다
-  return { state, flushNow: kick, tick, stop: () => timer && timers.clearInterval(timer), CLOCK_TOPIC };
+  return { state, flushNow: kick, tick, stop: () => { stopped = true; if (timer) timers.clearInterval(timer); }, CLOCK_TOPIC };
 }
 
 module.exports = { attachLive, recordsOf, CLOCK_TOPIC };

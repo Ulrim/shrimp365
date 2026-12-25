@@ -15,6 +15,7 @@
 import { useEffect, useState } from "react"
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import Link from "next/link"
 import { useT, useAgriT } from "@/lib/i18n-context"
 import { Droplet } from "lucide-react"
 import { ENV_PARAMS, compassIndex, dewPoint, type EnvParam, type EnvParamKey, type EnvEach } from "@/lib/env-params"
@@ -85,7 +86,7 @@ export function EnvironmentCard({ readings: rawReadings, tankId, tankName, now, 
   mock?: boolean
 }) {
   const { t } = useT()
-  const { environment: ed } = useAgriT()
+  const { environment: ed, integration } = useAgriT()
   const readings = mergeByTime(rawReadings)
   // 어느 베드의 값인지 같이 둔다 — 베드를 바꾼 직후 이전 베드의 센서 목록이 보이지 않게.
   const [eachData, setEachData] = useState<{ tankId: string; rows: { each: EnvEach; recorded_at: string }[] } | null>(null)
@@ -188,7 +189,16 @@ export function EnvironmentCard({ readings: rawReadings, tankId, tankName, now, 
               {ed.updated.replace("{{ago}}", agoLabel(t.time, new Date(newest).toISOString()))}
             </p>
           </div>
-          {stale && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1" role="status">{ed.stale}</p>}
+          {stale && (
+            <div className="flex items-center justify-between gap-2 flex-wrap mt-1">
+              <p className="text-xs text-amber-600 dark:text-amber-400" role="status">{ed.stale}</p>
+              {/* 값이 끊겼을 때 왜 끊겼는지 볼 곳 — 연동 상태 화면. */}
+              <Link href="/farm365/integration"
+                className="inline-flex items-center min-h-[44px] text-xs font-medium text-brand-fg underline underline-offset-4 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {integration.viewLink}
+              </Link>
+            </div>
+          )}
         </CardHeader>
         <CardContent className="p-4 pt-0">
               <div className={`grid grid-cols-2 ${cols} gap-3`}>

@@ -29,6 +29,14 @@ export interface AgriNavDict {
   journal: string
   /** `/farm365/farms` — 농장·기기 관리. */
   farms: string
+  /** `/farm365/integration` — 연동 상태. */
+  integration: string
+  /** 검색 패널 설명 — 연동 상태. */
+  integrationDesc: string
+  /** `/farm365/support` — A/S 요청. */
+  support: string
+  /** 검색 패널 설명 — A/S 요청. */
+  supportDesc: string
   /** `/farm365/work/**` — 현장관리(DailyWork 이식). 화면 본문은 한국어 전용이고 메뉴 라벨만 4개 언어다. */
   work: string
   /** 사이드바 섹션 제목 — 기록. */
@@ -57,6 +65,10 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     nutrient: "양액 관리",
     journal: "영농 일지",
     farms: "농장·기기 관리",
+    integration: "연동 상태",
+    integrationDesc: "센서 값이 잘 들어오는지 확인",
+    support: "A/S 요청",
+    supportDesc: "문제를 알리고 답변 받기",
     work: "현장관리",
     sectionRecord: "기록",
     sectionMonitor: "모니터링",
@@ -77,6 +89,10 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     nutrient: "Nutrient solution",
     journal: "Farm journal",
     farms: "Farms & devices",
+    integration: "Link status",
+    integrationDesc: "Check that sensor data is arriving",
+    support: "Service requests",
+    supportDesc: "Report a problem and get a reply",
     work: "Site Work",
     sectionRecord: "Record",
     sectionMonitor: "Monitor",
@@ -97,6 +113,10 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     nutrient: "Dung dịch dinh dưỡng",
     journal: "Nhật ký canh tác",
     farms: "Nông trại & thiết bị",
+    integration: "Tình trạng kết nối",
+    integrationDesc: "Kiểm tra số liệu cảm biến có về không",
+    support: "Yêu cầu hỗ trợ",
+    supportDesc: "Báo sự cố và nhận trả lời",
     work: "Quản lý công trường",
     sectionRecord: "Ghi chép",
     sectionMonitor: "Giám sát",
@@ -117,6 +137,10 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     nutrient: "Larutan nutrisi",
     journal: "Jurnal tani",
     farms: "Kebun & perangkat",
+    integration: "Status koneksi",
+    integrationDesc: "Periksa apakah data sensor masuk",
+    support: "Permintaan layanan",
+    supportDesc: "Laporkan masalah dan terima balasan",
     work: "Manajemen lapangan",
     sectionRecord: "Pencatatan",
     sectionMonitor: "Pemantauan",

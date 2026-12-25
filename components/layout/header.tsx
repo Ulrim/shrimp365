@@ -40,6 +40,8 @@ export function Header() {
     "/water-quality":           agri.nav.nutrient,
     "/journal":                 agri.nav.journal,
     "/farms":                   agri.nav.farms,
+    "/integration":             agri.nav.integration,
+    "/support":                 agri.nav.support,
   }
 
   const pageLabels: Record<string, string> = {
@@ -72,7 +74,9 @@ export function Header() {
   const path = stripLocalePrefix(pathname).path
   // 현장관리(/farm365/work/**)는 하위 화면이 많아 접두사로 찾는다 — 화면별 제목은 본문이 그린다.
   const agriKey = stripAgriPrefix(path)
-  const agriTitle = agriKey === "/work" || agriKey.startsWith("/work/") ? agri.nav.work : agriPageLabels[agriKey]
+  const agriTitle = agriKey === "/work" || agriKey.startsWith("/work/") ? agri.nav.work
+    : agriKey.startsWith("/support/") ? agri.nav.support   // 요청 한 건(/support/<id>)
+    : agriPageLabels[agriKey]
   const title = (isAgriPath(path) ? agriTitle : pageLabels[path]) || BRAND_NAME[modeOfPath(path)]
 
   const [searchOpen, setSearchOpen] = useState(false)

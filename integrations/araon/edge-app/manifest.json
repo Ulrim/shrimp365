@@ -1,11 +1,14 @@
 {
   "name": "ai.culiver.farm365",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": "Farm365 연동",
-  "description": "시설 상태(광량·순환 유량·양액 수온)를 Farm365 로 보냅니다. 읽기 전용이며 장치를 제어하지 않습니다.",
+  "description": "시설 상태(광량·순환 유량·양액 수온)를 Farm365 로 보냅니다. 읽기 전용이며 장치를 제어하지 않습니다. 설정 화면에서 주소·기기 키·시설코드를 넣고 연결을 시험합니다.",
+  "icon": "assets/icon.svg",
+  "main": "index.html",
   "runtime": "node.js",
   "permissions": [
-    "ag.webapp.facility.STATUS"
+    "ag.webapp.facility.STATUS",
+    "ag.webapp.service.ACCESS"
   ],
   "service": {
     "bridge": {
@@ -17,6 +20,54 @@
           "facility/+/status"
         ],
         "publishes": []
+      },
+      "api": {
+        "status": {
+          "GET": {
+            "callers": [
+              "ai.culiver.farm365"
+            ],
+            "description": "연결 상태 조회"
+          }
+        },
+        "config": {
+          "GET": {
+            "callers": [
+              "ai.culiver.farm365"
+            ],
+            "description": "설정 조회(기기 키 값 없음)"
+          },
+          "PUT": {
+            "callers": [
+              "ai.culiver.farm365"
+            ],
+            "description": "설정 저장"
+          }
+        },
+        "keys": {
+          "PUT": {
+            "callers": [
+              "ai.culiver.farm365"
+            ],
+            "description": "기기 키 저장(쓰기 전용)"
+          }
+        },
+        "test": {
+          "POST": {
+            "callers": [
+              "ai.culiver.farm365"
+            ],
+            "description": "Farm365 연결 시험"
+          }
+        },
+        "diagnostics": {
+          "GET": {
+            "callers": [
+              "ai.culiver.farm365"
+            ],
+            "description": "A/S 진단 묶음"
+          }
+        }
       }
     }
   },
@@ -25,5 +76,8 @@
   },
   "category": "ai.culiver",
   "author": "컬리버",
-  "keywords": ["farm365", "bridge"]
+  "keywords": [
+    "farm365",
+    "bridge"
+  ]
 }

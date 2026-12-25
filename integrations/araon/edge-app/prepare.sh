@@ -3,7 +3,7 @@
 # 브리지(lib/)를 넣는다. 아라온실 원본은 저장소에 넣지 않는다(BSD-3, 시설원예연구소).
 #
 #   ./prepare.sh /경로/AGEdgeServer/workspace/ag.example.nodejs
-#   cd build && npm install && ./build.sh ai.culiver.farm365-0.1.0
+#   cd build && npm install && ./build.sh ai.culiver.farm365-<버전>
 set -eu
 sdk="${1:-}"
 if [ -z "$sdk" ] || [ ! -f "$sdk/frameworks/service.js" ] || [ ! -f "$sdk/build.sh" ]; then
@@ -17,6 +17,13 @@ mkdir -p "$out/storage"
 cp "$here/manifest.json" "$here/index.js" "$here/package.json" "$out/"
 cp -r "$here/services" "$out/"
 cp -r "$here/../lib" "$out/lib"
+# 설정 화면(www/)과, 화면이 쓰는 아라온실 UI 툴킷(인터넷 없이 열리게 앱에 함께 넣는다).
+if [ ! -d "$sdk/www/toolkits" ]; then
+  echo "예제 폴더에 www/toolkits 가 없습니다. 설정 화면이 열리지 않으므로 묶지 않습니다."
+  exit 1
+fi
+cp -r "$here/www" "$out/www"
+cp -r "$sdk/www/toolkits" "$out/www/toolkits"
 cp -r "$sdk/frameworks" "$out/frameworks"
 cp "$sdk/build.sh" "$out/build.sh"
 [ -f "$sdk/build.bat" ] && cp "$sdk/build.bat" "$out/build.bat"
@@ -33,4 +40,6 @@ fi
 [ -f "$here/mapping.json" ] && cp "$here/mapping.json" "$out/storage/mapping.json"
 chmod +x "$out/build.sh"
 echo "준비 완료: $out"
-echo "다음: cd \"$out\" && npm install && ./build.sh ai.culiver.farm365-0.1.0"
+# 묶음 이름의 버전은 manifest 에서 읽는다(lib/version.js 와 같은지는 시험이 확인한다).
+version="$(sed -n 's/.*"version": *"\([0-9][0-9.]*\)".*/\1/p' "$here/manifest.json" | head -n 1)"
+echo "다음: cd \"$out\" && npm install && ./build.sh ai.culiver.farm365-${version}"

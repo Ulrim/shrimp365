@@ -16,6 +16,10 @@
     {
       "path": "/api/agri/jobs/run-forecast",
       "schedule": "40 18 * * 0"
+    },
+    {
+      "path": "/api/agri/jobs/integration-watch",
+      "schedule": "50 22 * * *"
     }
   ]
 }

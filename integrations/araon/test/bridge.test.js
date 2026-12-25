@@ -121,13 +121,13 @@ test('보내기 — 5xx 는 남겨 두었다가 다음에, 4xx 는 rejected 로,
       { keyEnv: 'FARM365_KEY_BED2', body: { recorded_at: '2026-12-22T00:00:00.000Z', ppfd: 104 } },
     ]);
     let st = await flush({ outbox, mapping, sleep: noSleep });
-    assert.deepEqual(st, { sent: 0, rejected: 1, deferred: 2 });   // bed1 첫 줄 실패 → 둘째 줄은 순서 지키려 보류
+    assert.deepEqual(st, { sent: 0, rejected: 1, deferred: 2, more: 0 });   // bed1 첫 줄 실패 → 둘째 줄은 순서 지키려 보류
     assert.equal(hits.filter(h => h.key === 'k1').length, 1);
     assert.equal(outbox.read().length, 2);
     assert.match(fs.readFileSync(path.join(dir, 'rejected.jsonl'), 'utf8'), /"status":400/);
     down = false;
     st = await flush({ outbox, mapping, sleep: noSleep });
-    assert.deepEqual(st, { sent: 2, rejected: 0, deferred: 0 });
+    assert.deepEqual(st, { sent: 2, rejected: 0, deferred: 0, more: 0 });
     assert.equal(outbox.read().length, 0);
     assert.ok(hits.every(h => h.path === '/api/sensors/data'));
   } finally { s.close(); }
@@ -138,7 +138,7 @@ test('보내기 — 키가 비었거나 통신이 안 되면 잃지 않고 남�
   const outbox = new Outbox(tmp());
   outbox.push([{ keyEnv: 'FARM365_KEY_BED1', body: { ppfd: 1 } }, { keyEnv: 'FARM365_KEY_BED2', body: { ppfd: 2 } }]);
   const st = await flush({ outbox, mapping, sleep: noSleep });
-  assert.deepEqual(st, { sent: 0, rejected: 0, deferred: 2 });
+  assert.deepEqual(st, { sent: 0, rejected: 0, deferred: 2, more: 0 });
   assert.equal(outbox.read().length, 2);
 });
 
@@ -239,7 +239,7 @@ test('replay 명령 — 기본은 보내지 않고, --send 는 Farm365 로 보�
     assert.equal(hits.length, 0);
     assert.equal(dry.farm365_rows, 15);
     const sent = await replay(['--mapping', map, '--input', SAMPLE, '--send', '--state', path.join(dir, 's')], KEYS, quiet);
-    assert.deepEqual(sent.result, { sent: 15, rejected: 0, deferred: 0 });
+    assert.deepEqual(sent.result, { sent: 15, rejected: 0, deferred: 0, more: 0 });
     assert.equal(hits.length, 15);
     // 같은 파일을 다시 돌려도 다시 보내지 않는다
     const again = await replay(['--mapping', map, '--input', SAMPLE, '--send', '--state', path.join(dir, 's')], KEYS, quiet);
@@ -258,7 +258,7 @@ test('보내는 도중 들어온 줄은 지워지지 않는다', async () => {
     return new Response(JSON.stringify({ success: true, reading_id: 'x' }), { status: 200 });
   };
   const st = await flush({ outbox, mapping, fetchImpl, sleep: noSleep });
-  assert.deepEqual(st, { sent: 1, rejected: 0, deferred: 0 });
+  assert.deepEqual(st, { sent: 1, rejected: 0, deferred: 0, more: 0 });
   assert.deepEqual(outbox.read().map(i => i.body.ppfd), [2]);
 });
 
@@ -268,7 +268,7 @@ test('2xx 라도 저장 번호가 없으면(칸 없음) 보낸 것으로 치지 
   outbox.push([{ keyEnv: 'FARM365_KEY_BED1', body: { recorded_at: '2026-12-22T00:00:00.000Z', ppfd: 72 } }]);
   const fetchImpl = async () => new Response('{"success":true}', { status: 200 });
   const st = await flush({ outbox, mapping: mappingFor(), fetchImpl, sleep: noSleep });
-  assert.deepEqual(st, { sent: 0, rejected: 1, deferred: 0 });
+  assert.deepEqual(st, { sent: 0, rejected: 1, deferred: 0, more: 0 });
   assert.match(fs.readFileSync(path.join(dir, 'rejected.jsonl'), 'utf8'), /ppfd\.sql/);
 });
 
@@ -287,7 +287,7 @@ test('보내다 꺼지면 다음 보내기가 남은 줄만 이어서 보낸다'
   const st = await flush({ outbox: again, mapping: mappingFor(), sleep: noSleep, fetchImpl: async (u, o) => {
     seen.push(JSON.parse(o.body).ppfd); return new Response('{"success":true,"reading_id":"b"}'); } });
   assert.deepEqual(seen, [1, 2]);     // 첫 줄은 이미 보냈다
-  assert.deepEqual(st, { sent: 2, rejected: 0, deferred: 0 });
+  assert.deepEqual(st, { sent: 2, rejected: 0, deferred: 0, more: 0 });
 });
 
 test('같은 시각에 범위 밖 값 뒤로 온 정상값은 살린다, 없는 날짜·미래 시각은 거절', () => {

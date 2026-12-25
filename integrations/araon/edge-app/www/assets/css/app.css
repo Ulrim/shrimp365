@@ -1,0 +1,98 @@
+/* Farm365 연동 설정 화면 — 아라온실 셸(ag.toolkits.css) 위에 .f365- 접두사 클래스만 더한다. */
+.f365 {
+  --f-brand: #15803D; --f-brand-hover: #16A34A; --f-ink: #0F1F45; --f-bg: #F2F5FB; --f-line: #D8DEEA;
+  --f-ok: #059669; --f-warn: #B45309; --f-bad: #DC2626; --f-mute: #5B6478;
+  font-family: "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  color: var(--f-ink);
+  max-width: 880px; margin: 0 auto; padding: 16px;
+  font-size: 16px; line-height: 1.5;
+}
+.f365 *, .f365 *::before, .f365 *::after { box-sizing: border-box; }
+.f365 [hidden] { display: none !important; }
+.f365-head h1 { font-size: 22px; margin: 0 0 4px; }
+.f365-head { margin-bottom: 16px; }
+.f365-card { background: #fff; border: 1px solid var(--f-line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.f365-card h2 { font-size: 18px; margin: 0 0 12px; }
+.f365-card p { margin: 0 0 12px; }
+.f365-mute { color: var(--f-mute); font-size: 14px; }
+.f365-mono, .f365-table input, .f365-key-name { font-family: ui-monospace, monospace; }
+.f365-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.f365-dirty { font-size: 13px; font-weight: 600; color: var(--f-warn); margin-left: 8px; }
+.f365-error { color: var(--f-bad); font-size: 14px; }
+.f365-note { font-size: 14px; }
+.f365-note[data-kind="ok"] { color: var(--f-ok); }
+.f365-note[data-kind="bad"] { color: var(--f-bad); }
+.f365-down { border-color: var(--f-bad); }
+.f365-confirm { border: 1px solid var(--f-bad); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+
+.f365-verdict { font-size: 18px; font-weight: 600; }
+.f365-verdict[data-level="ok"] { color: var(--f-ok); }
+.f365-verdict[data-level="warn"] { color: var(--f-warn); }
+.f365-verdict[data-level="bad"] { color: var(--f-bad); }
+.f365-verdict[data-level="mute"] { color: var(--f-mute); }
+.f365-dl { display: grid; grid-template-columns: 1fr; gap: 8px 24px; margin: 0 0 12px; }
+.f365-dl div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--f-line); padding-bottom: 6px; }
+.f365-dl dt { color: var(--f-mute); font-size: 14px; flex: none; }
+.f365-dl dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+
+.f365-field { margin-bottom: 12px; }
+.f365-field label, .f365-table label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.f365-input, .f365-table input, .f365-table select {
+  width: 100%; min-height: 44px; font-size: 16px; padding: 8px 10px;
+  border: 1px solid var(--f-line); border-radius: 8px; background: #fff; color: var(--f-ink);
+}
+.f365-btn {
+  min-height: 44px; font-size: 16px; font-weight: 600; padding: 8px 16px; cursor: pointer;
+  border: 1px solid var(--f-brand); border-radius: 8px; background: var(--f-brand); color: #fff;
+  transition: background-color .15s;
+  white-space: nowrap;
+}
+.f365-btn:hover { background: var(--f-brand-hover); }
+.f365-btn-ghost { background: #fff; color: var(--f-brand); }
+.f365-btn-ghost:hover { background: var(--f-bg); }
+.f365-btn-danger { background: var(--f-bad); border-color: var(--f-bad); }
+.f365-btn-danger:hover { background: #B91C1C; }
+.f365-btn:disabled { opacity: .6; cursor: default; }
+.f365 :focus-visible { outline: 2px solid var(--f-brand); outline-offset: 2px; }
+.f365-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+.f365-key { border-top: 1px solid var(--f-line); padding: 12px 0; display: grid; gap: 8px; grid-template-columns: 1fr; }
+.f365-key-name { font-weight: 600; overflow-wrap: anywhere; }
+.f365-key-state[data-level="ok"] { color: var(--f-ok); }
+.f365-key-state[data-level="bad"] { color: var(--f-bad); }
+.f365-key-state[data-level="mute"] { color: var(--f-mute); }
+.f365-key .f365-btn { width: 100%; }
+.f365-add { border-top: 1px solid var(--f-line); padding-top: 12px; }
+
+/* 좁은 화면: 매핑 줄을 표가 아니라 2열 격자 카드로 쌓는다. */
+.f365-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+.f365-table thead { display: none; }
+.f365-table tbody, .f365-table tr, .f365-table td { display: block; }
+.f365-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: 1px solid var(--f-line); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+.f365-table td { padding: 0; min-width: 0; }
+.f365-table td.f365-cell-del { align-self: end; }
+.f365-table td.f365-cell-del .f365-btn { width: 100%; }
+.f365-results { list-style: none; margin: 12px 0 0; padding: 0; }
+.f365-results li { border-top: 1px solid var(--f-line); padding: 8px 0; overflow-wrap: anywhere; }
+.f365-results li[data-ok="true"] .f365-mark { color: var(--f-ok); }
+.f365-results li[data-ok="false"] .f365-mark { color: var(--f-bad); }
+
+@media (max-width: 599px) {
+  .f365-card > .f365-actions > .f365-btn { width: 100%; }
+}
+@media (min-width: 1024px) {
+  .f365-dl { grid-template-columns: 1fr 1fr; }
+  .f365-key { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto auto; align-items: center; }
+  .f365-key .f365-btn { width: auto; }
+  .f365-key label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .f365-table thead { display: table-header-group; }
+  .f365-table tbody { display: table-row-group; }
+  .f365-table tr { display: table-row; border: 0; padding: 0; }
+  .f365-table td, .f365-table th { display: table-cell; padding: 4px; text-align: left; vertical-align: middle; }
+  .f365-table th { font-size: 14px; color: var(--f-mute); }
+  .f365-table td label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .f365-table td.f365-cell-del .f365-btn { width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .f365 * { transition: none !important; animation: none !important; }
+}

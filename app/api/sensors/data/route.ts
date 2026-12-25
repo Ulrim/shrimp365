@@ -262,6 +262,31 @@ export async function POST(req: NextRequest) {
     insertError = res.error
     if (!insertError) break
 
+    // 같은 기기·같은 시각 줄이 이미 있다(uq_wqr_device_recorded) — 브리지가 응답을 못 받고
+    // 다시 보낸 것이다. 저장된 줄을 돌려주고 끝낸다. 500 으로 답하면 브리지 뒷줄이 막힌다.
+    // 알림 판정·마지막 측정값 갱신은 하지 않는다(처음 받았을 때 이미 했다).
+    if (insertError.code === "23505") {
+      const { data: existing } = await supabaseAdmin
+        .from("water_quality_readings")
+        .select("id")
+        .eq("device_id", device.id)
+        .eq("recorded_at", recordedAt)
+        .limit(1)
+        .maybeSingle()
+      if (!existing) break  // 다른 유일 제약이다 — 아래에서 500
+      try {
+        await supabaseAdmin.from("sensor_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", device.id)
+      } catch (e) { console.warn("[sensors/data] non-fatal:", e instanceof Error ? e.message : e) }
+      return NextResponse.json({
+        success: true,
+        reading_id: existing.id,
+        tank_id: device.tank_id,
+        duplicate: true,
+        alerts_triggered: 0,
+        trend_alerts: 0,
+      })
+    }
+
     const msg = insertError.message || ""
     // 칸이 없어서 난 오류인가 — 코드 또는 문구로 확인한다.
     const isMissingColumnError =

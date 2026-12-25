@@ -27,6 +27,7 @@
     "work:test:db": "vitest run --project db",
     "agri:verify-forecast": "node scripts/agri/verify-forecast.mjs",
     "agri:verify-rls": "bash scripts/agri/verify-rls.sh",
+    "agri:verify-araon-db": "bash scripts/agri/verify-araon-service-db.sh",
     "verify:brand": "node scripts/verify-brand.mjs",
     "test:araon": "node --test integrations/araon/test/*.test.js",
     "test:agri": "vitest run --project agri"

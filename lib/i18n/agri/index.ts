@@ -18,6 +18,8 @@ import { agriEnvironment, type AgriEnvironmentDict } from "./environment"
 import { agriForecast, type AgriForecastDict } from "./forecast"
 import { agriSensorImport, type AgriSensorImportDict } from "./sensor-import"
 import { agriDli, type AgriDliDict } from "./dli"
+import { agriIntegration, type AgriIntegrationDict } from "./integration"
+import { agriSupport, type AgriSupportDict } from "./support"
 
 export interface AgriDict {
   common: AgriCommonDict
@@ -38,6 +40,10 @@ export interface AgriDict {
   sensorImport: AgriSensorImportDict
   /** 일적산광량(DLI) 카드 — lib/agri-dli.ts */
   dli: AgriDliDict
+  /** 연동 상태(온실 장비 → Farm365) — lib/integration-status.ts */
+  integration: AgriIntegrationDict
+  /** A/S 요청 — lib/support.ts */
+  support: AgriSupportDict
 }
 
 export function agriDict(locale: Locale): AgriDict {
@@ -55,5 +61,7 @@ export function agriDict(locale: Locale): AgriDict {
     forecast: agriForecast[locale],
     sensorImport: agriSensorImport[locale],
     dli: agriDli[locale],
+    integration: agriIntegration[locale],
+    support: agriSupport[locale],
   }
 }

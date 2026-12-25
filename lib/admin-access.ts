@@ -8,7 +8,8 @@ import { isMonitorAccount, isTestAccount } from "@/lib/mock-data"
 /** 총관리자 이메일 — 기존 시스템 모니터링 화면과 같은 기준. */
 const SUPER_ADMIN_EMAIL = (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL || "kjs100184@gmail.com").trim().toLowerCase()
 
-export type AdminPageKey = "overview" | "users" | "readings" | "control" | "managers" | "diagnostics"
+export type AdminPageKey =
+  | "overview" | "users" | "readings" | "control" | "support" | "integration" | "managers" | "diagnostics"
 
 export type AdminAccess = { console: boolean } & Record<AdminPageKey, boolean>
 
@@ -26,6 +27,8 @@ export function isSuperAdminEmail(email?: string | null): boolean {
  *  | 사용자      |    ✗    |  ✅   |   ✅    |   ✅(목데이터) |
  *  | 수질 기록   |    ✗    |  ✅   |   ✅    |   ✅(목데이터) |
  *  | 관제센터    |   ✅    |  ✅   |   ✅    |      ✗       |
+ *  | A/S 요청    |    ✗    |  ✅   |   ✅    |      ✗       |
+ *  | 연동 관제   |    ✗    |  ✅   |   ✅    |      ✗       |
  *  | 매니저 관리 |    ✗    |   ✗   |   ✅    |      ✗       |
  *  | 시스템 진단 |    ✗    |  ✅   |   ✅    |      ✗       |
  *
@@ -35,7 +38,10 @@ export function isSuperAdminEmail(email?: string | null): boolean {
  *  (그 화면들의 데이터는 어차피 서버가 role·이메일로 다시 거른다.) */
 export function adminAccess(user: AccessUser): AdminAccess {
   if (!user) {
-    return { console: false, overview: false, users: false, readings: false, control: false, managers: false, diagnostics: false }
+    return {
+      console: false, overview: false, users: false, readings: false, control: false,
+      support: false, integration: false, managers: false, diagnostics: false,
+    }
   }
   const isSuper = isSuperAdminEmail(user.email)
   const isMock = isMonitorAccount(user.email) || isTestAccount(user.email)
@@ -47,15 +53,21 @@ export function adminAccess(user: AccessUser): AdminAccess {
   // 수질 기록 — 회원 전체의 측정값이라 사용자 화면과 같은 권한(manager 제외).
   const readings = overview
   const control = isAdmin || isManager
+  // A/S 요청·연동 관제 — /api/admin/support·integration 이 admin 만 받는다(lib/admin-auth.ts).
+  // 연락처와 상담 내용이 있어 목데이터 화면도 두지 않는다.
+  const support = isAdmin
+  const integration = isAdmin
   const managers = isSuper
   const diagnostics = isAdmin
 
   return {
-    console: overview || users || readings || control || managers || diagnostics,
+    console: overview || users || readings || control || support || integration || managers || diagnostics,
     overview,
     users,
     readings,
     control,
+    support,
+    integration,
     managers,
     diagnostics,
   }
@@ -67,6 +79,8 @@ export const ADMIN_PAGES: { key: AdminPageKey; href: string }[] = [
   { key: "users", href: "/admin/users" },
   { key: "readings", href: "/admin/readings" },
   { key: "control", href: "/admin/control" },
+  { key: "support", href: "/admin/support" },
+  { key: "integration", href: "/admin/integration" },
   { key: "managers", href: "/admin/managers" },
   { key: "diagnostics", href: "/admin/diagnostics" },
 ]

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { Search, X, Building2, Droplets, BookOpen, FlaskConical, BarChart3, BrainCircuit, LayoutDashboard, ArrowRight, HelpCircle, ClipboardList, ShoppingBasket, TrendingUp } from "lucide-react"
+import { Search, X, Building2, Droplets, BookOpen, FlaskConical, BarChart3, BrainCircuit, LayoutDashboard, ArrowRight, HelpCircle, ClipboardList, ShoppingBasket, TrendingUp, Cable, LifeBuoy } from "lucide-react"
 import { getFarms, getAllTanks } from "@/lib/db"
 import { MOCK_FARMS, MOCK_TANKS, isTestAccount } from "@/lib/mock-data"
 import { useAuth } from "@/lib/auth-context"
@@ -53,6 +53,8 @@ export function SearchPanel({ open, onClose }: SearchPanelProps) {
     ...(isAgri ? [
       { href: "/forecast",       label: agri.nav.forecast,     icon: TrendingUp,     desc: agri.nav.forecastDesc },
       { href: "/record/orders",  label: agri.nav.recordOrders, icon: ShoppingBasket, desc: agri.nav.recordOrdersDesc },
+      { href: "/integration",    label: agri.nav.integration,  icon: Cable,          desc: agri.nav.integrationDesc },
+      { href: "/support",        label: agri.nav.support,      icon: LifeBuoy,       desc: agri.nav.supportDesc },
     ] : []),
   ].filter(p => !isAgri || !AGRI_HIDDEN.has(p.href))
 

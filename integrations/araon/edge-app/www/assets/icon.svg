@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Farm365 연동">
+  <rect width="128" height="128" rx="24" fill="#1f7a4d"/>
+  <path d="M30 46h44l-12-12 8-8 26 26-26 26-8-8 12-12H30z" fill="#fff"/>
+  <path d="M98 82H54l12 12-8 8-26-26 26-26 8 8-12 12h44z" fill="#bfe8d0"/>
+</svg>

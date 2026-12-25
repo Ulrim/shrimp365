@@ -1,4 +1,6 @@
 import webpush from "web-push"
+import type { SupabaseClient } from "@supabase/supabase-js"
+import { SUPER_ADMIN_EMAIL } from "@/lib/control-auth"
 import { createAdminClient } from "@/lib/supabase-server"
 
 // 웹푸시 발송 — **서버 전용**.
@@ -162,5 +164,87 @@ export async function sendAlertPush(tankId: string, alert: PushAlert): Promise<v
   } catch (e) {
     // 여기까지 온 예외는 전부 삼킨다. 센서 수집 응답은 무조건 나가야 한다.
     console.error("[push] sendAlertPush 실패:", e instanceof Error ? e.message : e)
+  }
+}
+
+// ── 사람 id 로 보내기 (A/S 요청·연동 끊김) ─────────────────────────────────
+// 위 sendAlertPush 는 수조 주인에게 가는 수질 알림 전용이다. 규칙은 같다:
+// 설정이 없으면 조용히 끄고, 절대 throw 하지 않고, 5초에서 끊고, 만료 구독은 지운다.
+
+
+export interface UserPush {
+  title: string
+  body: string
+  /** 앱 안 경로("/…") — 서비스워커가 그 밖의 주소는 버린다. */
+  url: string
+  tag: string
+}
+
+export async function pushToUsers(db: SupabaseClient, userIds: readonly string[], push: UserPush): Promise<void> {
+  try {
+    const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+    const privateKey = process.env.VAPID_PRIVATE_KEY
+    const subject = process.env.VAPID_SUBJECT
+    if (!publicKey || !privateKey || !subject) return
+    const ids = [...new Set(userIds)].filter(Boolean)
+    if (ids.length === 0) return
+
+    const { data: subs, error } = await db.from("push_subscriptions").select("endpoint, p256dh, auth").in("user_id", ids)
+    if (error || !subs || subs.length === 0) return
+
+    const payload = JSON.stringify({ title: push.title, body: push.body.slice(0, 160), url: push.url, tag: push.tag })
+    const expired: string[] = []
+    const delivered: string[] = []
+    await Promise.all((subs as { endpoint: string; p256dh: string; auth: string }[]).map(async (sub) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          webpush.sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            payload,
+            { vapidDetails: { subject, publicKey, privateKey }, TTL: 86_400, urgency: "normal" },
+          ),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("push send timeout")), SEND_TIMEOUT_MS) }),
+        ])
+        delivered.push(sub.endpoint)
+      } catch (e) {
+        const status = (e as { statusCode?: number }).statusCode
+        if (status === 410 || status === 404) expired.push(sub.endpoint)
+        else console.error(`[push] 푸시 실패 status=${status ?? "?"} — ${e instanceof Error ? e.message : String(e)}`)
+      } finally {
+        clearTimeout(timer)
+      }
+    }))
+    if (expired.length > 0) await db.from("push_subscriptions").delete().in("endpoint", expired)
+    if (delivered.length > 0) {
+      await db.from("push_subscriptions").update({ last_used_at: new Date().toISOString() }).in("endpoint", delivered)
+    }
+  } catch (e) {
+    console.error("[push] 푸시 실패:", e instanceof Error ? e.message : e)
+  }
+}
+
+/** 운영자 계정들 — profiles.role = 'admin' 과 총 관리자(이메일로 찾는다). 실패하면 찾은 데까지만. */
+export async function operatorUserIds(db: SupabaseClient): Promise<string[]> {
+  const ids = new Set<string>()
+  try {
+    const { data } = await db.from("profiles").select("id").eq("role", "admin").limit(200)
+    for (const p of data ?? []) ids.add(p.id as string)
+  } catch { /* 아래 총 관리자만이라도 */ }
+  try {
+    // 이메일로 한 명을 찾는 API 가 없어 목록에서 고른다. 가입자가 1000명을 넘으면 뒷쪽은 못 찾는다.
+    const target = SUPER_ADMIN_EMAIL.trim().toLowerCase()
+    const { data } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 })
+    const owner = data?.users.find(u => (u.email ?? "").trim().toLowerCase() === target)
+    if (owner) ids.add(owner.id)
+  } catch { /* 총 관리자를 못 찾아도 admin 들에게는 간다 */ }
+  return [...ids]
+}
+
+export async function pushToOperators(db: SupabaseClient, push: UserPush): Promise<void> {
+  try {
+    await pushToUsers(db, await operatorUserIds(db), push)
+  } catch (e) {
+    console.error("[push] 운영자 푸시 실패:", e instanceof Error ? e.message : e)
   }
 }
