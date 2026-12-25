@@ -2,15 +2,83 @@
   "farm365_url": "https://www.shrimp365.kr",
   "interval_s": 60,
   "devices": {
-    "bed1": { "key_env": "FARM365_KEY_BED1", "metrics": ["ppfd"] },
-    "bed2": { "key_env": "FARM365_KEY_BED2", "metrics": ["ppfd"] },
-    "bed3": { "key_env": "FARM365_KEY_BED3", "metrics": ["ppfd"] },
-    "bed4": { "key_env": "FARM365_KEY_BED4", "metrics": ["ppfd"] },
-    "loop": { "key_env": "FARM365_KEY_TANK", "metrics": ["flow"] },
-    "tank": { "key_env": "FARM365_KEY_TANK", "metrics": ["water_temp"] }
+    "bed1": {
+      "key_env": "FARM365_KEY_BED1",
+      "metrics": [
+        "ppfd"
+      ]
+    },
+    "bed2": {
+      "key_env": "FARM365_KEY_BED2",
+      "metrics": [
+        "ppfd"
+      ]
+    },
+    "bed3": {
+      "key_env": "FARM365_KEY_BED3",
+      "metrics": [
+        "ppfd"
+      ]
+    },
+    "bed4": {
+      "key_env": "FARM365_KEY_BED4",
+      "metrics": [
+        "ppfd"
+      ]
+    },
+    "loop": {
+      "key_env": "FARM365_KEY_TANK",
+      "metrics": [
+        "flow"
+      ]
+    },
+    "tank": {
+      "key_env": "FARM365_KEY_TANK",
+      "metrics": [
+        "water_temp"
+      ]
+    }
   },
   "live": {
-    "_note": "센서 토픽 이름은 아라온실 공식 규격을 받은 뒤 채운다. 아래는 자리표시자다.",
-    "topics": ["(확인 필요)/sensor/topic"]
+    "_note": "아라온실 시설 상태(facility/{시설ID}/status)에서 읽을 시설코드. 시설 ID 와 코드는 아라온실 시설 트리 화면에 보이는 그대로 적는다. 아라온실 표준 코드표(2.1)에는 온실 안 광량·양액 유량·양액 수온 코드가 없어, 현장에서 등록한 코드 이름으로 바꿔야 한다. 아래 코드 이름은 자리표시자다.",
+    "facility": [
+      {
+        "facility": "W4.1",
+        "code": "PPFD_B1",
+        "device": "bed1",
+        "metric": "ppfd"
+      },
+      {
+        "facility": "W4.1",
+        "code": "PPFD_B2",
+        "device": "bed2",
+        "metric": "ppfd"
+      },
+      {
+        "facility": "W4.1",
+        "code": "PPFD_B3",
+        "device": "bed3",
+        "metric": "ppfd"
+      },
+      {
+        "facility": "W4.1",
+        "code": "PPFD_B4",
+        "device": "bed4",
+        "metric": "ppfd"
+      },
+      {
+        "facility": "W4.1",
+        "code": "NSFLOW",
+        "device": "loop",
+        "metric": "flow"
+      },
+      {
+        "facility": "W4.1",
+        "code": "NSTEMP",
+        "device": "tank",
+        "metric": "water_temp"
+      }
+    ],
+    "topics": []
   }
 }

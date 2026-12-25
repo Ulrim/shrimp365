@@ -4,6 +4,7 @@
 // 기기 키(X-Device-Key)는 비밀이다. 설정 파일에는 키 값이 아니라 키를 담은 환경변수 이름만 적는다.
 const fs = require('node:fs');
 const { METRICS } = require('./normalize');
+const { parseFacilityCodes, FacilityConfigError } = require('./facility');
 
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 const DEVICE_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
@@ -50,8 +51,16 @@ function parseMapping(raw, env = process.env) {
 
   const missing = [...new Set([...devices.values()].map(d => d.keyEnv))].filter(k => !env[k]);
   const live = raw.live && typeof raw.live === 'object' ? raw.live : {};
-  const topics = Array.isArray(live.topics) ? live.topics.map(String) : [];
-  return { url, intervalS, devices, missingKeys: missing, topics, keyOf: (keyEnv) => env[keyEnv] };
+  const topics = Array.isArray(live.topics) ? live.topics.map(String).filter(t => !t.startsWith('(')) : [];
+  let facility;
+  try {
+    facility = parseFacilityCodes(live.facility, (d, m) => devices.has(d) && devices.get(d).metrics.has(m));
+  } catch (e) {
+    if (e instanceof FacilityConfigError) throw new MappingError(e.message);
+    throw e;
+  }
+  if (facility.length && intervalS % 60 !== 0) throw new MappingError('시설 상태를 쓸 때 interval_s 는 60 의 배수입니다(분 시계로 뽑기 때문).');
+  return { url, intervalS, devices, missingKeys: missing, topics, facility, keyOf: (keyEnv) => env[keyEnv] };
 }
 
 function loadMapping(path, env = process.env) {

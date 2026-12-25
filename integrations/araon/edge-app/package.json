@@ -1,0 +1,25 @@
+{
+  "name": "services",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Farm365 연동 — 아라온실 엣지 앱 서비스",
+  "main": "index.js",
+  "bin": "./index.js",
+  "pkg": {
+    "scripts": [
+      "./frameworks/*.js",
+      "./services/**/*.js",
+      "./lib/**/*.js"
+    ],
+    "assets": [
+      "./frameworks/dependencies/**/*"
+    ]
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "mqtt": "^5.15.2"
+  },
+  "devDependencies": {
+    "@yao-pkg/pkg": "^6.22.0"
+  }
+}

@@ -15,6 +15,8 @@ class Pipeline {
   /** @param {object} raw  {time,device,metric,unit,value}  @param {number|null} source  원본 줄 번호(없으면 null) */
   accept(raw, source = null) {
     this.totals.input++;
+    // 실시간으로 몇 달씩 돌 때 확인 목록이 끝없이 늘지 않게 최근 5,000건만 둔다(건수는 totals 에 남는다).
+    if (this.issues.length > 5000) this.issues.splice(0, this.issues.length - 5000);
     let rec;
     try { rec = normalize(raw); }
     catch (e) {

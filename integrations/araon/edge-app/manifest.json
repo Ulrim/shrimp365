@@ -1,0 +1,29 @@
+{
+  "name": "ai.culiver.farm365",
+  "version": "0.1.0",
+  "title": "Farm365 연동",
+  "description": "시설 상태(광량·순환 유량·양액 수온)를 Farm365 로 보냅니다. 읽기 전용이며 장치를 제어하지 않습니다.",
+  "runtime": "node.js",
+  "permissions": [
+    "ag.webapp.facility.STATUS"
+  ],
+  "service": {
+    "bridge": {
+      "title": "Farm365 전송",
+      "description": "시설 상태를 1분마다 한 건씩 Farm365 로 보내고, 통신이 끊기면 쌓아 두었다가 다시 보냅니다.",
+      "message": {
+        "subscribes": [
+          "service/ag.system.clock/alarm/public/minute",
+          "facility/+/status"
+        ],
+        "publishes": []
+      }
+    }
+  },
+  "framework": {
+    "minVersion": "2.2.0"
+  },
+  "category": "ai.culiver",
+  "author": "컬리버",
+  "keywords": ["farm365", "bridge"]
+}

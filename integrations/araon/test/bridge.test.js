@@ -13,6 +13,7 @@ const { readCsv, cellsToRecord } = require('../lib/csv');
 const { Pipeline } = require('../lib/pipeline');
 const { Outbox, flush } = require('../lib/sender');
 const { attachLive, CLOCK_TOPIC } = require('../lib/live');
+const { FacilitySampler } = require('../lib/facility');
 const { main: replay } = require('../bin/replay');
 
 const SAMPLE = path.join(__dirname, 'fixtures', 'culiver-sample.csv');
@@ -141,41 +142,88 @@ test('보내기 — 키가 비었거나 통신이 안 되면 잃지 않고 남�
   assert.equal(outbox.read().length, 2);
 });
 
-class MockApp extends EventEmitter {
-  constructor() { super(); this.connector = new EventEmitter(); this.requests = []; }
+class MockConnector extends EventEmitter {
+  constructor() { super(); this.requests = []; }
   subscribe(t, q) { this.requests.push([t, q]); }
 }
+const msg = v => ({ getJSON: () => v });
 
 test('실시간 — 연결마다 구독, 측정 메시지는 outbox 로, 1분 시계에 보내기, 모르는 모양은 버린다', async () => {
-  const app = new MockApp();
+  const conn = new MockConnector();
   const outbox = new Outbox(tmp());
   const errors = [];
   let flushed = 0;
-  const live = attachLive(app, {
+  const live = attachLive(conn, {
     pipeline: new Pipeline(mappingFor()), outbox, topics: ['test/sensors'],
     flush: async () => { flushed++; }, report: e => errors.push(e), fallbackMs: 0,
   });
-  app.emit('create');
   await live.flushNow();
   assert.equal(flushed, 1);   // 시작하자마자 한 번
-  app.connector.emit('connect');
-  assert.deepEqual(app.requests, [['test/sensors', 0], [CLOCK_TOPIC, 0]]);
-  const msg = v => ({ getJSON: () => v });
-  app.connector.emit('message', 'test/sensors', msg({ records: [
+  conn.emit('connect');
+  assert.deepEqual(conn.requests, [['test/sensors', 0], [CLOCK_TOPIC, 0]]);
+  conn.emit('message', 'test/sensors', msg({ records: [
     { time: '2026-12-22T09:00:00+09:00', device: 'bed1', metric: 'ppfd', unit: 'umol/m2/s', value: 72 },
     { time: '2026-12-22T09:00:00+09:00', device: 'tank', metric: 'water_temp', unit: 'degC', value: 19.2 },
   ] }));
-  app.connector.emit('message', 'test/sensors', msg({ temperature: 19 }));           // 모르는 모양
-  app.connector.emit('message', 'other/topic', msg([{ time: 'x' }]));                 // 다른 토픽 — 무시
-  app.connector.emit('message', 'test/sensors', { getJSON() { throw new Error('broken'); } });
+  conn.emit('message', 'test/sensors', msg({ temperature: 19 }));           // 모르는 모양
+  conn.emit('message', 'other/topic', msg([{ time: 'x' }]));                 // 다른 토픽 — 무시
+  conn.emit('message', 'test/sensors', { getJSON() { throw new Error('broken'); } });
   assert.equal(outbox.read().length, 2);
   assert.equal(live.state.unknown, 1);
   assert.equal(errors.length, 2);
-  app.connector.emit('message', CLOCK_TOPIC, msg({}));
+  conn.emit('message', CLOCK_TOPIC, msg({}));
   await live.flushNow();
   assert.equal(flushed, 2);
-  app.connector.emit('connect');                                                        // 재연결
-  assert.equal(app.requests.length, 4);
+  conn.emit('connect');                                                        // 재연결
+  assert.equal(conn.requests.length, 4);
+});
+
+test('시설 상태 — 설정한 시설만 구독, 3초 값은 분마다 한 건, 오래되거나 null 이면 보내지 않는다', async () => {
+  const mapping = mappingFor();
+  assert.equal(mapping.facility.length, 6);
+  const sampler = new FacilitySampler(mapping.facility, { maxAgeMs: 30_000 });
+  let t = Date.parse('2026-12-22T00:00:05Z');
+  const conn = new MockConnector();
+  const outbox = new Outbox(tmp());
+  const live = attachLive(conn, {
+    pipeline: new Pipeline(mapping), outbox, sampler, intervalS: 60,
+    flush: async () => {}, report: () => {}, fallbackMs: 0, now: () => t,
+  });
+  conn.emit('connect');
+  assert.deepEqual(conn.requests, [['facility/W4.1/status', 0], [CLOCK_TOPIC, 0]]);
+  // 3초마다 오는 상태 — 마지막 값이 쓰인다. 설정에 없는 코드(CIDT)와 다른 시설은 버린다.
+  for (const v of [410, 420, 430]) {
+    conn.emit('message', 'facility/W4.1/status', msg({ PPFD_B1: v, PPFD_B2: '388.5', NSFLOW: 12.4, NSTEMP: null, CIDT: 21.3 }));
+    t += 3000;
+  }
+  conn.emit('message', 'facility/W9.9/status', msg({ PPFD_B1: 999 }));
+  conn.emit('message', CLOCK_TOPIC, msg({}));
+  conn.emit('message', CLOCK_TOPIC, msg({}));   // 같은 분에 두 번 와도 한 번만
+  await live.flushNow();
+  assert.equal(live.state.samples, 3);          // bed1, bed2, loop — 수온(null)과 값 없는 bed3·bed4 는 없음
+  const flat = JSON.stringify(outbox.read());
+  assert.match(flat, /"ppfd":430/);
+  assert.match(flat, /"ppfd":388\.5/);
+  assert.match(flat, /"flow_rate":12\.4/);
+  assert.doesNotMatch(flat, /999/);
+  assert.match(flat, /2026-12-22T00:00:00/);    // 구간 시작 시각
+  // 40초 뒤 다음 분 — 새 메시지가 없으면 옛 값은 너무 오래되어 보내지 않는다.
+  t = Date.parse('2026-12-22T00:01:00Z') + 40_000;
+  live.tick();
+  assert.equal(live.state.samples, 3);
+  assert.ok(sampler.state.stale >= 3);
+});
+
+test('시설 설정 검사 — 없는 장치, 같은 칸 두 번, 이상한 시설 ID·코드는 거절', () => {
+  const base = { ...EXAMPLE, farm365_url: 'http://127.0.0.1:1' };
+  const withFacility = f => ({ ...base, live: { facility: f } });
+  const ok = { facility: 'W4.1', code: 'CIDT_Q1', device: 'bed1', metric: 'ppfd' };
+  assert.equal(parseMapping(withFacility([ok]), KEYS).facility.length, 1);
+  assert.throws(() => parseMapping(withFacility([{ ...ok, device: 'nope' }]), KEYS), MappingError);
+  assert.throws(() => parseMapping(withFacility([ok, { ...ok, code: 'CIRH' }]), KEYS), MappingError);
+  assert.throws(() => parseMapping(withFacility([{ ...ok, facility: '../x' }]), KEYS), MappingError);
+  assert.throws(() => parseMapping(withFacility([{ ...ok, code: 'cidt' }]), KEYS), MappingError);
+  assert.throws(() => parseMapping(withFacility({}), KEYS), MappingError);
 });
 
 test('replay 명령 — 기본은 보내지 않고, --send 는 Farm365 로 보낸다', async () => {
@@ -251,4 +299,29 @@ test('같은 시각에 범위 밖 값 뒤로 온 정상값은 살린다, 없는 
     assert.throws(() => normalize({ ...base, time, value: 1 }), undefined, time);
   }
   assert.ok(normalize({ ...base, time: '2026-12-22T09:00:00.5+0900', value: 1 }));
+});
+
+test('시설 상태 — 단위 배율, 불리언·이상한 문자열 거절, 시계가 조금 일찍 와도 그 분으로', async () => {
+  const base = { ...EXAMPLE, farm365_url: 'http://127.0.0.1:1' };
+  const mapping = parseMapping({ ...base, live: { facility: [{ facility: 'W4.1', code: 'NSFLOW', device: 'loop', metric: 'flow', scale: 1 / 60 }] } }, KEYS);
+  const sampler = new FacilitySampler(mapping.facility);
+  let t = Date.parse('2026-12-22T00:00:58.900Z');
+  const conn = new MockConnector();
+  const outbox = new Outbox(tmp());
+  const live = attachLive(conn, { pipeline: new Pipeline(mapping), outbox, sampler, intervalS: 60, flush: async () => {}, report: () => {}, fallbackMs: 0, now: () => t });
+  conn.emit('message', 'facility/W4.1/status', msg({ NSFLOW: true }));
+  conn.emit('message', 'facility/W4.1/status', msg({ NSFLOW: '0x10' }));
+  t += 1000;   // 00:00:59.9 — 정각보다 0.1초 일찍 온 시계
+  conn.emit('message', CLOCK_TOPIC, msg({}));
+  assert.equal(live.state.samples, 0);
+  conn.emit('message', 'facility/W4.1/status', msg({ NSFLOW: 720 }));   // L/h
+  t = Date.parse('2026-12-22T00:02:00.050Z');
+  conn.emit('message', 'facility/W4.1/status', msg({ NSFLOW: 720 }));
+  conn.emit('message', CLOCK_TOPIC, msg({}));
+  await live.flushNow();
+  const flat = JSON.stringify(outbox.read());
+  assert.match(flat, /"flow_rate":12/);
+  assert.match(flat, /2026-12-22T00:02:00/);
+  assert.throws(() => parseMapping({ ...base, interval_s: 30, live: { facility: [{ facility: 'W4.1', code: 'X', device: 'loop', metric: 'flow' }] } }, KEYS), MappingError);
+  assert.throws(() => parseMapping({ ...base, live: { facility: [{ facility: 'W4.1', code: 'X', device: 'loop', metric: 'flow', scale: 0 }] } }, KEYS), MappingError);
 });
