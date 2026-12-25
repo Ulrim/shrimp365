@@ -455,7 +455,7 @@ test('로그 — 키를 가리고 최근 200줄만 둔다', () => {
 test('버전 — lib/version.js, manifest.json, package.json 이 같다. manifest 는 설정 화면 API 를 선언한다', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'edge-app', 'manifest.json'), 'utf8'));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'edge-app', 'package.json'), 'utf8'));
-  assert.equal(VERSION, '0.3.1');
+  assert.equal(VERSION, '0.3.2');
   assert.equal(manifest.version, VERSION);
   assert.equal(pkg.version, VERSION);
   assert.ok(manifest.permissions.includes('ag.webapp.service.ACCESS'));

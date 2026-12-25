@@ -1,6 +1,6 @@
 {
   "name": "services",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Farm365 연동 — 아라온실 엣지 앱 서비스",
   "main": "index.js",

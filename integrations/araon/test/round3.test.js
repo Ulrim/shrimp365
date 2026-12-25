@@ -407,7 +407,7 @@ test('코드로 연결 — Farm365 에 알리지 못해도(끊김·오류 답) �
 });
 
 // ── (4)·(1) 화면과 문서의 글 ─────────────────────────────────────
-test('글 — Farm365 메뉴 이름은 「농장·기기 관리」, ① 의 앞선 줄 안내는 실제 동작과 같다. 버전은 0.3.1', () => {
+test('글 — Farm365 메뉴 이름은 「농장·기기 관리」, ① 의 앞선 줄 안내는 실제 동작과 같다. 버전은 0.3.2', () => {
   const js = fs.readFileSync(path.join(ROOT, 'edge-app/www/assets/js/app.js'), 'utf8');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const pairing = fs.readFileSync(path.join(ROOT, 'lib/pairing.js'), 'utf8');
@@ -420,6 +420,6 @@ test('글 — Farm365 메뉴 이름은 「농장·기기 관리」, ① 의 앞�
   assert.match(ahead, /기다리지 않고/);
   assert.match(ahead, /새로 잰 값이 먼저/);
   assert.match(ahead, /받은 시각으로 저장/);
-  assert.equal(VERSION, '0.3.1');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'edge-app/package-lock.json'), 'utf8')).version, '0.3.1');
+  assert.equal(VERSION, '0.3.2');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'edge-app/package-lock.json'), 'utf8')).version, '0.3.2');
 });

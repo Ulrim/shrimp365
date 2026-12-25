@@ -14,7 +14,8 @@ import { createAdminClient } from "@/lib/supabase-server"
 import { authorizeCron, handle, isMissingTable } from "@/lib/agri-forecast-server"
 import { observedIntervalFor, recordEvent, selectAll } from "@/lib/integration-server"
 import {
-  OFFLINE_AFTER_MS, bridgeAlive, deviceState, effectiveInterval, neverSentIsOverdue, recoveredSince, reportedIntervalS,
+  OFFLINE_AFTER_MS, RESTART_GRACE_CAP_MS, bridgeAlive, deviceState, effectiveInterval, neverSentIsOverdue, recoveredSince,
+  reportedIntervalS, restartSeriesGapMs, restartSeriesStart,
 } from "@/lib/integration-status"
 import { operatorUserIds, pushToUsers, sendAlertPush } from "@/lib/push-server"
 
@@ -81,7 +82,22 @@ export async function GET(req: NextRequest) {
         // 값이 한 번도 안 온 기기 — 연동기가 **켜진 지** 충분히 지났는데도 그렇다면 설치가 잘못된 것이라 알린다.
         // 기기를 만든 때가 아니라 연동기가 처음 신호를 보낸 때부터 센다(neverSentIsOverdue).
         // 연동기도 조용하면(아직 설치 전이거나 꺼짐) 건드리지 않는다.
-        if (!alive || !neverSentIsOverdue(now, beat, intervalS)) continue
+        if (!alive) continue
+        if (!neverSentIsOverdue(now, beat, intervalS)) {
+          // 아직 기다리는 중 — 다만 **다시 켜서** 기다리는 것이라면, 계속 다시 켜지는 연동기가 알림을 영영
+          // 미루지 못하게 재시작 묶음의 길이를 본다(상한 2시간 — RESTART_GRACE_CAP_MS).
+          const waitingOnRestart = !!beat?.started_at
+            && (!beat.first_reported_at || neverSentIsOverdue(now, { first_reported_at: beat.first_reported_at }, intervalS))
+          if (!waitingOnRestart) continue
+          const lookback = RESTART_GRACE_CAP_MS + 2 * restartSeriesGapMs(intervalS)
+          const { data: restarts, error: restartsError } = await db.from("integration_events")
+            .select("created_at").eq("device_id", deviceId).eq("kind", "restart")
+            .gte("created_at", new Date(now - lookback).toISOString())
+            .order("created_at", { ascending: false }).limit(200)
+          if (restartsError) continue // 읽지 못하면 예전대로 기다린다.
+          const seriesStart = restartSeriesStart(now, ((restarts as Row[] | null) ?? []).map((r) => r.created_at as string | null), intervalS)
+          if (!neverSentIsOverdue(now, beat, intervalS, seriesStart)) continue
+        }
         state = "offline"
       }
       checked++

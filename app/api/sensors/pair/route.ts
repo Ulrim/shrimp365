@@ -15,6 +15,20 @@ const requestCounts = new Map<string, { count: number; windowStart: number }>()
 // 응답을 놓쳐도 다시 물을 수 있을 만큼만 열어 두고, 그 뒤에는 연결 비밀로 키를 꺼낼 수 없다.
 const KEY_WINDOW_MS = 10 * 60_000
 
+// 승인이 진행 중(주인이 줄을 차지했고 기기 키를 바꾸는 중 — claimed_at 은 있고 device_id 는 아직 빈 줄)으로
+// 보는 시간. claim 라우트는 한두 번의 DB 왕복이면 끝나므로 넉넉하다. 이보다 오래 그대로면 승인하던
+// 요청이 죽은 것이다.
+const CLAIM_IN_FLIGHT_MS = 60_000
+// 장비의 취소(DELETE)가 진행 중인 승인을 기다리는 횟수·간격 — 장비는 8초에 포기하므로 그 안에 답한다.
+const CANCEL_WAIT_TRIES = 12
+const CANCEL_WAIT_MS = 250
+
+function claimInFlight(p: { device_id: string | null; claimed_at: string | null }, now: number): boolean {
+  if (!p.claimed_at || p.device_id) return false
+  const at = Date.parse(p.claimed_at)
+  return Number.isFinite(at) && now - at <= CLAIM_IN_FLIGHT_MS
+}
+
 const pollCounts = new Map<string, { count: number; windowStart: number }>()
 
 function rateLimited(map: Map<string, { count: number; windowStart: number }>, key: string, windowMs: number, max: number): boolean {
@@ -138,6 +152,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ status: "pending" })
   }
 
+  // 승인이 진행 중이다 — 기기 키가 아직 정해지지 않았다. 장비는 조금 뒤 다시 묻는다.
+  if (claimInFlight(pairing, Date.now())) return NextResponse.json({ status: "pending" })
+
   // 승인됨 — 받아 갈 수 있는 동안에만 기기 키를 넘긴다. 지났으면 장비가 아는 "expired"로 답한다
   // (라즈베리파이·아라온 연동기 모두 새 코드를 받는다). 키는 싣지 않는다.
   const retrievable = await keyStillRetrievable(admin, pairing, Date.now())
@@ -244,24 +261,34 @@ export async function DELETE(req: NextRequest) {
   const admin = createAdminClient()
 
   // 승인 전(claimed_at 이 빈) 줄만 지운다 — 승인과 겹쳐도 둘 중 하나만 이긴다.
-  const { data: removed, error } = await admin
-    .from("sensor_pairings")
-    .delete()
-    .eq("pairing_secret", secret)
-    .is("claimed_at", null)
-    .select("id")
-  if (error) {
-    console.error("[sensors/pair] cancel", error.message)
-    return NextResponse.json({ error: "취소에 실패했습니다." }, { status: 500 })
-  }
-  if (removed && removed.length > 0) return NextResponse.json({ status: "cancelled" })
+  // 승인이 진행 중이면(주인이 줄을 먼저 차지하고 기기 키를 바꾸는 중) 끝나기를 잠깐 기다린다:
+  //  · 승인이 끝났다 → 409 linked. 이때는 장비가 곧바로 GET 으로 새 키를 받아 갈 수 있다.
+  //  · 승인이 실패해 줄이 풀렸다 → 지우고 cancelled. 기기 키는 그대로다.
+  // 기다려도 끝나지 않으면 어느 쪽인지 모르므로 "취소됐다"고도 "승인됐다"고도 하지 않는다(503).
+  for (let attempt = 0; ; attempt++) {
+    const { data: removed, error } = await admin
+      .from("sensor_pairings")
+      .delete()
+      .eq("pairing_secret", secret)
+      .is("claimed_at", null)
+      .select("id")
+    if (error) {
+      console.error("[sensors/pair] cancel", error.message)
+      return NextResponse.json({ error: "취소에 실패했습니다." }, { status: 500 })
+    }
+    if (removed && removed.length > 0) return NextResponse.json({ status: "cancelled" })
 
-  const { data: left } = await admin
-    .from("sensor_pairings")
-    .select("id")
-    .eq("pairing_secret", secret)
-    .maybeSingle()
-  // 이미 승인됐다 — 지우지 않는다. 기기 키가 새로 나갔으니 장비는 GET 으로 받아 가야 한다.
-  if (left) return NextResponse.json({ status: "linked" }, { status: 409 })
-  return NextResponse.json({ status: "not_found" }, { status: 404 })
+    const { data: left } = await admin
+      .from("sensor_pairings")
+      .select("id, device_id, claimed_at")
+      .eq("pairing_secret", secret)
+      .maybeSingle()
+    if (!left) return NextResponse.json({ status: "not_found" }, { status: 404 })
+    // 이미 승인됐다 — 지우지 않는다. 기기 키가 새로 나갔으니 장비는 GET 으로 받아 가야 한다.
+    if (left.device_id) return NextResponse.json({ status: "linked" }, { status: 409 })
+    if (attempt >= CANCEL_WAIT_TRIES) {
+      return NextResponse.json({ error: "승인이 진행 중입니다. 잠시 후 다시 시도하세요." }, { status: 503 })
+    }
+    await new Promise(resolve => setTimeout(resolve, CANCEL_WAIT_MS))
+  }
 }

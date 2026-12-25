@@ -34,6 +34,25 @@ class Ledger {
     }
     return gapS === undefined ? { status: 'stored' } : { status: 'stored', gapS };
   }
+
+  /**
+   * afterMs 보다 뒤 시각의 기록을 잊는다(devices 의 장치만). 앞서 있던 장비 시계가 고쳐졌을 때 부른다 —
+   * 그 시각들은 앞선 시계가 찍은 것이라, 잊지 않으면 그 시각에 새로 잰 값이 '충돌'로 걸러진다.
+   * @param {number} afterMs  @param {Set<string>} devices  @returns {number} 잊은 기록 수
+   */
+  forgetAfter(afterMs, devices) {
+    let gone = 0;
+    for (const [key, times] of this.seen) {
+      if (!(this.latest.get(key) > afterMs) || !devices.has(key.slice(0, key.lastIndexOf('|')))) continue;
+      let max;
+      for (const t of times.keys()) {
+        if (t > afterMs) { times.delete(t); gone++; }
+        else if (max === undefined || t > max) max = t;
+      }
+      if (max === undefined) this.latest.delete(key); else this.latest.set(key, max);
+    }
+    return gone;
+  }
 }
 
 /** 파일 전체를 받은 뒤 시각 순으로 간격을 다시 본다(순서가 뒤섞인 파일용). */

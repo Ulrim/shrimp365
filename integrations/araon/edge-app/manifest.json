@@ -1,6 +1,6 @@
 {
   "name": "ai.culiver.farm365",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "title": "Farm365 연동",
   "description": "시설 상태(광량·순환 유량·양액 수온)를 Farm365 로 보냅니다. 읽기 전용이며 장치를 제어하지 않습니다. 설정 화면에서 주소·시설코드를 넣고, Farm365 에 6자리 코드를 입력해 기기를 연결한 뒤 시험합니다.",
   "icon": "assets/icon.svg",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   BRIDGE_ALIVE_MS, bridgeAlive, deviceState, deviceWarnings, effectiveInterval, expected24h, hasBlockingWarning,
-  isSupersededBy, maskSecrets, neverSentIsOverdue, observedIntervalS, offlineAfterMs, recoveredSince,
+  isSupersededBy, maskSecrets, neverSentIsOverdue, observedIntervalS, offlineAfterMs, recoveredSince, restartSeriesStart, RESTART_GRACE_CAP_MS,
   reportedIntervalS, sanitizeHeartbeat, summarize, supersedeWindow, truncateText, wellFormed,
 } from "@/lib/integration-status"
 
@@ -501,6 +501,38 @@ describe("값이 한 번도 안 온 연동기 — 언제부터 고장으로 알�
     // 1시간 느린 시계: 12초 전에 켰는데 한 시간 전으로 찍힌다.
     const behind = new Date(NOW - 12_000 - 3_600_000).toISOString()
     expect(neverSentIsOverdue(NOW, { first_reported_at: first, started_at: behind, clock_skew_s: -3600 })).toBe(false)
+  })
+  it("계속 다시 켜지는 연동기는 영영 미루지 못한다 — 재시작 묶음의 첫 재시작부터 2시간까지만", () => {
+    const first = ago(2 * 24 * 60 * MIN)
+    const beat = { first_reported_at: first, started_at: ago(5 * MIN) }
+    // 20분마다 다시 켜지기를 3시간째 — restart 사건이 이어져 있다.
+    const loop = Array.from({ length: 10 }, (_, i) => ago((5 + i * 20) * MIN))
+    const since = restartSeriesStart(NOW, loop)
+    expect(since).toBe(NOW - 185 * MIN)
+    expect(neverSentIsOverdue(NOW, beat)).toBe(false) // 묶음을 모르면 예전대로 기다린다
+    expect(neverSentIsOverdue(NOW, beat, undefined, since)).toBe(true)
+    // 묶음이 2시간 + 여유 30분을 넘기 전까지는 기다린다.
+    expect(neverSentIsOverdue(NOW, beat, undefined, NOW - 149 * MIN)).toBe(false)
+    expect(neverSentIsOverdue(NOW, beat, undefined, NOW - 151 * MIN)).toBe(true)
+    // 한 번 다시 켠 것(묶음의 시작 = 이번 시작)은 그대로 30분을 기다린다.
+    expect(neverSentIsOverdue(NOW, beat, undefined, restartSeriesStart(NOW, [ago(5 * MIN)]))).toBe(false)
+    // 처음 신호 시각을 모르는 옛 DB 에서도 같은 상한이 걸린다.
+    expect(neverSentIsOverdue(NOW, { started_at: ago(5 * MIN) }, undefined, since)).toBe(true)
+    // 처음 신호가 방금이면 상한이 여유를 줄이지 않는다.
+    expect(neverSentIsOverdue(NOW, { first_reported_at: ago(10 * MIN), started_at: ago(5 * MIN) }, undefined, NOW - 600 * MIN)).toBe(false)
+  })
+  it("재시작 묶음은 틈(끊김 기준 + 15분) 안에 이어진 것만 잇는다", () => {
+    expect(RESTART_GRACE_CAP_MS).toBe(120 * MIN)
+    expect(restartSeriesStart(NOW, [])).toBeNull()
+    // 어제 한 번, 방금 한 번 — 이어지지 않는다.
+    expect(restartSeriesStart(NOW, [ago(5 * MIN), ago(24 * 60 * MIN)])).toBe(NOW - 5 * MIN)
+    // 마지막 재시작이 틈보다 오래됐으면 묶음이 없다.
+    expect(restartSeriesStart(NOW, [ago(46 * MIN)])).toBeNull()
+    expect(restartSeriesStart(NOW, [ago(44 * MIN)])).toBe(NOW - 44 * MIN)
+    // 순서가 섞여 있거나 못 읽는 값·미래 값이 있어도 된다.
+    expect(restartSeriesStart(NOW, [ago(40 * MIN), null, "어제", ago(5 * MIN), new Date(NOW + MIN).toISOString(), ago(80 * MIN)])).toBe(NOW - 80 * MIN)
+    // 느린 장비(10분 주기: 끊김 기준 60분)는 틈도 길다.
+    expect(restartSeriesStart(NOW, [ago(70 * MIN)], 600)).toBe(NOW - 70 * MIN)
   })
   it("아무 시각도 없으면 알리지 않는다", () => {
     expect(neverSentIsOverdue(NOW, null)).toBe(false)

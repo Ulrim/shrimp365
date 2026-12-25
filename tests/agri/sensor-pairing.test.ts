@@ -9,6 +9,8 @@ type Row = Record<string, unknown>
 const tables: Record<string, Row[]> = {}
 let seq = 0
 let currentUser: { id: string } | null = null
+/** 질의가 실행되기 직전에 끼어든다 — 늦추거나(Promise), 결과를 바꿔치기한다(값을 돌려주면 그것이 답이 된다). */
+let intercept: ((q: { table: string; op: string; payload: Row }) => unknown) | null = null
 
 /** PostgREST 질의 흉내 — 두 라우트가 쓰는 것만. */
 function query(table: string) {
@@ -65,7 +67,8 @@ function query(table: string) {
     limit: (n: number) => { take = n; return q },
     maybeSingle: () => { one = true; return q },
     single: () => { one = true; return q },
-    then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, bad),
+    then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) =>
+      Promise.resolve(intercept?.({ table, op, payload })).then(forced => forced ?? run()).then(ok, bad),
   }
   return q
 }
@@ -119,6 +122,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(NOW)
   currentUser = OWNER
+  intercept = null
   tables.sensor_pairings = []
   tables.sensor_devices = []
   tables.tanks = [{ id: "t1", name: "1번 베드", farms: { user_id: OWNER.id } }]
@@ -221,4 +225,111 @@ describe("이미 승인한 코드를 다시 넣었을 때", () => {
     vi.setSystemTime(NOW + 25 * 60 * MIN)
     expect((await claim(code)).status).toBe(404)
   })
+})
+
+describe("승인과 장비 쪽 취소가 겹칠 때", () => {
+  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+  // 승인 횟수 제한(계정당 10분에 10번)이 앞선 시험에서 이어지지 않게 라우트를 새로 읽는다.
+  beforeEach(() => { vi.resetModules() })
+  /** 잘 쓰던 키가 있는 베드에서 「다시 연결」 코드를 받은 상태. */
+  async function repairing(serial: string) {
+    const first = await requestCode(serial)
+    expect((await claim(first.code)).status).toBe(200)
+    return { workingKey: deviceKey(), again: await requestCode(serial) }
+  }
+
+  it("승인이 기기 키를 바꾸는 사이에 취소가 와도 — 409 linked 이고 장비는 새 키를 받아 간다", async () => {
+    const { workingKey, again } = await repairing("araon-race1")
+    // 기기 키를 바꾸는 질의가 늦다 — 그 사이에 장비가 취소를 보낸다.
+    let during: Row | null = null
+    intercept = async ({ table, op }) => {
+      if (table !== "sensor_devices" || op !== "update") return
+      intercept = null
+      during = (await poll(again.pairing_secret)).body
+      await sleep(400)
+    }
+    const owner = claim(again.code)
+    await sleep(100)
+    const device = await cancel(again.pairing_secret, true)
+    expect((await owner).status).toBe(200)
+    // 진행 중에는 장비에게 pending — 옛 키를 내주지도, revoked 라고 하지도 않는다.
+    expect(during).toEqual({ status: "pending" })
+    expect(device).toEqual({ status: 409, body: { status: "linked" } })
+    expect(deviceKey()).not.toBe(workingKey)
+    // 409 를 받은 장비가 한 번 묻는 GET 에 새 키가 온다.
+    expect((await poll(again.pairing_secret)).body).toMatchObject({ status: "linked", device_key: deviceKey() })
+  })
+
+  it("취소가 먼저 이기면 — cancelled 이고 승인은 409, 기기 키는 그대로다", async () => {
+    const { workingKey, again } = await repairing("araon-race2")
+    // 주인이 코드를 찾은 직후, 줄을 차지하기 직전에 장비의 취소가 끝난다.
+    let device: { status: number; body: Row } | null = null
+    intercept = async ({ table, op }) => {
+      if (table !== "sensor_pairings" || op !== "update") return
+      intercept = null
+      device = await cancel(again.pairing_secret, true)
+    }
+    const owner = await claim(again.code)
+    expect(device).toEqual({ status: 200, body: { status: "cancelled" } })
+    expect(owner.status).toBe(409)
+    expect(deviceKey()).toBe(workingKey)
+    expect(tables.sensor_devices).toHaveLength(1)
+    expect(tables.sensor_devices[0].active).not.toBe(true) // 기기 행을 건드리지 않았다
+    expect((await poll(again.pairing_secret)).status).toBe(404)
+  })
+
+  it("기기 키를 바꾸지 못하면 승인을 되돌린다 — 키는 그대로, 코드는 다시 승인할 수 있다", async () => {
+    const { workingKey, again } = await repairing("araon-race3")
+    intercept = ({ table, op }) => {
+      if (table !== "sensor_devices" || op !== "update") return
+      intercept = null
+      return { data: null, error: { message: "connection reset" } }
+    }
+    expect((await claim(again.code)).status).toBe(500)
+    expect(deviceKey()).toBe(workingKey)
+    expect((await poll(again.pairing_secret)).body).toEqual({ status: "pending" })
+    // 같은 코드로 다시 하면 된다.
+    expect((await claim(again.code)).status).toBe(200)
+    expect((await poll(again.pairing_secret)).body.device_key).toBe(deviceKey())
+  })
+
+  it("키를 바꾼 뒤 승인을 마무리하지 못하면 예전 키로 되돌린다 — 승인된 줄에 옛 키가 남지 않는다", async () => {
+    const { workingKey, again } = await repairing("araon-race4")
+    intercept = ({ table, op, payload }) => {
+      if (table !== "sensor_pairings" || op !== "update" || !("device_id" in payload)) return
+      return { data: null, error: { message: "connection reset" } }
+    }
+    expect((await claim(again.code)).status).toBe(500)
+    intercept = null
+    expect(deviceKey()).toBe(workingKey)
+    expect(tables.sensor_devices).toHaveLength(1)
+    expect((await poll(again.pairing_secret)).body).toEqual({ status: "pending" })
+    // 장비가 그 코드를 버리면 깨끗이 취소된다.
+    expect(await cancel(again.pairing_secret, true)).toEqual({ status: 200, body: { status: "cancelled" } })
+  })
+
+  it("처음 보는 기기: 마무리하지 못하면 만든 기기를 지우고 코드를 되돌린다", async () => {
+    const { code, pairing_secret } = await requestCode("pi-new-1")
+    intercept = ({ table, op, payload }) => {
+      if (table !== "sensor_pairings" || op !== "update" || !("device_id" in payload)) return
+      return { data: null, error: { message: "connection reset" } }
+    }
+    expect((await claim(code)).status).toBe(500)
+    intercept = null
+    expect(tables.sensor_devices).toHaveLength(0)
+    expect((await poll(pairing_secret)).body).toEqual({ status: "pending" })
+    expect((await claim(code)).status).toBe(200)
+    expect((await poll(pairing_secret)).body.device_key).toBe(deviceKey())
+  })
+
+  it("승인하던 요청이 죽어 줄이 진행 중으로 남으면 취소는 503 — 취소됐다고도 승인됐다고도 하지 않는다", async () => {
+    const { code, pairing_secret } = await requestCode("araon-race5")
+    tables.sensor_pairings[0].claimed_at = new Date(NOW).toISOString()
+    tables.sensor_pairings[0].claimed_by = OWNER.id
+    expect((await poll(pairing_secret)).body).toEqual({ status: "pending" })
+    const res = await cancel(pairing_secret, true)
+    expect(res.status).toBe(503)
+    expect(tables.sensor_pairings).toHaveLength(1)
+    expect(code).toHaveLength(6)
+  }, 10_000)
 })

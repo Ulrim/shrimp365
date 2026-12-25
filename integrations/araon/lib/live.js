@@ -33,13 +33,14 @@ function recordsOf(payload) {
 /**
  * @param {import('node:events').EventEmitter & {subscribe:(t:string,q?:number)=>unknown}} connector
  * @param {{pipeline:object, outbox:object, flush:Function, topics?:string[], sampler?:object|null,
- *          intervalS?:number, report?:Function, fallbackMs?:number, now?:()=>number, mono?:()=>number, timers?:object}} o
+ *          intervalS?:number, report?:Function, beforeSample?:(()=>void)|null, fallbackMs?:number, now?:()=>number, mono?:()=>number, timers?:object}} o
  *   now = 벽시계(측정 시각), mono = 단조 시계(시계 토픽이 끊겼는지 재는 데만).
  *   flush 가 돌려주는 값에 wakeMs 가 있으면 그만큼 뒤에 한 번 더 보낸다(쉬는 시간이 끝나는 때).
  */
 function attachLive(connector, {
   pipeline, outbox, flush, topics = [], sampler = null, intervalS = 60,
   report = e => console.error(e), fallbackMs = 90_000, now = () => Date.now(), mono = monotonic, timers = globalThis,
+  beforeSample = null,
 }) {
   if (!connector || typeof connector.on !== 'function' || typeof connector.subscribe !== 'function') {
     throw new TypeError('아라온실 connector 가 필요합니다.');
@@ -110,6 +111,8 @@ function attachLive(connector, {
       const slot = fromClock ? Math.round(t / ms) : Math.floor(t / ms);
       if (slot !== state.lastSampleSlot) {   // 시계와 대체 타이머가 같은 분에 겹쳐도 한 번만
         state.lastSampleSlot = slot;
+        // 줄을 쌓기 전에 — 장비 시각이 뒤로 고쳐졌으면 앞선 시계로 쌓인 줄을 먼저 떼어 놓는다(start.js reidentify).
+        if (beforeSample) { try { beforeSample(); } catch (e) { report(e); } }
         const recs = sampler.sample(t, intervalS, UNITS, slot * ms);
         state.samples += recs.length;
         if (recs.length) accept(recs);

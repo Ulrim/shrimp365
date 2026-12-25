@@ -35,6 +35,7 @@ function query(table: string) {
   const q = {
     select: () => q,
     eq: (col: string, v: unknown) => { filters.push(r => r[col] === v); return q },
+    gte: (col: string, v: unknown) => { filters.push(r => r[col] != null && String(r[col]) >= String(v)); return q },
     in: (col: string, vs: unknown[]) => { filters.push(r => vs.includes(r[col])); return q },
     order: (col: string, o?: { ascending?: boolean }) => { sort ??= { col, asc: o?.ascending !== false }; return q },
     range: () => q,
@@ -172,6 +173,36 @@ describe("다시 켠 연동기", () => {
     // 다시 켠 지 30분이 넘도록 값이 없으면 알린다.
     tables.integration_heartbeats[0].started_at = ago(31 * MIN)
     expect(await runWatch()).toMatchObject({ offline: 1 })
+  })
+})
+
+describe("계속 다시 켜지는 연동기", () => {
+  // 시설코드가 틀려 값은 한 번도 못 보내면서 20분마다 다시 켜진다 — 시작 시각은 늘 30분 안쪽이다.
+  const looping = (minutes: number) => {
+    tables.integration_heartbeats = [{ device_id: DEVICE, reported_at: ago(0), started_at: ago(5 * MIN), first_reported_at: ago(2 * 24 * 60 * MIN), detail: { interval_s: 60 } }]
+    tables.integration_events = []
+    for (let m = 5; m <= minutes; m += 20) tables.integration_events.push({ device_id: DEVICE, kind: "restart", created_at: ago(m * MIN), dedupe_key: `r${m}` })
+  }
+  it("다시 켜기가 2시간 넘게 이어지면 '값이 한 번도 오지 않았습니다'를 알린다", async () => {
+    looping(185)
+    expect(await runWatch()).toMatchObject({ offline: 1 })
+    expect(pushes).toHaveLength(1)
+    expect(events("offline")[0].detail).toContain("한 번도 오지 않았습니다")
+    // 같은 끊김을 두 번 알리지 않는다.
+    expect(await runWatch()).toMatchObject({ offline: 0 })
+    expect(pushes).toHaveLength(1)
+  })
+  it("이어진 지 2시간이 안 됐으면 아직 기다린다 — 다른 기기의 재시작은 세지 않는다", async () => {
+    looping(105)
+    for (let m = 125; m <= 400; m += 20) tables.integration_events.push({ device_id: "other", kind: "restart", created_at: ago(m * MIN), dedupe_key: `o${m}` })
+    expect(await runWatch()).toMatchObject({ offline: 0 })
+    expect(pushes).toHaveLength(0)
+  })
+  it("어제 여러 번 껐다 켰어도 오늘 한 번 다시 켠 것은 기다린다(묶음이 이어지지 않는다)", async () => {
+    looping(5)
+    for (let m = 24 * 60; m <= 27 * 60; m += 20) tables.integration_events.push({ device_id: DEVICE, kind: "restart", created_at: ago(m * MIN), dedupe_key: `y${m}` })
+    expect(await runWatch()).toMatchObject({ offline: 0 })
+    expect(pushes).toHaveLength(0)
   })
 })
 

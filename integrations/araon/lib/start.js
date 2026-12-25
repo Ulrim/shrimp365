@@ -10,7 +10,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { loadMapping } = require('./mapping');
 const { Pipeline } = require('./pipeline');
-const { Outbox, flush } = require('./sender');
+const { Outbox, flush, sampledKeys, aheadSlackMs, CLOCK_BACK_MS } = require('./sender');
 const { FacilitySampler } = require('./facility');
 const { attachLive } = require('./live');
 const { Gates, monotonic } = require('./backoff');
@@ -67,6 +67,7 @@ class Bridge {
     this.began = false;
     this.lastSentPrune = mono();
     this.clockMark = { wall: now(), mono: mono() };
+    this.backMark = { wall: now(), mono: mono() };   // reidentify 가 따로 쓴다(1분 정리보다 자주 본다)
     // 장비 시각을 믿을 수 없는 동안 — Farm365 가 시계를 확인해 줄 때까지(하트비트의 clock_skew_s) 나이로 줄을 버리지 않는다.
     // 시각이 크게 옮겨진 뒤, 그리고 막 켜진 뒤가 그렇다: 배터리 없는 장비가 틀린 시각(7일 넘게 앞선)으로 켜지면
     // 옮겨진 흔적이 없어 밀린 줄을 통째로 '오래됐다'고 버리게 된다. 하트비트를 쓰지 않으면 확인할 길이 없어 장비 시계를 믿는다.
@@ -86,6 +87,8 @@ class Bridge {
 
   /** 시작 — 설정을 읽고 주기 작업을 건다. 설정이 틀려도 던지지 않는다. */
   begin() {
+    // 지난 실행이 멈출 때 기다리던 연결 코드가 Farm365 에 아직 살아 있을 수 있으면 로그로 알린다(막지는 않는다).
+    try { this.pairings.leftover(); } catch (e) { this.log(`앞선 연결 기록을 읽지 못했습니다: ${e && e.message ? e.message : e}`); }
     this.reload('start');
     this.began = true;
     const every = (ms, fn) => {
@@ -140,6 +143,8 @@ class Bridge {
       live = attachLive(hub, {
         pipeline, outbox, sampler, topics: mapping.topics, intervalS: mapping.intervalS,
         timers: this.timers, now: this.now, mono: this.mono,
+        // 분마다 줄을 뽑기 직전에 — 시각이 뒤로 고쳐졌으면 앞선 시계로 쌓인 줄을 먼저 떼어 놓아야 새 줄이 합쳐지지 않는다.
+        beforeSample: () => { if (generation === this.generation) this.reidentify(); },
         report: e => this.log(e && e.message ? e.message : String(e)),
         // 설정을 다시 읽는 사이 앞선 보내기가 아직 돌 수 있다 — 한 줄로 세워 두 보내기가 겹치지 않게 하고,
         // 옛 설정의 보내기는 다음 줄부터 그만둔다(aborted). 옛 키·옛 주소로 더 보내지 않고, 새 키의 쉬는 시간을 건드리지 않는다.
@@ -148,6 +153,7 @@ class Bridge {
           const run = async () => {
             if (aborted()) return { sent: 0, rejected: 0, deferred: 0, more: 0, wakeMs: null };
             let wakeMs = null;
+            this.reidentify();
             const stats = await flush({
               outbox, mapping, log: this.log, gates: this.gates, health: this.health, now: this.now, mono: this.mono,
               fetchImpl: this.fetchImpl, perKey: PER_KEY_BATCH, ...(this.sleep ? { sleep: this.sleep } : {}),
@@ -197,11 +203,42 @@ class Bridge {
     return Number.isFinite(s) ? s * 1000 : 0;
   }
 
+  /**
+   * 장비 시각이 뒤로 고쳐졌는지 보고, 그랬으면 앞선 시계로 기록된 줄을 그 자리에서 따로 떼어 놓는다(Outbox.markAhead).
+   * 보낼 때까지 미루면 그 사이 같은 시각으로 쌓이는 새 줄이 옛 줄에 합쳐져 사라진다(0.3.1 까지).
+   * 분마다 줄을 뽑기 직전, 보내기 직전, 1분 정리 때 부른다.
+   *  · 측정 시각이 지금의 장비 시계보다 앞선 줄 — 언제 보든 표시한다(꺼져 있는 사이 시각이 고쳐진 경우도 여기서 잡힌다).
+   *  · 벽시계가 단조 시계보다 CLOCK_BACK_MS 넘게 뒤로 갔으면 — 이번 분의 줄부터 표시한다(1분이 안 되게 앞서 있던
+   *    시계가 고쳐지면 옛 줄의 시각이 '지금'보다 앞서지 않아 위 조건에 걸리지 않는다).
+   * @returns {number} 표시한 줄 수
+   */
+  reidentify() {
+    if (!this.outbox || !this.mapping) return 0;
+    const wall = this.now(), mono = this.mono();
+    const step = (wall - this.backMark.wall) - (mono - this.backMark.mono);
+    this.backMark = { wall, mono };
+    const keys = sampledKeys(this.mapping);
+    if (keys.size === 0) return 0;
+    const ms = (Number(this.mapping.intervalS) || 60) * 1000;
+    const afterMs = step < -CLOCK_BACK_MS ? Math.floor(wall / ms) * ms - 1 : wall + aheadSlackMs(this.mapping);
+    let n = 0;
+    // 중복 검사 장부(메모리)도 같은 때에 잊는다 — 남겨 두면 그 시각에 새로 잰 값이 쌓이기도 전에 '충돌'로 걸러진다.
+    if (this.pipeline) this.pipeline.ledger.forgetAfter(afterMs, new Set(this.mapping.facility.map(c => c.device)));
+    try { n = this.outbox.markAhead({ keys, afterMs }); } catch (e) { this.log(`앞선 줄 표시 중 오류: ${e && e.message ? e.message : e}`); }
+    if (n > 0) {
+      const text = `장비 시각이 뒤로 고쳐졌습니다 — 앞선 시계로 기록된 줄 ${n}개를 따로 표시했습니다. 같은 시각의 새 줄과 합치지 않고, 보낼 때 받은 시각으로 바꿔 보냅니다(버리지 않습니다).`;
+      this.log(text);
+      this.health.noteError(text);
+    }
+    return n;
+  }
+
   /** 1분마다: 설정 파일이 바뀌었으면(또는 앞서 읽지 못했으면) 다시 읽고, 상한을 지키고, 상태를 파일로 남긴다. */
   housekeeping() {
     // 설정 파일이 아닌 까닭(저장 폴더, 잠깐의 읽기 오류)으로 실패했을 수도 있다 — 파일이 그대로여도 다시 해 본다.
     if (!this.reloadOk) this.reload('retry');
     else if (signature(this.mappingPath, this.keysPath) !== this.signature) this.reload('file-changed');
+    this.reidentify();
     const wall = this.now(), mono = this.mono();
     // 벽시계가 단조 시계와 다르게 움직였으면 장비 시각이 옮겨진 것이다. 7일 넘게 앞으로 튀면 나이 상한이
     // 밀린 줄을 전부 버리므로, Farm365 가 시계를 확인해 줄 때까지(하트비트) 나이로는 버리지 않는다.

@@ -12,11 +12,17 @@
 // 주소의 서버가 바뀌면 그 연결은 버린다(받은 키를 다른 서버용으로 저장하지 않는다).
 // 서비스가 다시 시작하면 진행 중이던 연결은 사라진다(비밀을 파일에 두지 않으므로) — 화면에서 새 코드를 받으면 된다.
 //
-// 버린 코드는 Farm365 에도 알린다(DELETE /api/sensors/pair, 0.3.1) — 취소, 만료, 새 코드로 바뀜, 주소 바뀜, 서비스 멈춤.
+// 버린 코드는 Farm365 에도 알린다(DELETE /api/sensors/pair, 0.3.1) — 취소, 만료, 새 코드로 바뀜, 주소 바뀜.
 // 알리지 않으면 화면에서 사라진 코드를 15분 안에 누가 승인할 수 있고, 그러면 Farm365 가 기기 키를 새로 내어 지금 쓰는
 // 키가 죽는다. 알리지 못해도(통신 끊김) 연결은 그대로 버린다 — 오류로 보지 않고 로그에만 남긴다. Farm365 가 '이미
 // 승인됐다'(409)고 답하면 키가 벌써 바뀐 것이므로 한 번 더 물어 새 키를 받아 저장한다.
-// 서비스가 꺼졌다 켜진 뒤에는 알릴 수 없다(비밀이 메모리에만 있었다) — 멈출 때 알리는 것이 전부다.
+// 서비스가 멈출 때는 알리지 못한다고 봐야 한다: 아라온실 프레임워크는 stop() 바로 뒤에 process.exit 를 불러, 막 내보낸
+// 요청이 프로세스를 떠나지 못한다(stop 에서 보내 보기는 한다 — 프로세스가 바로 끝나지 않는 실행 방식에서만 닿는다).
+// 꺼졌다 켜진 뒤에도 알릴 수 없다(비밀이 메모리에만 있었다). 그래서
+//  · 기다리던 연결의 이름과 만료 시각만(비밀·코드 없이) state/pairing-pending.json 에 적어 두고, 다음에 켜질 때
+//    아직 살아 있을 코드가 있으면 로그로 알린다(leftover). 아무것도 막지 않는다.
+//  · 이미 키가 있는 기기의 「다시 연결」 코드는 이쪽에서 REPLACE_TTL_MS 만에 닫고 Farm365 에 알린다 — 쓰던 키를 죽일 수
+//    있는 코드가 떠 있는 시간을 줄인다. 멈춘 뒤 Farm365 에 남은 코드의 수명(15분)은 이쪽에서 줄일 수 없다.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -33,6 +39,9 @@ const POLL_MS = 5_000;
 const POLL_SLOW_MS = 20_000;          // 429 를 받은 뒤
 const REQUEST_TIMEOUT_MS = 8_000;     // 설정 화면은 15초에 포기한다 — 그보다 먼저 답한다
 const DEFAULT_TTL_MS = 15 * 60_000;   // Farm365 의 코드 수명
+// 이미 키가 있는 기기의 「다시 연결」 코드를 이쪽에서 닫는 시간. 승인되면 쓰던 키가 죽는 코드라 오래 띄워 두지 않는다.
+const REPLACE_TTL_MS = 5 * 60_000;
+const PENDING_FILE = 'pairing-pending.json';
 const KEEP_DONE_MS = 10 * 60_000;     // 끝난 연결(연결됨·만료·실패)을 화면에 보여 줄 시간
 const MAX_SESSIONS = 20;
 const MAX_KEYS = 64;
@@ -65,6 +74,41 @@ class Pairings {
     this.transient = new Set();   // 막 받은 기기 키 — keys.json 에 쓰고 다시 읽을 때까지 로그에서 가린다
     this.installId = null;
     this.stopped = false;
+  }
+
+  /** 기다리는 연결의 이름·만료 시각을 파일에 적는다(비밀·코드 없음). 멈추는 중에는 건드리지 않는다 — 다음에 켜질 때 읽는다. */
+  remember() {
+    if (this.stopped || !this.statePath) return;
+    const file = path.join(this.statePath, PENDING_FILE);
+    const left = {};
+    for (const s of this.sessions.values()) if (s.state === 'pending' && s.serverUntil) left[s.keyEnv] = { replacing: s.replacing === true, until: new Date(s.serverUntil).toISOString() };
+    try {
+      if (Object.keys(left).length) atomicWrite(file, JSON.stringify(left) + '\n');
+      else fs.rmSync(file, { force: true });
+    } catch { /* 못 써도 연결은 그대로 한다 */ }
+  }
+  /**
+   * 켜질 때 한 번 — 지난 실행이 멈출 때(또는 죽을 때) 기다리던 코드가 Farm365 에 아직 살아 있을 수 있으면 로그로 알린다.
+   * 아무것도 막지 않는다. @returns {string[]} 알린 키 이름
+   */
+  leftover() {
+    if (!this.statePath) return [];
+    const file = path.join(this.statePath, PENDING_FILE);
+    let left = null;
+    try { left = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { left = null; }
+    try { fs.rmSync(file, { force: true }); } catch { /* 다음에 다시 알릴 뿐이다 */ }
+    const told = [];
+    if (!left || typeof left !== 'object' || Array.isArray(left)) return told;
+    for (const [keyEnv, v] of Object.entries(left).slice(0, MAX_SESSIONS)) {
+      const until = Date.parse(v && v.until);
+      const mins = Math.ceil((until - this.now()) / 60_000);
+      if (!ENV_NAME.test(keyEnv) || !(mins > 0) || mins > 24 * 60) continue;
+      this.log(v.replacing === true
+        ? `코드로 연결(${keyEnv}): 지난 실행이 멈출 때 「다시 연결」 코드가 승인을 기다리고 있었습니다. 멈추면서 Farm365 에 알리지 못했을 수 있어, 그 코드는 앞으로 ${mins}분쯤 Farm365 에서 승인될 수 있습니다. 그 코드를 입력하지 마세요 — 승인되면 지금 쓰는 기기 키가 거절됩니다(key rejected). 그렇게 됐으면 ③에서 「다시 연결」로 새 코드를 받아 주세요.`
+        : `코드로 연결(${keyEnv}): 지난 실행이 멈출 때 연결 코드가 승인을 기다리고 있었습니다. 그 코드는 이제 이 장비에서 쓸 수 없습니다(앞으로 ${mins}분쯤 Farm365 에는 남아 있을 수 있습니다) — 입력하지 말고 ③에서 새 코드를 받아 주세요.`);
+      told.push(keyEnv);
+    }
+    return told;
   }
 
   /** 로그·응답에서 가릴 값(연결 비밀, 막 받은 기기 키). */
@@ -192,14 +236,19 @@ class Pairings {
     try { serverNow = Date.parse(res.headers && typeof res.headers.get === 'function' ? res.headers.get('date') : ''); } catch { serverNow = NaN; }
     let ttl = Number.isFinite(expires) && Number.isFinite(serverNow) ? expires - serverNow : DEFAULT_TTL_MS;
     if (!(ttl > 0 && ttl <= 24 * 3600_000)) ttl = DEFAULT_TTL_MS;
+    // 쓰던 키를 바꾸는 코드는 Farm365 의 수명보다 일찍 이쪽에서 닫는다(닫을 때 Farm365 에도 알린다).
+    const cut = replacing ? Math.max(0, ttl - REPLACE_TTL_MS) : 0;
     const session = {
       keyEnv, origin: target.origin, url: target.url, code, secret, state: 'pending',
-      expiresAt: Number.isFinite(expires) ? new Date(expires).toISOString() : null,
-      expiresMono: sentMono + ttl, endedMono: null, replacing, unreachable: false, message: null, result: null, timer: null, polling: false,
+      expiresAt: Number.isFinite(expires) ? new Date(expires - cut).toISOString() : null,
+      // Farm365 에서 이 코드가 죽는 때(이 장비 시계로) — 멈춘 뒤 다음에 켜질 때 알리는 데만 쓴다.
+      serverUntil: this.now() + ttl,
+      expiresMono: sentMono + ttl - cut, endedMono: null, replacing, unreachable: false, message: null, result: null, timer: null, polling: false,
     };
     const prior = this.sessions.get(keyEnv);
     if (prior) this.drop(prior, 'cancelled');
     this.sessions.set(keyEnv, session);
+    this.remember();
     this.log(`코드로 연결(${keyEnv}): 코드를 받았습니다 — Farm365 에서 승인을 기다립니다.`);
     this.schedule(session, this.pollMs);
     return this.viewOf(session);
@@ -218,6 +267,7 @@ class Pairings {
     session.state = state;
     session.message = message;
     session.endedMono = this.mono();
+    this.remember();
   }
   /** 기다리던 연결을 버린다 — 코드가 나중에 승인되지 않게 Farm365 에도 알린다(기다리지 않는다, 실패해도 버린다). */
   drop(session, state, message = null) {
@@ -395,4 +445,4 @@ class Pairings {
   }
 }
 
-module.exports = { Pairings, PairingError, PAIR_ENDPOINT, POLL_MS, KEY_VALUE };
+module.exports = { Pairings, PairingError, PAIR_ENDPOINT, POLL_MS, KEY_VALUE, REPLACE_TTL_MS, PENDING_FILE };

@@ -176,20 +176,62 @@ export function offlineAfterMs(intervalSeconds?: number | null): number {
  * 연동기를 **다시 켠 때**에도 같은 여유를 준다: 처음 신호는 이틀 전이어도 방금 다시 켰다면 첫 값을 기다린다.
  * 그래서 처음 신호와 이번 시작 시각 중 **늦은 쪽**부터 센다. 시작 시각은 장비가 말한 값이라 서버가 잰
  * 시계 오차(clock_skew_s = 장비 시각 − 서버 시각)만큼 바로잡고, 그래도 지금보다 뒤면 쓰지 않는다.
+ *
+ * 다만 **계속 다시 켜지는** 연동기(죽었다 살아나기를 되풀이하거나 감시 프로그램이 10~20분마다 다시 켬)는
+ * 켤 때마다 여유가 새로 생겨 영영 알림이 가지 않는다. 그래서 다시 켜기가 이어진 묶음의 첫 재시작
+ * (restartSeriesStart — 서버가 남긴 restart 사건에서 찾는다)을 알면, 다시 켜서 미룰 수 있는 것은 그때부터
+ * RESTART_GRACE_CAP_MS(2시간)까지로 막는다. 한 번 다시 켠 것은 묶음의 시작이 곧 이번 시작이라 그대로다.
  */
 export function neverSentIsOverdue(
   now: number,
   beat: { first_reported_at?: string | null; started_at?: string | null; clock_skew_s?: number | null } | null | undefined,
   intervalSeconds?: number | null,
+  restartSeriesStartMs?: number | null,
 ): boolean {
   const first = beat?.first_reported_at ? Date.parse(beat.first_reported_at) : NaN
   const skew = typeof beat?.clock_skew_s === "number" && Number.isFinite(beat.clock_skew_s) ? beat.clock_skew_s * 1000 : 0
   const started = (beat?.started_at ? Date.parse(beat.started_at) : NaN) - skew
   let since = first
-  if (!Number.isFinite(first)) since = started
-  else if (Number.isFinite(started) && started <= now && started > first) since = started
+  let fromRestart = false
+  if (!Number.isFinite(first)) { since = started; fromRestart = true }
+  else if (Number.isFinite(started) && started <= now && started > first) { since = started; fromRestart = true }
+  if (fromRestart && typeof restartSeriesStartMs === "number" && Number.isFinite(restartSeriesStartMs)) {
+    since = Math.min(since, restartSeriesStartMs + RESTART_GRACE_CAP_MS)
+    if (Number.isFinite(first)) since = Math.max(since, first)
+  }
   if (!Number.isFinite(since) || since > now) return false
   return now - since > offlineAfterMs(intervalSeconds)
+}
+
+/**
+ * 다시 켜기로 "값이 한 번도 안 옴" 알림을 미룰 수 있는 최대 시간 — 이어진 재시작 묶음의 첫 재시작부터 2시간.
+ * 2시간인 까닭: 설치·점검 때 몇 번 껐다 켜는 것은 넉넉히 덮고, 되풀이해 죽는 연동기는 반나절 안에 드러나게.
+ * (그 뒤에도 평소 여유 30분·느린 장비는 주기 여섯 번은 그대로 기다린다.)
+ */
+export const RESTART_GRACE_CAP_MS = 2 * 60 * 60_000
+/** restart 사건은 15분 칸에 한 번만 남는다(/api/sensors/heartbeat) — 묶음을 이을 때 그만큼 틈을 더 봐준다. */
+const RESTART_EVENT_SLOT_MS = 15 * 60_000
+
+/** 재시작 묶음을 잇는 틈 — 이보다 오래 켜져 있었다면 그사이 "값이 안 옴" 알림이 나갔을 것이므로 묶음이 끊긴다. */
+export function restartSeriesGapMs(intervalSeconds?: number | null): number {
+  return offlineAfterMs(intervalSeconds) + RESTART_EVENT_SLOT_MS
+}
+
+/**
+ * 지금까지 **이어진** 재시작 묶음의 첫 재시작 시각(ms). restart 사건 시각들을 받아, 지금에서 거꾸로
+ * 틈(restartSeriesGapMs) 안에 이어지는 것만 따라간다. 이어지는 것이 없으면 null.
+ */
+export function restartSeriesStart(
+  now: number, restartAts: (string | null | undefined)[], intervalSeconds?: number | null,
+): number | null {
+  const gap = restartSeriesGapMs(intervalSeconds)
+  const times = restartAts.map((t) => (t ? Date.parse(t) : NaN)).filter((t) => Number.isFinite(t) && t <= now).sort((a, b) => b - a)
+  let head = now
+  for (const t of times) {
+    if (head - t > gap) break
+    head = t
+  }
+  return head === now ? null : head
 }
 
 /**

@@ -54,7 +54,18 @@ const COMPACT_MIN_DEAD = 200;
 // 꺼 둔 기기에 Farm365 가 주는 401 문구(app/api/sensors/data: "비활성화된 기기입니다.").
 const INACTIVE_REPLY = /비활성화/;
 
-const idOf = item => `${item.keyEnv}|${item.body && item.body.recorded_at}`;
+// 보낸 표시의 값으로 쓴다 — '이 시각은 앞선 시계로 기록된 줄이 Farm365 에 이미 차지했다'. 항목 이름과 겹치지 않는다.
+const AHEAD_SENT = '*ahead';
+// 장비 시각이 이만큼 넘게 뒤로 옮겨지면 '앞서 있던 시계가 고쳐졌다'로 본다(벽시계와 단조 시계의 차이로 잰다).
+const CLOCK_BACK_MS = 2_000;
+
+const plainId = item => `${item.keyEnv}|${item.body && item.body.recorded_at}`;
+// stale 표시가 붙은 줄(앞선 시계로 기록된 줄)은 번호가 붙은 제 이름을 쓴다 — 같은 기기·같은 시각의 새 줄과 합쳐지지 않는다.
+const idOf = item => (item.stale ? `${plainId(item)}|stale${item.stale}` : plainId(item));
+/** 시설 상태를 분 시계로 뽑는 기기의 키 이름 — 그 줄의 측정 시각은 이 장비 시계로 찍는다. */
+const sampledKeys = mapping => new Set((mapping.facility || []).map(c => ((mapping.devices && mapping.devices.get(c.device)) || {}).keyEnv));
+/** 분 시계 알림이 일찍 와서 생기는 앞섬의 허용 폭(ms). */
+const aheadSlackMs = mapping => AHEAD_SLACK_MS + Math.max(0, (Number(mapping.intervalS) || 60) - 60) * 500;
 const META = new Set(['recorded_at', 'source']);
 /** 줄에 든 측정 항목 이름. */
 const fieldsOf = body => Object.keys(body || {}).filter(k => !META.has(k)).sort();
@@ -80,6 +91,10 @@ class Outbox {
     this.droppedCount = 0;
     /** 이미 보낸 시각의 줄에 새 항목이 뒤늦게 와서 보내지 못한 건수(Farm365 는 같은 기기·시각의 둘째 줄을 받지 않는다). */
     this.lateCount = 0;
+    /** 앞선 시계로 기록된 줄로 따로 표시한 건수(이 실행). */
+    this.staleCount = 0;
+    this.staleSeq = 0;         // stale 표시에 붙이는 번호(장부 안에서 겹치지 않게)
+    this.sentMaxMs = -Infinity;   // 보낸 표시 가운데 가장 늦은 시각 — 앞선 줄을 찾을 때 표시 전체를 매번 훑지 않으려고
     /** 파일에 쓰다 난 마지막 오류(보내기가 로그로 옮기고 비운다). */
     this.ioError = null;
     /** @type {Map<string, string|null>} 보낸 표시 → 보낸 항목('ppfd,flow_rate'). 옛 파일의 줄은 null(모름). */
@@ -94,8 +109,10 @@ class Outbox {
       for (const line of fs.readFileSync(this.sentFile, 'utf8').split('\n')) {
         const tab = line.indexOf('\t');
         const id = tab < 0 ? line : line.slice(0, tab);
-        if (id && Number.isFinite(Date.parse(id.slice(id.lastIndexOf('|') + 1)))) this.sent.set(id, tab < 0 ? null : line.slice(tab + 1));
+        const at = id ? Date.parse(id.slice(id.lastIndexOf('|') + 1)) : NaN;
+        if (Number.isFinite(at)) this.sent.set(id, tab < 0 ? null : line.slice(tab + 1));
       }
+      for (const [id, f] of this.sent) if (f !== AHEAD_SENT) this.sentMaxMs = Math.max(this.sentMaxMs, Date.parse(id.slice(id.lastIndexOf('|') + 1)));
       // 시작할 때의 정리는 실패해도(디스크 가득) 서비스가 떠야 한다 — 하루 한 번 다시 한다.
       try { this.pruneSent(); } catch { /* 다음 정리 때 */ }
     }
@@ -116,6 +133,14 @@ class Outbox {
         try { o = JSON.parse(line); } catch { /* 반쯤 쓰다 끊긴 줄 */ }
         if (o && typeof o.done === 'string') { this.rows.delete(o.done); continue; }
         if (!o || typeof o.keyEnv !== 'string' || !o.body || typeof o.body !== 'object') { unreadable++; continue; }
+        if (Number.isInteger(o.stale) && o.stale > 0) {
+          // 따로 표시된 줄 — 표시하기 전의 줄(같은 줄이다)은 지우고 제 이름으로 올린다.
+          this.staleSeq = Math.max(this.staleSeq, o.stale);
+          this.rows.delete(plainId(o));
+          this.rows.set(idOf(o), o);
+          continue;
+        }
+        delete o.stale;
         const id = idOf(o);
         const prior = this.rows.get(id);
         // 같은 줄이 다시 나오면 뒤의 것이 항목을 더한 판이다(자리는 처음 그대로).
@@ -191,11 +216,17 @@ class Outbox {
    */
   push(items) {
     const changed = new Map();
-    for (const i of items) {
-      const id = idOf(i);
+    for (let i of items) {
+      let id = plainId(i);
+      if (this.sent.get(id) === AHEAD_SENT) {
+        // 이 시각은 앞선 시계로 기록된 줄이 Farm365 에 이미 차지했다(같은 기기·같은 시각은 둘째 줄을 받지 않는다).
+        // 지금 잰 줄을 버리지 않고 1ms 옮겨 제 줄로 보낸다.
+        i = { keyEnv: i.keyEnv, body: { ...i.body, recorded_at: new Date(Date.parse(i.body.recorded_at) + 1).toISOString() } };
+        id = plainId(i);
+      }
       if (this.sent.has(id)) {
         const done = this.sent.get(id);
-        if (done !== null && fieldsOf(i.body).some(f => !done.split(',').includes(f))) this.lateCount++;
+        if (done !== null && done !== AHEAD_SENT && fieldsOf(i.body).some(f => !done.split(',').includes(f))) this.lateCount++;
         continue;
       }
       const queued = this.rows.get(id);
@@ -211,6 +242,49 @@ class Outbox {
       catch (e) { this.dirty = true; throw e; }   // 줄은 메모리에 있다 — 이번 실행에서는 보내고, 다음 정리 때 파일에 쓴다
     }
     return changed.size;
+  }
+  /**
+   * 앞선 시계로 기록된 줄을 따로 떼어 놓는다 — 장비 시각이 뒤로 고쳐진 것을 알아챈 그때 부른다.
+   * 측정 시각이 afterMs 보다 뒤인 줄(keys 의 기기만)에 stale 표시를 붙이고 '기기·시각' 이름에서 뺀다. 그 뒤에 같은
+   * 시각으로 쌓이는 새 줄은 그 줄에 합쳐지지 않고 제 줄이 된다. 표시된 줄은 보낼 때 시각을 바꿔 보내고 보낸 표시를 남기지 않는다.
+   * 이미 그 시각으로 보낸 줄(보낸 표시가 있다)과 지금 나가 있는 줄은 Farm365 가 그 시각을 차지했다고 적어 둔다 —
+   * 그 시각의 새 줄은 push 가 1ms 옮겨 보낸다.
+   * @param {{keys:Set<string>, afterMs:number}} o  @returns {number} 표시한 줄 수
+   */
+  markAhead({ keys, afterMs }) {
+    if (!keys || keys.size === 0 || !Number.isFinite(afterMs)) return 0;
+    const hit = [];
+    for (const item of this.rows.values()) {
+      if (item.stale || !keys.has(item.keyEnv)) continue;
+      if (Date.parse(item.body && item.body.recorded_at) > afterMs) hit.push(item);
+    }
+    const taken = [];
+    const occupy = id => { if (this.sent.get(id) !== AHEAD_SENT) { this.sent.set(id, AHEAD_SENT); taken.push(id); } };
+    for (const item of hit) {
+      const was = plainId(item);
+      this.rows.delete(was);
+      item.stale = ++this.staleSeq;
+      this.rows.set(idOf(item), item);
+      if (item === this.sending) occupy(was);   // 그 시각 그대로 나가 있다 — 저장될 것으로 보고 자리를 비켜 준다
+    }
+    if (this.sentMaxMs > afterMs) {
+      let max = -Infinity;
+      for (const [id, f] of this.sent) {
+        if (f === AHEAD_SENT) continue;
+        const bar = id.lastIndexOf('|');
+        const at = Date.parse(id.slice(bar + 1));
+        if (at > afterMs && keys.has(id.slice(0, bar))) occupy(id);
+        else if (at > max) max = at;
+      }
+      this.sentMaxMs = max;
+    }
+    this.staleCount += hit.length;
+    try {
+      // 한 줄로 쓴다 — 읽을 때 이 줄이 표시하기 전의 줄을 대신한다(끝 표시를 따로 쓰다 끊겨 줄을 잃지 않게).
+      if (hit.length) this.append(hit);
+      if (taken.length) fs.appendFileSync(this.sentFile, taken.map(id => `${id}\t${AHEAD_SENT}\n`).join(''));
+    } catch (e) { this.dirty = true; this.ioError = e && e.message ? e.message : String(e); }
+    return hit.length;
   }
   /** 아직 보내지 않은 모든 줄(쌓인 순서). */
   read() { return [...this.rows.values()]; }
@@ -250,16 +324,20 @@ class Outbox {
   /**
    * 보낸 것으로 표시하고 대기열에서 뺀다.
    * @param {object} item  @param {object} [sentBody] 실제로 보낸 본문 — 보내는 사이 항목이 늘었으면 늘어난 만큼은 가지 못했다.
-   * @param {{remember?:boolean}} [o]
+   * @param {{remember?:boolean, occupied?:boolean}} [o]
    */
-  markSent(item, sentBody = item.body, { remember = true } = {}) {
-    const id = idOf(item);
+  markSent(item, sentBody = item.body, { remember = true, occupied = false } = {}) {
+    const id = plainId(item);
     const fields = fieldsOf(sentBody).join(',');
     if (item.body !== sentBody && fieldsOf(item.body).join(',') !== fields) this.lateCount++;
     // remember:false — Farm365 에 다른 시각으로 저장된 줄. 이 시각의 새 줄이 오면 보내야 하므로 표시를 남기지 않는다.
-    if (remember) {
-      this.sent.set(id, fields);
-      try { fs.appendFileSync(this.sentFile, `${id}\t${fields}\n`); }
+    // stale 표시가 붙은 줄은 어느 쪽이든 보낸 표시를 남기지 않는다. 그 시각 그대로 저장됐으면(occupied) 그 시각의 새 줄이
+    // 1ms 옮겨 가도록 '차지됨'만 적는다.
+    const mark = item.stale ? (occupied && !this.sent.has(id) ? AHEAD_SENT : null) : (remember ? fields : null);
+    if (mark !== null) {
+      this.sent.set(id, mark);
+      if (mark !== AHEAD_SENT) this.sentMaxMs = Math.max(this.sentMaxMs, Date.parse(item.body && item.body.recorded_at) || -Infinity);
+      try { fs.appendFileSync(this.sentFile, `${id}\t${mark}\n`); }
       catch (e) { this.ioError = e && e.message ? e.message : String(e); }
     }
     this.remove(item);
@@ -406,8 +484,11 @@ async function flush({
   /** Farm365 시계로 본 지금(시계 차이를 모르면 장비 시계). */
   const serverNow = () => now() - (skewOf() || 0);
   // 시설 상태를 분 시계로 뽑는 기기 — 그 줄의 측정 시각은 이 장비 시계로 찍는다.
-  const sampled = new Set((mapping.facility || []).map(c => ((mapping.devices && mapping.devices.get(c.device)) || {}).keyEnv));
-  const slack = AHEAD_SLACK_MS + Math.max(0, (Number(mapping.intervalS) || 60) - 60) * 500;
+  const sampled = sampledKeys(mapping);
+  const slack = aheadSlackMs(mapping);
+  // 장비 시계보다 앞선 줄은 여기서도 따로 떼어 둔다(브리지는 시각이 옮겨진 것을 알아챈 때 이미 했다 — start.js reidentify).
+  const split = outbox.markAhead({ keys: sampled, afterMs: now() + slack });
+  if (split > 0) log(`측정 시각이 장비 시계보다 앞선 줄 ${split}개를 따로 표시했습니다 — 장비 시계가 앞서 있을 때 기록된 줄입니다. 같은 시각의 새 줄과 합치지 않고, 보낼 때 시각을 바꿔 보냅니다.`);
   /** 시계가 앞서 있을 때 기록된 줄이면 얼마나 앞섰는지(ms), 아니면 0. */
   const aheadBy = item => {
     if (!sampled.has(item.keyEnv)) return 0;
@@ -472,7 +553,9 @@ async function flush({
     // 시계가 앞서 있을 때 기록된 줄 — Farm365 가 시계를 확인해 줬으면 지금의 Farm365 시각으로 바꿔 보낸다.
     // 새 줄의 시각(분 정각)과 겹치지 않게 정각은 피하고, 같은 키에서 같은 시각이 두 번 나가지 않게 한다.
     let moved = false;
-    if (early > 0 && skewOf() !== null) {
+    // 따로 표시된 줄은 그 시각이 이미 됐어도(같은 시각의 새 줄이 따로 있다) 그 시각으로 보내지 않는다.
+    const arrived = !!item.stale && !(Date.parse(item.body && item.body.recorded_at) > now() + slack);
+    if ((early > 0 && skewOf() !== null) || arrived) {
       let at = Math.max(serverNow(), (restamped.get(item.keyEnv) || 0) + 1);
       if (at % 60_000 === 0) at += 1;
       restamped.set(item.keyEnv, at);
@@ -503,7 +586,7 @@ async function flush({
     if (verdict.kind === 'sent') {
       // 옛 설정으로 나간 줄이라도 Farm365 가 저장했다고 답했으면 보낸 것이다.
       // 시각이 바뀌어 저장된 줄(이쪽에서 바꿨거나 Farm365 가 바꿨다)은 보낸 표시를 남기지 않는다.
-      outbox.markSent(item, moved ? queued : body, { remember: !moved && !verdict.adjusted }); stats.sent++;
+      outbox.markSent(item, moved ? queued : body, { remember: !moved && !verdict.adjusted, occupied: !moved && !verdict.adjusted }); stats.sent++;
       if (!aborted()) gates.ok(item.keyEnv);
       if (health) health.noteSent(item.keyEnv, now());
       if (verdict.adjusted && !adjusted.has(item.keyEnv) && !ahead.has(item.keyEnv)) {
@@ -534,4 +617,4 @@ async function flush({
   return stats;
 }
 
-module.exports = { Outbox, flush, judge, ENDPOINT, LIMITS, MIN_SPACING_MS, SERVER_AHEAD_TOLERANCE_MS, AHEAD_HOLD_MAX_MS, AHEAD_SLACK_MS };
+module.exports = { Outbox, flush, judge, sampledKeys, aheadSlackMs, ENDPOINT, LIMITS, MIN_SPACING_MS, SERVER_AHEAD_TOLERANCE_MS, AHEAD_HOLD_MAX_MS, AHEAD_SLACK_MS, CLOCK_BACK_MS };
