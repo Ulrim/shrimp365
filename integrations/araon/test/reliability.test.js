@@ -10,7 +10,7 @@ const { execFileSync } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 
 const { parseMapping } = require('../lib/mapping');
-const { Outbox, flush, judge, MIN_SPACING_MS, FRESH_MARGIN_MS } = require('../lib/sender');
+const { Outbox, flush, judge, MIN_SPACING_MS } = require('../lib/sender');
 const { Gates } = require('../lib/backoff');
 const { Health } = require('../lib/health');
 const { Pipeline } = require('../lib/pipeline');
@@ -201,7 +201,7 @@ test('보낸 표시 정리가 실패해도(디스크 가득) Outbox 는 뜬다',
 });
 
 // ── R4-B4(브리지 쪽) ─────────────────────────────────────────────
-test('측정 시각이 Farm365 시계로 지나기 전에는 보내지 않는다(시계 차이를 알면 그만큼 더 기다린다)', async () => {
+test('그 분의 줄은 그 분에 보낸다 — 시계 알림이 조금 일찍 와도, 장비 시계가 Farm365 보다 몇 초 앞서도 세워 두지 않는다(0.3.1)', async () => {
   const outbox = new Outbox(tmp());
   const at = T0 + 60_000;
   outbox.push([{ keyEnv: 'FARM365_KEY_BED1', body: { recorded_at: new Date(at).toISOString(), ppfd: 1 } }, row('FARM365_KEY_BED2', 0)]);
@@ -209,16 +209,13 @@ test('측정 시각이 Farm365 시계로 지나기 전에는 보내지 않는다
   const sent = [];
   const fetchImpl = async (u, o) => { sent.push(o.headers['X-Device-Key']); return stored(); };
   const opts = { outbox, mapping: mappingFor(), fetchImpl, sleep: noSleep, now: () => wall, skewMs: () => skew, wake: ms => wakes.push(ms) };
-  // 시계 알림이 정각보다 30ms 일찍 왔다 — 그 분의 줄은 아직 미래다. 다른 기기의 지난 줄은 그대로 간다.
-  assert.deepEqual(await flush(opts), { sent: 1, rejected: 0, deferred: 1, more: 0 });
-  assert.deepEqual(sent, [KEYS.FARM365_KEY_BED2]);
-  assert.equal(wakes[0], 30 + 5000 + FRESH_MARGIN_MS);                  // 이만큼 뒤에 다시 보내라고 알린다
-  wall = at + 5000 + FRESH_MARGIN_MS - 1;                               // 장비 시계는 지났지만 서버 시계로는 아직
-  assert.equal((await flush(opts)).sent, 0);
-  wall += 1;
-  assert.equal((await flush(opts)).sent, 1);
-  assert.equal(wakes.at(-1), null);
-  // 시계 차이를 모르면(0) 장비 시계 기준으로 1초만 띄운다. 장비가 느리면 더 기다리지 않는다.
+  // 시계 알림이 정각보다 30ms 일찍 왔고 장비 시계는 Farm365 보다 5초 앞선다 — 0.3.0 까지는 5초 남짓 세워 두었다.
+  // Farm365 는 5분까지 앞선 시각을 그대로 받으므로 기다릴 까닭이 없다. 측정 시각은 바꾸지 않는다.
+  assert.deepEqual(await flush(opts), { sent: 2, rejected: 0, deferred: 0, more: 0 });
+  assert.deepEqual(sent.sort(), [KEYS.FARM365_KEY_BED1, KEYS.FARM365_KEY_BED2]);
+  assert.deepEqual(wakes, [null]);                                      // 다시 깨울 일이 없다
+  assert.equal(outbox.sent.has(`FARM365_KEY_BED1|${new Date(at).toISOString()}`), true);
+  // 장비가 느려도 마찬가지다.
   outbox.push([{ keyEnv: 'FARM365_KEY_BED1', body: { recorded_at: new Date(at + 60_000).toISOString(), ppfd: 2 } }]);
   skew = -30_000; wall = at + 60_000;
   assert.equal((await flush(opts)).sent, 1);

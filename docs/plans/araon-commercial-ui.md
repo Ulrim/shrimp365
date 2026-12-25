@@ -126,7 +126,7 @@ components/agri/integration/
 
 ### 1.3 `DeviceLinkCard`
 
-네 줄로 쌓는다: ① 베드 이름(`text-base font-semibold truncate`) + 오른쪽 `LinkStateBadge` md ② "아라온실 연동기 · v0.2.1"(`text-xs text-muted-foreground`, 버전 `font-mono`) ③ 타일 2개(`grid grid-cols-2 gap-2`, 값 `text-xl font-semibold tabular-nums`) ④ `LinkWarningList`(있을 때만).
+네 줄로 쌓는다: ① 베드 이름(`text-base font-semibold truncate`) + 오른쪽 `LinkStateBadge` md ② "아라온실 연동기 · v0.3.1"(하트비트가 알린 버전 그대로)(`text-xs text-muted-foreground`, 버전 `font-mono`) ③ 타일 2개(`grid grid-cols-2 gap-2`, 값 `text-xl font-semibold tabular-nums`) ④ `LinkWarningList`(있을 때만).
 
 - "마지막으로 받은 때" = `last_seen_at` → `agoLabel`. 값 위에 마우스를 올리거나 눌렀을 때의 정확한 시각은 `title`이 아니라 타일 아래 `text-xs`로 항상 적는다(휴대폰에는 hover가 없다). `delayed`·`offline`이면 값 색을 `text-amber-600 dark:text-amber-400` / `text-red-600 dark:text-red-400`.
 - "최근 24시간" = `round(readings_24h / expected_24h × 100)`%, 100 초과는 100으로 자른다. `expected_24h`가 0이면 "—". 아래에 얇은 막대(`h-1.5 rounded-full bg-muted` 안에 `bg-brand`, 폭은 `style={{ width }}`), 막대에 `role="img"` + `aria-label`("최근 24시간 수신율 87%"). 막대 색은 한 가지 — 좋고 나쁨은 숫자와 배지가 말한다.
@@ -357,7 +357,7 @@ edge-app/www/assets/js/api.js     app.ajax 를 감싼 call(method, path, body) �
 |---|---|---|---|
 | ① | 연결 상태 | 큰 한 줄 판정 + 정의 목록(`dl`): 마지막으로 보낸 때 · 밀린 줄 · 거절 누계 · 마지막 오류(시각 + 문구) · 시계 차이 · 버전 · 켜진 때. 30초마다 다시 읽는다 | `GET status` |
 | ② | Farm365 주소 | `input type="url"`, 기본값 표시. `https://`가 아니면 칸 아래 오류 | `GET/PUT config` |
-| ③ | 기기 키 | 장치(키 이름)마다 한 줄: 이름 · 상태("저장됨 ●●●●" / "없음") · `input type="password" autocomplete="off"`(항상 빈 칸) · "저장". 저장한 키는 **다시 보여 주지 않는다** | `PUT keys` |
+| ③ | 기기 연결 | 장치(키 이름)마다 한 줄: 이름 · 상태("연결됨 · 키 저장됨 ●●●●" / "아직 연결하지 않았습니다") · 「Farm365와 연결」/「다시 연결」 → 6자리 코드와 남은 시간, 안내 세 줄(2번째 줄은 Farm365의 「농장·기기 관리」), 「연결 취소」(0.3.0~). 손으로 넣기는 접힌 고급 칸의 `input type="password" autocomplete="off"`. 저장한 키는 **다시 보여 주지 않는다**. 실제 문구는 `edge-app/www/assets/js/app.js`의 `TEXT` | `POST pair/start`, `GET pair/status`, `POST pair/cancel`, `PUT keys` |
 | ④ | 시설코드 매핑 | 줄마다: 시설 ID · 코드 · 장치(키 이름 `select`) · 항목(`select`) · 배율(`input inputmode="decimal"`) · 삭제. 아래 "줄 추가" | `GET/PUT config` |
 | ⑤ | 연결 시험 | "연결 시험" 단추 → 키마다 한 줄 결과: ● 연결됨 — 농장명 · 베드명 · 계정(가려진 값) / ■ 실패 — 이유 | `POST test` |
 | ⑥ | 진단 묶음 | "진단 묶음 내려받기"(파일 `farm365-diag-YYYYMMDD-HHmm.json`) + 설명 한 줄 | `GET diagnostics` |
@@ -367,7 +367,10 @@ edge-app/www/assets/js/api.js     app.ajax 를 감싼 call(method, path, body) �
 | 조건 | 기호 · 색 | 문구 |
 |---|---|---|
 | `config_ok === false` | ■ `--f-bad` | 설정에 문제가 있어 보내지 못하고 있습니다. 아래에서 고쳐 주세요. |
-| 키 오류로 쉬는 중 | ■ `--f-bad` | 기기 키가 맞지 않습니다. ③에서 키를 다시 넣어 주세요. 그동안의 값은 지워지지 않고 기다립니다. |
+| 꺼 둔 기기(`inactive`) | ■ `--f-bad` | Farm365 에서 꺼 둔 기기입니다({이름}). Farm365 의 기기 목록에서 다시 켜 주세요. 키는 바꾸지 않아도 됩니다. 그동안의 값은 지워지지 않고 기다립니다. |
+| 키 오류로 쉬는 중(`key_rejected`) | ■ `--f-bad` | 기기 키가 맞지 않습니다({이름}). ③에서 「다시 연결」을 눌러 주세요. 그동안의 값은 지워지지 않고 기다립니다. |
+| 키 없음(`missing`) | ■ `--f-bad` | 기기 키가 없습니다({이름}). ③에서 「Farm365와 연결」을 눌러 주세요. 그동안의 값은 지워지지 않고 기다립니다. |
+| 밀린 줄 > 0 이고 시각이 앞선 줄 > 0 | ▲ `--f-warn` | 장비 시계가 앞서 있을 때 기록된 값이 {n}줄 있습니다. 기다리지 않고 보내며(기기마다 1분에 50줄쯤), 새로 잰 값이 먼저 갑니다. 이 줄들은 잰 시각이 아니라 Farm365 가 받은 시각으로 저장됩니다. 엣지 서버의 시각 설정을 확인해 주세요. |
 | 밀린 줄 > 0 | ▲ `--f-warn` | 보내지 못한 값이 {n}줄 있습니다. 통신이 돌아오면 이어서 보냅니다. |
 | 시계 차이 > 120초 | ▲ `--f-warn` | 이 장비의 시계가 {m}분 틀립니다. 엣지 서버의 시각 설정을 확인해 주세요. |
 | 그 밖 | ● `--f-ok` | 정상입니다. 마지막으로 보낸 때 {시각}. |

@@ -33,10 +33,12 @@ function heartbeatBody(snap, keyEnv, nowMs = Date.now(), intervalS = null) {
 }
 
 /**
- * @param {{mapping:object, health:object, snapshot:()=>object, fetchImpl?:Function, log?:Function, now?:()=>number}} o
+ * @param {{mapping:object, health:object, snapshot:()=>object, fetchImpl?:Function, log?:Function, now?:()=>number,
+ *          onActive?:((keyEnv:string)=>void)|null}} o
+ *   onActive = Farm365 가 active:true 로 답한 키마다 부른다(꺼 뒀던 기기를 다시 켰을 때 바로 이어 보내려고).
  * @returns {Promise<{ok:number, failed:number}>}
  */
-async function sendHeartbeats({ mapping, health, snapshot, fetchImpl = fetch, log = () => {}, now = () => Date.now() }) {
+async function sendHeartbeats({ mapping, health, snapshot, fetchImpl = fetch, log = () => {}, now = () => Date.now(), onActive = null }) {
   const result = { ok: 0, failed: 0 };
   let snap;
   try { snap = snapshot(); } catch { return result; }
@@ -64,6 +66,7 @@ async function sendHeartbeats({ mapping, health, snapshot, fetchImpl = fetch, lo
         const off = !!json && json.active === false;
         if (off && !health.key(keyEnv).inactive) log(`Farm365 에서 꺼 둔 기기입니다(${keyEnv}). Farm365 의 기기 목록에서 다시 켜야 값이 저장됩니다. 줄은 버리지 않고 남겨 둡니다.`);
         health.key(keyEnv).inactive = off;
+        if (onActive && json && json.active === true) { try { onActive(keyEnv); } catch { /* 알림 실패는 무시 */ } }
         result.ok++; return;
       }
       result.failed++;

@@ -20,8 +20,9 @@ const { sendHeartbeats, HEARTBEAT_MS } = require('./heartbeat');
 const { readKeys, signature } = require('./config-store');
 const { Pairings } = require('./pairing');
 
-// 한 번에 키마다 이만큼만 떼어 보낸다(1.1초 간격으로 약 2분). 나머지는 바로 이어서 보낸다.
-const PER_KEY_BATCH = 120;
+// 한 번에 키마다 이만큼만 떼어 보낸다(1.1초 간격으로 약 1분). 나머지는 바로 이어서 보낸다.
+// 묶음을 고를 때마다 새 줄이 밀린 줄보다 앞에 서므로, 묶음이 짧을수록 새 줄이 덜 기다린다(0.3.0 까지는 120줄·약 2분).
+const PER_KEY_BATCH = 50;
 const DAY_MS = 86400_000;
 // 1분 사이에 벽시계와 단조 시계가 이만큼 어긋나면 장비 시각이 옮겨진 것이다(NTP 보정·수동 설정).
 const CLOCK_STEP_MS = 120_000;
@@ -150,7 +151,9 @@ class Bridge {
             const stats = await flush({
               outbox, mapping, log: this.log, gates: this.gates, health: this.health, now: this.now, mono: this.mono,
               fetchImpl: this.fetchImpl, perKey: PER_KEY_BATCH, ...(this.sleep ? { sleep: this.sleep } : {}),
-              skewMs: () => this.skewMs(), aborted, wake: ms => { wakeMs = ms; },
+              // 시계 차이를 아직 모르면 null — 보내기가 측정 시각을 바꿔 보내지 않는다.
+              skewMs: () => (Number.isFinite(this.health.clock.skew_s) ? this.skewMs() : null), aborted, wake: ms => { wakeMs = ms; },
+              needClock: () => { if (this.heartbeatMs > 0) this.beat(); },
             });
             return { ...stats, wakeMs };
           };
@@ -170,6 +173,8 @@ class Bridge {
     }
     this.keyValues = values;
     this.secrets = Object.values(keys || values).filter(v => typeof v === 'string' && v);
+    // 그대로인 시설코드는 방금까지 받은 값을 이어 쓴다 — 분 시계 직전에 다시 읽어도 그 분의 줄이 빠지지 않게.
+    if (sampler && this.sampler) sampler.adopt(this.sampler);
     if (this.live) this.live.stop();
     this.generation = generation;
     Object.assign(this, { mapping, pipeline, sampler, live, hub });
@@ -236,6 +241,14 @@ class Bridge {
     const run = () => sendHeartbeats({
       mapping: this.mapping, health: this.health, snapshot: () => this.status(),
       fetchImpl: this.fetchImpl, log: this.log, now: this.now,
+      // Farm365 가 이 키의 기기를 켜져 있다고 답했다 — 키 거절·꺼 둔 기기로 쉬던 중이면 기다리지 않고 바로 다시 보낸다.
+      onActive: keyEnv => {
+        const g = this.gates.get(keyEnv);
+        if (this.stopped || !g || g.kind !== 'auth') return;
+        this.gates.reset(keyEnv);
+        this.log(`Farm365 가 기기를 받아 줍니다(${keyEnv}) — 쉬지 않고 바로 다시 보냅니다.`);
+        if (this.live) this.live.flushNow();
+      },
     }).catch(() => ({ ok: 0, failed: 0 })).then(result => {
       if (!this.beatAgain || this.stopped || !this.mapping) return result;
       this.beatAgain = false;

@@ -11,6 +11,8 @@ import { createAdminClient } from "@/lib/supabase-server"
 const CLAIM_WINDOW_MS = 10 * 60_000
 const CLAIM_MAX_ATTEMPTS = 10   // 사용자당 10분에 10회
 const CLAIM_GLOBAL_MAX = 60     // 전체 합산 10분에 60회 — 정상 사용엔 넉넉, 병렬 대입엔 벽
+// 이미 승인한 코드를 다시 넣었을 때 "이미 연결됨"으로 답해 주는 기간.
+const ALREADY_LINKED_WINDOW_MS = 24 * 60 * 60_000
 const attempts = new Map<string, { count: number; windowStart: number }>()
 let globalWindow = { count: 0, windowStart: 0 }
 
@@ -85,6 +87,30 @@ export async function POST(req: NextRequest) {
     .maybeSingle()
 
   if (!pairing) {
+    // 방금 내가 승인한 코드를 다시 넣었다(연결을 두 번 눌렀다) — "찾을 수 없다"고 하면 실패한 줄 안다.
+    // 내가 승인한 코드에만 답한다(남의 코드가 있는지는 알려 주지 않는다). 번호는 재사용되므로 하루 안의 것만.
+    const { data: mine } = await admin
+      .from("sensor_pairings")
+      .select("id, device_id, claimed_at")
+      .eq("code", code)
+      .eq("claimed_by", user.id)
+      .gt("claimed_at", new Date(Date.now() - ALREADY_LINKED_WINDOW_MS).toISOString())
+      .order("claimed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (mine) {
+      const { data: linked } = mine.device_id
+        ? await admin.from("sensor_devices")
+          .select("name, tanks!sensor_devices_tank_id_fkey(name)").eq("id", mine.device_id).maybeSingle()
+        : { data: null }
+      const linkedTank = (Array.isArray(linked?.tanks) ? linked?.tanks[0] : linked?.tanks) as { name?: string } | undefined
+      return NextResponse.json({
+        error: "이미 연결된 코드입니다. 기기 목록에서 연결된 기기를 확인하세요.",
+        code: "already_linked",
+        device_name: linked?.name ?? null,
+        tank_name: linkedTank?.name ?? null,
+      }, { status: 409 })
+    }
     return NextResponse.json({ error: "코드를 찾을 수 없습니다. 기기 화면의 코드를 다시 확인하세요." }, { status: 404 })
   }
   if (new Date(pairing.expires_at).getTime() < Date.now()) {

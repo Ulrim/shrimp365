@@ -172,15 +172,22 @@ export function offlineAfterMs(intervalSeconds?: number | null): number {
  * 처음 신호를 보낸 때**(서버가 찍은 first_reported_at)부터 센다. 그 칸이 없는 DB 에서는 연동기가 말한
  * 시작 시각(started_at)을 쓰되, 장비 시계가 앞서 있을 수 있어 지금보다 뒤면 믿지 않는다(= 아직 기다린다).
  * 기다리는 시간은 끊김 기준과 같다 — 30분, 느린 장비는 주기 여섯 번(두 번 이상을 늘 보장한다).
+ *
+ * 연동기를 **다시 켠 때**에도 같은 여유를 준다: 처음 신호는 이틀 전이어도 방금 다시 켰다면 첫 값을 기다린다.
+ * 그래서 처음 신호와 이번 시작 시각 중 **늦은 쪽**부터 센다. 시작 시각은 장비가 말한 값이라 서버가 잰
+ * 시계 오차(clock_skew_s = 장비 시각 − 서버 시각)만큼 바로잡고, 그래도 지금보다 뒤면 쓰지 않는다.
  */
 export function neverSentIsOverdue(
   now: number,
-  beat: { first_reported_at?: string | null; started_at?: string | null } | null | undefined,
+  beat: { first_reported_at?: string | null; started_at?: string | null; clock_skew_s?: number | null } | null | undefined,
   intervalSeconds?: number | null,
 ): boolean {
   const first = beat?.first_reported_at ? Date.parse(beat.first_reported_at) : NaN
-  const started = beat?.started_at ? Date.parse(beat.started_at) : NaN
-  const since = Number.isFinite(first) ? first : started
+  const skew = typeof beat?.clock_skew_s === "number" && Number.isFinite(beat.clock_skew_s) ? beat.clock_skew_s * 1000 : 0
+  const started = (beat?.started_at ? Date.parse(beat.started_at) : NaN) - skew
+  let since = first
+  if (!Number.isFinite(first)) since = started
+  else if (Number.isFinite(started) && started <= now && started > first) since = started
   if (!Number.isFinite(since) || since > now) return false
   return now - since > offlineAfterMs(intervalSeconds)
 }

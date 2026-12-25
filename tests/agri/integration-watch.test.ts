@@ -131,6 +131,50 @@ describe("복귀", () => {
   })
 })
 
+describe("배치가 못 본 사이에 복귀했다가 다시 끊긴 기기", () => {
+  beforeEach(() => {
+    tables.integration_heartbeats = [{ device_id: DEVICE, reported_at: ago(MIN), started_at: ago(6000 * MIN), first_reported_at: ago(6000 * MIN), detail: { interval_s: 60 } }]
+    // 어제 끊김을 알렸다(그때 마지막 값은 26시간 전). 그 뒤 값이 다시 오다가 45분 전에 또 멈췄다 — 그 사이 배치는 돌지 않았다.
+    tables.integration_events = [{ device_id: DEVICE, farm_id: "f1", kind: "offline", created_at: ago(24 * 60 * MIN), dedupe_key: `offline:${ago(26 * 60 * MIN)}` }]
+    tables.sensor_devices[0].last_seen_at = ago(45 * MIN)
+  })
+
+  it("두 번째 끊김을 알리고, 놓친 복귀도 남긴다", async () => {
+    expect(await runWatch()).toMatchObject({ offline: 1, recovered: 1 })
+    expect(events("offline")).toHaveLength(2)
+    expect(events("recovered")).toHaveLength(1)
+    expect(pushes).toHaveLength(1)
+    expect(pushes[0]).toContain("연동 끊김")
+  })
+
+  it("같은 끊김은 다음 실행·겹친 실행에서 다시 알리지 않는다", async () => {
+    await runWatch()
+    vi.setSystemTime(NOW + 60 * MIN)
+    expect(await runWatch()).toMatchObject({ offline: 0, recovered: 0 })
+    expect(events("offline")).toHaveLength(2)
+    expect(events("recovered")).toHaveLength(1)
+    expect(pushes).toHaveLength(1)
+  })
+
+  it("끊김 사건 뒤에 값이 온 적이 없으면(같은 끊김이 이어짐) 아무것도 남기지 않는다", async () => {
+    tables.sensor_devices[0].last_seen_at = ago(26 * 60 * MIN)
+    expect(await runWatch()).toMatchObject({ offline: 0, recovered: 0 })
+    expect(events("offline")).toHaveLength(1)
+    expect(pushes).toHaveLength(0)
+  })
+})
+
+describe("다시 켠 연동기", () => {
+  it("처음 신호는 이틀 전이어도 방금 다시 켰으면(첫 값 전) 알리지 않는다", async () => {
+    tables.integration_heartbeats = [{ device_id: DEVICE, reported_at: ago(0), started_at: ago(12_000), first_reported_at: ago(2 * 24 * 60 * MIN), detail: { interval_s: 60 } }]
+    expect(await runWatch()).toMatchObject({ offline: 0 })
+    expect(pushes).toHaveLength(0)
+    // 다시 켠 지 30분이 넘도록 값이 없으면 알린다.
+    tables.integration_heartbeats[0].started_at = ago(31 * MIN)
+    expect(await runWatch()).toMatchObject({ offline: 1 })
+  })
+})
+
 describe("화면과 같은 주기", () => {
   it("주기를 알리지 않는 10분 주기 장비는 40분 조용해도 끊김으로 알리지 않는다(받은 값에서 잰다)", async () => {
     tables.integration_heartbeats = [{ device_id: DEVICE, reported_at: ago(MIN), started_at: ago(600 * MIN), first_reported_at: ago(600 * MIN), detail: {} }]

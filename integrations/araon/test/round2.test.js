@@ -49,15 +49,19 @@ function rig({ wall = T0, fetchImpl, before, heartbeatMs = 300_000 } = {}) {
   const adv = ms => { clock.wall += ms; clock.mono += ms; };
   return { dir, bridge, clock, lines, adv, ctx: { bridge, mappingPath: path.join(dir, 'mapping.json'), keysPath: path.join(dir, 'keys.json') } };
 }
-/** Farm365 모의: 서버 시계(serverNow)보다 5분 넘게 앞선 줄은 받은 시각으로 바꿔 저장한다. */
+/** Farm365 모의: 서버 시계(serverNow)보다 5분 넘게 앞선 줄은 받은 시각으로 바꿔 저장한다. 같은 기기·같은 시각은 중복이다. */
 function farm({ serverNow, up = () => true, skew = () => 0 }) {
-  const got = [], beats = [];
+  const got = [], beats = [], stored = new Set();
   const fetchImpl = async (url, o) => {
     if (!up()) throw new Error('down');
     if (url.endsWith('/api/sensors/heartbeat')) { beats.push(o.headers['X-Device-Key']); return json(200, { success: true, active: true, clock_skew_s: skew() }); }
     const body = JSON.parse(o.body);
     const adjusted = Date.parse(body.recorded_at) > serverNow() + SERVER_AHEAD_TOLERANCE_MS;
-    got.push({ key: o.headers['X-Device-Key'], at: body.recorded_at, adjusted });
+    const storedAt = adjusted ? new Date(serverNow()).toISOString() : body.recorded_at;
+    const id = `${o.headers['X-Device-Key']}|${storedAt}`;
+    if (stored.has(id)) { got.push({ key: o.headers['X-Device-Key'], at: body.recorded_at, adjusted, duplicate: true }); return json(200, { success: true, duplicate: true, recorded_at_adjusted: adjusted }); }
+    stored.add(id);
+    got.push({ key: o.headers['X-Device-Key'], at: body.recorded_at, storedAt, adjusted, duplicate: false });
     return json(200, { success: true, reading_id: `r${got.length}`, recorded_at_adjusted: adjusted });
   };
   return { fetchImpl, got, beats };
@@ -126,16 +130,17 @@ test('시계가 1시간 앞서 있을 때 쌓인 줄 — 시계가 고쳐진 뒤
   assert.deepEqual(st, { sent: 35, rejected: 0, deferred: 0, more: 0 });
   assert.equal(outbox.read().length, 0);
   assert.equal(f.got.filter(g => g.adjusted).length, 30);                        // Farm365 가 받은 시각으로 저장했다
-  assert.deepEqual(f.got.slice(30).map(g => g.adjusted), [false, false, false, false, false]);
+  assert.deepEqual(f.got.slice(0, 5).map(g => g.adjusted), [false, false, false, false, false]);   // 0.3.1 — 새 줄이 먼저 간다
   assert.equal(wake, null);                                                      // 기다릴 것이 없다
   assert.equal(lines.filter(l => /앞선 줄이 있습니다/.test(l)).length, 1);       // 까닭을 한 번 남긴다
-  assert.match(health.lastError.message, /받은 시각으로 바꿔 저장/);
+  assert.match(health.lastError.message, /받은 시각으로 저장됩니다/);
+  assert.equal(outbox.sent.size, 5);                                             // 시각이 바뀌어 저장된 줄은 보낸 표시에 남기지 않는다
   snap = health.snapshot({ outbox, gates, mapping: mappingFor(), hasKey: () => true });
   assert.deepEqual(snap.outbox.ahead, { count: 0, oldest_at: null });
   assert.equal(fs.existsSync(path.join(dir, 'rejected.jsonl')), false);
 });
 
-test('조금 앞선 줄(10분 이내)은 그 시각이 될 때까지만 기다렸다가 측정 시각 그대로 보낸다 — 한 줄이 키를 막는 시간은 10분이 상한', async () => {
+test('시계를 아직 확인받지 못했을 때 — 조금 앞선 줄(10분 이내)은 그 시각이 될 때까지만 남겨 두었다가 측정 시각 그대로 보낸다. 더 앞선 줄은 기다리지 않는다', async () => {
   const dir = tmp();
   const outbox = new Outbox(dir);
   outbox.push([rowAt(BED1, T0 + 7 * MIN), rowAt(BED1, T0 + 8 * MIN), rowAt('FARM365_KEY_BED2', T0 - MIN)]);
@@ -172,7 +177,7 @@ test('브리지 — 끊긴 동안 1시간 앞선 시계로 쌓이고, 통신이 
   r.bridge.fetchImpl = f.fetchImpl;
   r.bridge.begin();
   try {
-    await r.bridge.flushTail;
+    await r.bridge.flushNow();                                                     // 시작할 때의 보내기가 끝난 뒤에 쌓는다
     for (let i = 30; i >= 1; i--) r.bridge.outbox.push([rowAt(BED1, r.clock.wall - i * MIN)]);
     r.adv(MIN); r.bridge.housekeeping();
     up = true; r.clock.wall -= HOUR;                                               // 통신이 돌아오고 NTP 가 시계를 고쳤다
@@ -189,7 +194,10 @@ test('브리지 — 끊긴 동안 1시간 앞선 시계로 쌓이고, 통신이 
     assert.equal(s.outbox.pending, 0);
     assert.equal(s.outbox.dropped, 0);
     assert.equal(f.got.length, 50);                                                // 30줄 + 새 20줄, 하나도 잃지 않았다
-    assert.equal(f.got.filter(g => g.adjusted).length, 30);
+    assert.equal(f.got.filter(g => g.duplicate).length, 0);                        // 겹쳐서 버려진 줄도 없다
+    // 0.3.1 — 시계가 확인된 뒤에는 앞선 줄을 보내는 때의 Farm365 시각으로 바꿔 보낸다(Farm365 가 바꿀 일이 없다).
+    assert.equal(f.got.filter(g => g.adjusted).length, 0);
+    assert.equal(f.got.filter(g => Date.parse(g.storedAt) > r.clock.wall).length, 0);   // 미래 시각으로 저장된 줄이 없다
   } finally { r.bridge.stop(); }
 });
 

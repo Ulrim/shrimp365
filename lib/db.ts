@@ -395,9 +395,10 @@ export async function getLatestWaterQuality(tankId: string, deviceId?: string | 
   const { data, error } = await query
     .order("recorded_at", { ascending: false })
     .limit(1)
-    .single()
+    // 값이 아직 없는 베드(막 연결한 기기)는 흔하다 — single() 은 그때마다 406 을 콘솔에 남긴다.
+    .maybeSingle()
 
-  if (error) return null
+  if (error || !data) return null
   return toWaterQuality(data)
 }
 

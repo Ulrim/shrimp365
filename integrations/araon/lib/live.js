@@ -54,6 +54,7 @@ function attachLive(connector, {
 
   let stopped = false;
   let again = null;
+  let fresh = false;   // 보내는 사이에 새 줄이 쌓였다 — 끝나면 다음 분을 기다리지 않고 이어 보낸다
   // 한 번만 걸어 둔다. 울릴 때 멈췄는지 다시 본다 — 설정을 다시 읽은 뒤 옛 설정으로 한 번 더 보내지 않게.
   function later(ms) {
     if (stopped) return;
@@ -64,13 +65,15 @@ function attachLive(connector, {
   function kick() {
     if (stopped) return Promise.resolve();
     if (flushing) return flushing;
+    fresh = false;
     flushing = Promise.resolve()
       .then(() => flush())
       .then(stats => {
         state.flushes++;
         if (!stats) return;
         // 밀린 줄이 한 묶음보다 많으면 다음 분을 기다리지 않고 이어 보낸다(보낸 것이 있을 때만 — 막힌 키로 헛돌지 않게).
-        if (stats.more > 0 && stats.sent > 0) later(1000);
+        // 밀린 묶음을 보내는 사이(한 묶음에 2분 남짓) 새 줄이 쌓였을 때도 그렇다 — 새 줄이 다음 분까지 기다리지 않게.
+        if ((stats.more > 0 || fresh) && stats.sent > 0) later(1000);
         // 쉬는 시간이 끝나는 때에 맞춰 한 번 더 — 분 알림만 기다리면 '5초 뒤'가 다음 분, '1분 뒤'가 2분 뒤가 된다.
         else if (Number.isFinite(stats.wakeMs) && stats.wakeMs > 0) later(Math.min(stats.wakeMs, 1_800_000) + 50);
       })
@@ -88,7 +91,7 @@ function attachLive(connector, {
     }
     if (!stored.length) return;
     const late = outbox.lateCount || 0;
-    outbox.push(pipeline.build(stored));
+    if (outbox.push(pipeline.build(stored)) > 0 && flushing) fresh = true;
     const n = (outbox.lateCount || 0) - late;
     if (n > 0) report(new Error(`이미 보낸 시각의 항목이 뒤늦게 와 ${n}건을 보내지 못했습니다 — 같은 기기·같은 시각의 항목은 같은 분 안에 와야 한 줄로 갑니다.`));
   }

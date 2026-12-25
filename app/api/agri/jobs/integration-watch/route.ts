@@ -33,9 +33,9 @@ export async function GET(req: NextRequest) {
     // first_reported_at(연동기가 처음 신호를 보낸 때)은 araon_service.sql 을 다시 실행해야 생긴다 — 없으면 빼고 읽는다.
     const readBeats = (cols: string) => selectAll((from, to) =>
       db.from("integration_heartbeats").select(cols, { count: "exact" }).order("device_id").range(from, to))
-    let { rows: beats, error } = await readBeats("device_id, reported_at, started_at, first_reported_at, detail")
+    let { rows: beats, error } = await readBeats("device_id, reported_at, started_at, first_reported_at, clock_skew_s, detail")
     if (error && (error.code === "42703" || error.code === "PGRST204")) {
-      ({ rows: beats, error } = await readBeats("device_id, reported_at, started_at, detail"))
+      ({ rows: beats, error } = await readBeats("device_id, reported_at, started_at, clock_skew_s, detail"))
     }
     if (error) {
       if (isMissingTable(error)) return Response.json({ ok: true, setup: true, checked: 0, offline: 0, recovered: 0 })
@@ -60,6 +60,7 @@ export async function GET(req: NextRequest) {
       const deviceId = d.id as string
       const beat = beatByDevice.get(deviceId) as {
         reported_at?: string | null; started_at?: string | null; first_reported_at?: string | null
+        clock_skew_s?: number | null
         detail?: Record<string, unknown> | null
       }
       const alive = bridgeAlive(now, beat) === true
@@ -95,8 +96,20 @@ export async function GET(req: NextRequest) {
       }
       const wasOffline = (last as Row | null)?.kind === "offline"
       const name = (d.name as string) || "기기"
+      // 끊김 사건 **뒤에** 측정값이 도착했다 = 그 끊김은 끝났다. 이 배치가 도는 사이(하루 한 번일 수도 있다)에
+      // 복귀와 다음 끊김이 모두 지나갔어도, 사건이 아니라 값이 온 시각으로 가려 새 끊김을 놓치지 않는다.
+      const outageEnded = wasOffline && recoveredSince(lastSeenAt, (last as Row | null)?.created_at as string | null)
 
-      if (state === "offline" && !wasOffline) {
+      if (state === "offline" && outageEnded) {
+        // 못 보고 지나간 복귀를 먼저 남긴다(겹친 실행은 같은 키라 한쪽만 남긴다). 그 뒤 새 끊김을 알린다.
+        const saved = await recordEvent(db, {
+          device_id: deviceId, kind: "recovered", detail: "다시 수신되기 시작했습니다.",
+          dedupe_key: String((last as Row | null)?.created_at ?? ""),
+        })
+        if (saved) recovered++
+      }
+
+      if (state === "offline" && (!wasOffline || outageEnded)) {
         const minutes = lastSeenAt ? Math.floor((now - Date.parse(lastSeenAt)) / 60_000) : null
         const detail = minutes === null
           ? "연동기는 켜져 있지만 측정값이 한 번도 오지 않았습니다."
@@ -128,7 +141,7 @@ export async function GET(req: NextRequest) {
           url: "/admin/integration",
           tag: `farm365-integration-${deviceId}`,
         })
-      } else if (state !== "offline" && wasOffline && recoveredSince(lastSeenAt, (last as Row | null)?.created_at as string | null)) {
+      } else if (state !== "offline" && outageEnded) {
         // 끊김 사건 **뒤에** 측정값이 실제로 도착했을 때만 복귀다. 상태만 보면, 연동기가 주기를 길게 보고해
         // 끊김 기준이 늘어난 것만으로도(값은 하나도 안 왔는데) "다시 수신"이 남는다.
         const saved = await recordEvent(db, {

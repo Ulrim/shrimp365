@@ -296,7 +296,7 @@ test('브리지 — 하트비트가 응답 없이 매달려도 측정값은 나�
     t = Date.UTC(2026, 11, 22, 0, 1, 0);
     conn.emit('message', CLOCK_TOPIC, { getJSON: () => ({}) });
     await bridge.flushNow();
-    assert.equal(data.length, 0);                                     // 측정 시각이 서버 시계로 지나기 전에는 보내지 않는다
+    assert.equal(data.length, 2);                                     // 0.3.1 — 시각 때문에 세워 두지 않는다(그 분의 줄은 그 분에 간다)
     t += 1000;
     await bridge.flushNow();
     assert.deepEqual(data.map(d => d.ppfd ?? d.temperature).sort(), [19.2, 72]);
@@ -455,7 +455,7 @@ test('로그 — 키를 가리고 최근 200줄만 둔다', () => {
 test('버전 — lib/version.js, manifest.json, package.json 이 같다. manifest 는 설정 화면 API 를 선언한다', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'edge-app', 'manifest.json'), 'utf8'));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'edge-app', 'package.json'), 'utf8'));
-  assert.equal(VERSION, '0.3.0');
+  assert.equal(VERSION, '0.3.1');
   assert.equal(manifest.version, VERSION);
   assert.equal(pkg.version, VERSION);
   assert.ok(manifest.permissions.includes('ag.webapp.service.ACCESS'));

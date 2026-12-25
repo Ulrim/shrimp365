@@ -11,6 +11,10 @@ const POLL_LIMIT_WINDOW_MS = 60_000
 const POLL_LIMIT_MAX = 120                  // 5초 간격 폴링이면 분당 12회. 넉넉히 잡음
 
 const requestCounts = new Map<string, { count: number; windowStart: number }>()
+// 승인 뒤 기기 키를 받아 갈 수 있는 시간. 장비는 5초마다 묻기 때문에 몇 초면 받아 간다 —
+// 응답을 놓쳐도 다시 물을 수 있을 만큼만 열어 두고, 그 뒤에는 연결 비밀로 키를 꺼낼 수 없다.
+const KEY_WINDOW_MS = 10 * 60_000
+
 const pollCounts = new Map<string, { count: number; windowStart: number }>()
 
 function rateLimited(map: Map<string, { count: number; windowStart: number }>, key: string, windowMs: number, max: number): boolean {
@@ -99,7 +103,8 @@ export async function POST(req: NextRequest) {
 
 // ── 상태 확인 ────────────────────────────────────────────────────────────────
 // GET /api/sensors/pair?secret=...
-// 승인 전에는 pending, 승인 후에는 기기 키를 돌려준다.
+// 승인 전에는 pending, 승인 후에는 기기 키를 돌려준다 — 단, 승인 뒤 10분 안이고
+// 이 연결이 그 기기의 **가장 최근 승인**일 때만이다(아래 keyStillRetrievable).
 export async function GET(req: NextRequest) {
   const secret = req.nextUrl.searchParams.get("secret")?.trim()
   if (!secret || secret.length < 32) {
@@ -133,7 +138,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ status: "pending" })
   }
 
-  // 승인됨 — 기기 키를 넘긴다.
+  // 승인됨 — 받아 갈 수 있는 동안에만 기기 키를 넘긴다. 지났으면 장비가 아는 "expired"로 답한다
+  // (라즈베리파이·아라온 연동기 모두 새 코드를 받는다). 키는 싣지 않는다.
+  const retrievable = await keyStillRetrievable(admin, pairing, Date.now())
+  if (retrievable === null) {
+    // 확인하지 못했다 — 키도 "expired"도 내지 않는다. 장비는 5xx 에 코드를 버리지 않고 다시 묻는다.
+    return NextResponse.json({ error: "잠시 후 다시 시도하세요." }, { status: 503 })
+  }
+  if (!retrievable) return NextResponse.json({ status: "expired" })
+
   const { data: device } = await admin
     .from("sensor_devices")
     .select("api_key, name, tank_id, tanks!sensor_devices_tank_id_fkey(name, farms!tanks_farm_id_fkey(user_id))")
@@ -177,4 +190,78 @@ export async function GET(req: NextRequest) {
     tank_name: tank?.name ?? null,
     account,
   })
+}
+
+/**
+ * 이 연결 비밀로 아직 기기 키를 받아 갈 수 있나.
+ *
+ *  · 승인 뒤 10분이 지나면 안 된다 — 한 번 새어 나간 비밀이 키를 계속 꺼내지 못하게.
+ *  · 같은 기기가 그 뒤에 다시 연결(새 키 발급)됐으면 안 된다 — 옛 비밀이 새 키를 받지 못하게.
+ *    (재연결은 유출된 키를 바꾸는 방법이라, 옛 비밀을 쥔 쪽은 여기서 끊겨야 한다.)
+ */
+async function keyStillRetrievable(
+  admin: ReturnType<typeof createAdminClient>,
+  pairing: { id: string; device_id: string | null; claimed_at: string | null },
+  now: number,
+): Promise<boolean | null> {
+  const claimedAt = pairing.claimed_at ? Date.parse(pairing.claimed_at) : NaN
+  if (!Number.isFinite(claimedAt) || now - claimedAt > KEY_WINDOW_MS) return false
+  if (!pairing.device_id) return true // 기기가 지워진 경우 — 아래에서 revoked 로 답한다.
+  const { data: newer, error } = await admin
+    .from("sensor_pairings")
+    .select("id")
+    .eq("device_id", pairing.device_id)
+    .gt("claimed_at", pairing.claimed_at)
+    .neq("id", pairing.id)
+    .limit(1)
+  if (error) {
+    console.error("[sensors/pair] newer pairing check", error.message)
+    return null
+  }
+  return !newer || newer.length === 0
+}
+
+// ── 코드 취소(장비 쪽) ───────────────────────────────────────────────────────
+// DELETE /api/sensors/pair?secret=...   (또는 본문 { pairing_secret })
+// 장비가 화면에서 내린 코드(취소·재시작·새 코드)를 없앤다. 그대로 두면 주인이 그 코드를 뒤늦게 승인해
+// 기기 키가 바뀌고, 장비는 그 사실을 몰라 잘 쓰던 키가 거절된다. **승인 전 코드만** 지운다.
+export async function DELETE(req: NextRequest) {
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown> | null
+  const fromBody = typeof body?.pairing_secret === "string" ? body.pairing_secret
+    : typeof body?.secret === "string" ? body.secret : null
+  const secret = (fromBody ?? req.nextUrl.searchParams.get("secret") ?? "").trim()
+  if (secret.length < 32 || secret.length > 200) {
+    return NextResponse.json({ error: "secret 이 필요합니다." }, { status: 400 })
+  }
+
+  if (rateLimited(pollCounts, secret, POLL_LIMIT_WINDOW_MS, POLL_LIMIT_MAX)) {
+    return NextResponse.json({ error: "요청이 너무 많습니다." }, { status: 429 })
+  }
+
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return NextResponse.json({ error: "SERVICE_ROLE_KEY_NOT_SET" }, { status: 503 })
+  }
+  const admin = createAdminClient()
+
+  // 승인 전(claimed_at 이 빈) 줄만 지운다 — 승인과 겹쳐도 둘 중 하나만 이긴다.
+  const { data: removed, error } = await admin
+    .from("sensor_pairings")
+    .delete()
+    .eq("pairing_secret", secret)
+    .is("claimed_at", null)
+    .select("id")
+  if (error) {
+    console.error("[sensors/pair] cancel", error.message)
+    return NextResponse.json({ error: "취소에 실패했습니다." }, { status: 500 })
+  }
+  if (removed && removed.length > 0) return NextResponse.json({ status: "cancelled" })
+
+  const { data: left } = await admin
+    .from("sensor_pairings")
+    .select("id")
+    .eq("pairing_secret", secret)
+    .maybeSingle()
+  // 이미 승인됐다 — 지우지 않는다. 기기 키가 새로 나갔으니 장비는 GET 으로 받아 가야 한다.
+  if (left) return NextResponse.json({ status: "linked" }, { status: 409 })
+  return NextResponse.json({ status: "not_found" }, { status: 404 })
 }

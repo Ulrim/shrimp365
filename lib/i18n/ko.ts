@@ -1377,6 +1377,7 @@ export const ko: Dict = {
     connecting: "연결 중…",
     connect: "연결",
     connectFailed: "연결 실패",
+    alreadyLinked: "이미 연결된 코드입니다. 기기 목록에서 연결된 기기를 확인하세요.",
   },
   weather: {
     title: "날씨",

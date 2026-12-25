@@ -30,15 +30,24 @@ const SENT_KEEP_MS = 40 * 86400_000;
 // 오래 끊겼을 때 장비 저장소가 차지 않게 하는 상한.
 const LIMITS = Object.freeze({ maxAgeMs: 7 * 86400_000, maxRows: 200_000, rejectedMaxBytes: 5 * 1024 * 1024 });
 // Farm365 는 자기 시계보다 5분 넘게 앞선 recorded_at 을 받은 시각으로 바꿔 저장한다(같은 줄을 다시 보내면 중복 검사를
-// 빗나간다 — 응답의 recorded_at_adjusted:true). 5분 안쪽은 그대로 받지만, 여유를 두려고 측정 시각이 서버 시계로
-// 이만큼 지난 뒤에 보낸다.
-const FRESH_MARGIN_MS = 1000;
-// Farm365 가 측정 시각을 그대로 받아 주는 한계(서버 시계보다 이만큼까지 앞선 줄).
+// 빗나간다 — 응답의 recorded_at_adjusted:true). 5분 안쪽은 그대로 받는다.
 const SERVER_AHEAD_TOLERANCE_MS = 5 * 60_000;
-// 앞선 줄을 기다려 주는 한계. 이보다 더 앞선 줄(장비 시계가 앞서 있을 때 쌓인 뒤 시계가 고쳐진 줄, 시계가 계속 크게
-// 앞선 장비의 줄)은 기다리지 않고 보낸다 — Farm365 가 받은 시각으로 바꿔 저장한다(recorded_at_adjusted). 기다리면
-// 시계가 앞서 있던 만큼(9시간일 수도 있다) 그 기기의 새 줄까지 모두 막힌다. 그래서 한 줄이 키를 막는 시간은 이 값이 상한이다.
+// 시각 때문에 줄을 세워 두지 않는다(0.3.1). 0.3.0 까지는 앞선 줄을 그 시각이 될 때까지 기다렸는데, 밀린 줄은 한 줄마다
+// 1분씩 더 앞서 있어서 시계가 앞서 있던 만큼(9시간일 수도 있다) 그 기기의 새 줄까지 막혔다.
+//
+// '시계가 앞서 있을 때 기록된 줄' = 측정 시각이 지금의 장비 시계와 Farm365 시계 둘 다보다 앞선 줄(시설 상태를 분 시계로
+// 뽑는 기기의 줄만 — 그 줄의 시각은 이 장비 시계로 찍는다). 장비 시계가 뒤로 고쳐진 뒤에만 생긴다. 그대로 두면 그
+// 시각이 됐을 때 새로 잰 줄과 같은 기기·같은 시각이 되어 둘 중 하나를 잃는다. 그래서
+//  · 곧(AHEAD_HOLD_MAX_MS 안에) 그 시각이 될 줄부터 맨 먼저, 새 줄·지난 줄을 그다음에, 더 앞선 줄을 마지막에 보낸다.
+//    어느 것도 다른 줄을 막지 않는다.
+//  · Farm365 가 시계를 확인해 준 뒤에는(하트비트) 측정 시각을 보내는 때의 Farm365 시각으로 바꿔 보낸다 — Farm365 가
+//    5분 넘게 앞선 줄에 하는 일과 같다. 5분 안쪽으로 앞선 줄도 새 줄과 겹치지 않게 하려는 것이다.
+//  · 시계를 아직 확인받지 못했으면: AHEAD_HOLD_MAX_MS 안쪽으로 앞선 줄만 확인될 때까지(길어도 그 시각이 될 때까지)
+//    남겨 두고 하트비트를 재촉한다. 더 앞선 줄은 그대로 보낸다(Farm365 가 받은 시각으로 바꿔 저장한다).
+//  · 시각이 바뀌어 저장된 줄은 '보낸 표시'에 남기지 않는다 — 남기면 그 시각의 새 줄을 '이미 보냈다'고 건너뛴다.
 const AHEAD_HOLD_MAX_MS = 10 * 60_000;
+// 분 시계 알림이 정각보다 조금 일찍 오면 그 분의 줄이 이만큼까지 앞설 수 있다 — 이 안쪽은 '앞선 줄'로 보지 않는다.
+const AHEAD_SLACK_MS = 2_000;
 // 끝난 줄이 이만큼 쌓이고 남은 줄보다 많으면 장부를 다시 쓴다.
 const COMPACT_MIN_DEAD = 200;
 
@@ -241,14 +250,18 @@ class Outbox {
   /**
    * 보낸 것으로 표시하고 대기열에서 뺀다.
    * @param {object} item  @param {object} [sentBody] 실제로 보낸 본문 — 보내는 사이 항목이 늘었으면 늘어난 만큼은 가지 못했다.
+   * @param {{remember?:boolean}} [o]
    */
-  markSent(item, sentBody = item.body) {
+  markSent(item, sentBody = item.body, { remember = true } = {}) {
     const id = idOf(item);
     const fields = fieldsOf(sentBody).join(',');
     if (item.body !== sentBody && fieldsOf(item.body).join(',') !== fields) this.lateCount++;
-    this.sent.set(id, fields);
-    try { fs.appendFileSync(this.sentFile, `${id}\t${fields}\n`); }
-    catch (e) { this.ioError = e && e.message ? e.message : String(e); }
+    // remember:false — Farm365 에 다른 시각으로 저장된 줄. 이 시각의 새 줄이 오면 보내야 하므로 표시를 남기지 않는다.
+    if (remember) {
+      this.sent.set(id, fields);
+      try { fs.appendFileSync(this.sentFile, `${id}\t${fields}\n`); }
+      catch (e) { this.ioError = e && e.message ? e.message : String(e); }
+    }
     this.remove(item);
   }
   reject(item, status, detail) {
@@ -324,15 +337,20 @@ class Outbox {
   }
   /**
    * 보낼 묶음을 고른다(파일은 건드리지 않는다). 쉬는 키(hold)의 줄과 키별 상한(perKey)을 넘는 줄은 다음으로 넘긴다.
+   * rank 를 주면 0(먼저)·1(보통)·2(나중) 순으로 고른다. 같은 순위 안에서는 쌓인 순서다.
    * @returns {{batch:object[], held:number, more:number}}
    */
-  takeBatch({ perKey = Infinity, hold = () => false } = {}) {
+  takeBatch({ perKey = Infinity, hold = () => false, rank = null } = {}) {
     const batch = [];
     const taken = new Map(), verdict = new Map();
     let held = 0, more = 0;
+    const tiers = [[], [], []];
     for (const i of this.rows.values()) {
       if (!verdict.has(i.keyEnv)) verdict.set(i.keyEnv, !!hold(i.keyEnv));
       if (verdict.get(i.keyEnv)) { held++; continue; }
+      tiers[rank ? rank(i) : 1].push(i);
+    }
+    for (const i of tiers[0].concat(tiers[1], tiers[2])) {
       const n = taken.get(i.keyEnv) || 0;
       if (n >= perKey) { more++; continue; }
       taken.set(i.keyEnv, n + 1);
@@ -371,19 +389,35 @@ function judge(status, text) {
  *          gates?:Gates, health?:object|null, now?:()=>number, mono?:()=>number, perKey?:number,
  *          skewMs?:()=>number, aborted?:()=>boolean, wake?:((ms:number|null)=>void)|null}} o
  *   now = 벽시계(기록 시각 비교용), mono = 단조 시계(간격·쉬는 시간용).
- *   skewMs = 장비 시계 − Farm365 시계(하트비트로 잰 값, 모르면 0). aborted = 설정이 바뀌어 이 묶음을 그만둘 때 true.
+ *   skewMs = 장비 시계 − Farm365 시계(하트비트로 잰 값). 아직 모르면 null — 그동안은 측정 시각을 바꿔 보내지 않는다.
+ *   needClock = 시계 확인을 기다리며 남겨 둔 줄이 있을 때 한 번 부른다(하트비트를 재촉하려고).
+ *   aborted = 설정이 바뀌어 이 묶음을 그만둘 때 true.
  *   wake = 끝날 때 한 번 부른다 — 가장 먼저 다시 보낼 수 있는 때까지 남은 ms(없으면 null).
  * @returns {Promise<{sent:number, rejected:number, deferred:number, more:number}>} more = 키별 상한 때문에 다음으로 넘긴 줄
  */
 async function flush({
   outbox, mapping, fetchImpl = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), log = () => {},
   gates = new Gates(), health = null, now = () => Date.now(), mono = monotonic, perKey = Infinity,
-  skewMs = () => 0, aborted = () => false, wake = null,
+  skewMs = () => null, aborted = () => false, wake = null, needClock = null,
 }) {
   let wakeIn = null;
   const due = ms => { if (ms > 0 && (wakeIn === null || ms < wakeIn)) wakeIn = ms; };
+  const skewOf = () => { const s = skewMs(); return typeof s === 'number' && Number.isFinite(s) ? s : null; };
+  /** Farm365 시계로 본 지금(시계 차이를 모르면 장비 시계). */
+  const serverNow = () => now() - (skewOf() || 0);
+  // 시설 상태를 분 시계로 뽑는 기기 — 그 줄의 측정 시각은 이 장비 시계로 찍는다.
+  const sampled = new Set((mapping.facility || []).map(c => ((mapping.devices && mapping.devices.get(c.device)) || {}).keyEnv));
+  const slack = AHEAD_SLACK_MS + Math.max(0, (Number(mapping.intervalS) || 60) - 60) * 500;
+  /** 시계가 앞서 있을 때 기록된 줄이면 얼마나 앞섰는지(ms), 아니면 0. */
+  const aheadBy = item => {
+    if (!sampled.has(item.keyEnv)) return 0;
+    const at = Date.parse(item.body && item.body.recorded_at);
+    const by = Math.min(at - now(), at - serverNow());
+    return by > slack ? by : 0;
+  };
   const { batch, held, more } = outbox.takeBatch({
-    perKey, hold: keyEnv => {
+    perKey, rank: item => { const by = aheadBy(item); return by === 0 ? 1 : by <= AHEAD_HOLD_MAX_MS ? 0 : 2; },
+    hold: keyEnv => {
       if (!mapping.keyOf(keyEnv)) return true;
       if (gates.ready(keyEnv, mono())) return false;
       due(gates.waitMs(keyEnv, mono()));
@@ -394,14 +428,10 @@ async function flush({
   const blocked = new Set();   // 이번 묶음에서 막힌 키 — 뒷줄은 순서를 지키려 함께 미룬다
   const adjusted = new Set();
   const ahead = new Set();
+  let asked = false;
+  const restamped = new Map();   // 키 → 마지막으로 바꿔 보낸 시각(같은 시각이 두 번 나가지 않게)
   const stats = { sent: 0, rejected: 0, deferred: held, more };
   const mins = ms => Math.max(1, Math.round(ms / 60_000));
-  // 측정 시각이 Farm365 시계로 아직 지나지 않았으면 남은 시간(ms), 지났으면 0 이하.
-  const earlyBy = item => {
-    const at = Date.parse(item.body && item.body.recorded_at);
-    const skew = Number(skewMs());
-    return Number.isFinite(at) ? at + FRESH_MARGIN_MS - (now() - (Number.isFinite(skew) ? skew : 0)) : 0;
-  };
   const fail = (item, kind, status, message) => {
     blocked.add(item.keyEnv); stats.deferred++;
     // 설정이 바뀐 뒤에 돌아온 옛 묶음의 실패다 — 새 키·새 주소의 쉬는 시간을 건드리지 않는다.
@@ -418,12 +448,19 @@ async function flush({
     if (!outbox.has(item)) continue;   // 기다리는 사이 상한 정리로 버려졌다
     const key = mapping.keyOf(item.keyEnv);
     if (blocked.has(item.keyEnv) || !gates.ready(item.keyEnv, mono())) { stats.deferred++; continue; }
-    const early = earlyBy(item);
-    // 조금 앞선 줄은 그 시각이 될 때까지 기다린다(최대 AHEAD_HOLD_MAX_MS). 그보다 더 앞선 줄은 기다리지 않고 보낸다.
-    if (early > 0 && early <= AHEAD_HOLD_MAX_MS) { blocked.add(item.keyEnv); stats.deferred++; due(early); continue; }
-    if (early > AHEAD_HOLD_MAX_MS && !ahead.has(item.keyEnv)) {
+    const early = aheadBy(item);
+    // 시계를 아직 확인받지 못했다 — 곧 그 시각이 될 줄은 그대로 보내면 Farm365 가 그 시각으로 저장해 새 줄과 겹친다.
+    // 이 줄만 남겨 두고(다른 줄은 막지 않는다) 시계 확인을 재촉한다. 확인이 끝내 안 되면 그 시각이 됐을 때 그대로 나간다.
+    if (early > 0 && early <= AHEAD_HOLD_MAX_MS && skewOf() === null) {
+      stats.deferred++; due(early - slack + 1);
+      if (!asked) { asked = true; if (needClock) { try { needClock(); } catch { /* 재촉 실패는 무시 */ } } }
+      continue;
+    }
+    if (early > 0 && !ahead.has(item.keyEnv)) {
       ahead.add(item.keyEnv);   // 묶음마다 키별로 한 번만 남긴다
-      log(`측정 시각이 Farm365 시계보다 ${mins(early)}분 앞선 줄이 있습니다(${item.keyEnv}) — 장비 시계가 앞서 있을 때 기록된 줄입니다. 기다리지 않고 보내며, Farm365 가 받은 시각으로 저장합니다.`);
+      const text = `측정 시각이 Farm365 시계보다 ${mins(early)}분 앞선 줄이 있습니다(${item.keyEnv}) — 장비 시계가 앞서 있을 때 기록된 줄입니다. 기다리지 않고 보내며, 받은 시각으로 저장됩니다. 엣지 서버의 시각 동기를 확인하세요.`;
+      log(text);
+      if (health) health.noteError(text, item.keyEnv);
     }
     if (lastSent.has(item.keyEnv)) {
       // 단조 시계로 잰다 — 장비 시각이 뒤로 옮겨져도 한 줄에 한 시간씩 서 있지 않는다.
@@ -431,7 +468,18 @@ async function flush({
       if (wait > 0) await sleep(wait);
       if (aborted() || !outbox.has(item)) { n--; lastSent.delete(item.keyEnv); continue; }
     }
-    const body = item.body;
+    let body = item.body;
+    // 시계가 앞서 있을 때 기록된 줄 — Farm365 가 시계를 확인해 줬으면 지금의 Farm365 시각으로 바꿔 보낸다.
+    // 새 줄의 시각(분 정각)과 겹치지 않게 정각은 피하고, 같은 키에서 같은 시각이 두 번 나가지 않게 한다.
+    let moved = false;
+    if (early > 0 && skewOf() !== null) {
+      let at = Math.max(serverNow(), (restamped.get(item.keyEnv) || 0) + 1);
+      if (at % 60_000 === 0) at += 1;
+      restamped.set(item.keyEnv, at);
+      body = { ...item.body, recorded_at: new Date(at).toISOString() };
+      moved = true;
+    }
+    const queued = item.body;
     let res, text = '';
     outbox.sending = item;
     try {
@@ -454,10 +502,11 @@ async function flush({
     const verdict = judge(res.status, text);
     if (verdict.kind === 'sent') {
       // 옛 설정으로 나간 줄이라도 Farm365 가 저장했다고 답했으면 보낸 것이다.
-      outbox.markSent(item, body); stats.sent++;
+      // 시각이 바뀌어 저장된 줄(이쪽에서 바꿨거나 Farm365 가 바꿨다)은 보낸 표시를 남기지 않는다.
+      outbox.markSent(item, moved ? queued : body, { remember: !moved && !verdict.adjusted }); stats.sent++;
       if (!aborted()) gates.ok(item.keyEnv);
       if (health) health.noteSent(item.keyEnv, now());
-      if (verdict.adjusted && !adjusted.has(item.keyEnv)) {
+      if (verdict.adjusted && !adjusted.has(item.keyEnv) && !ahead.has(item.keyEnv)) {
         adjusted.add(item.keyEnv);   // 묶음마다 키별로 한 번만 알린다
         const text = `Farm365 가 측정 시각을 받은 시각으로 바꿔 저장했습니다(${item.keyEnv}) — 측정 시각이 Farm365 시계보다 5분 넘게 앞서 있었습니다(장비 시계가 앞서 있거나, 앞서 있을 때 기록된 줄). 엣지 서버의 시각 동기를 확인하세요.`;
         log(text);
@@ -485,4 +534,4 @@ async function flush({
   return stats;
 }
 
-module.exports = { Outbox, flush, judge, ENDPOINT, LIMITS, MIN_SPACING_MS, FRESH_MARGIN_MS, SERVER_AHEAD_TOLERANCE_MS, AHEAD_HOLD_MAX_MS };
+module.exports = { Outbox, flush, judge, ENDPOINT, LIMITS, MIN_SPACING_MS, SERVER_AHEAD_TOLERANCE_MS, AHEAD_HOLD_MAX_MS, AHEAD_SLACK_MS };

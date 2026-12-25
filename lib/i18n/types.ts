@@ -1270,6 +1270,7 @@ export interface Dict {
     connecting: string
     connect: string
     connectFailed: string
+    alreadyLinked: string
   }
   weather: {
     title: string

@@ -65,6 +65,8 @@ export function PairDeviceDialog({ tank, onSuccess }: { tank: Tank; onSuccess: (
         body: JSON.stringify({ code, tank_id: tank.id, name, ...(pos ?? {}) }),
       })
       const json = await res.json()
+      // 이미 승인한 코드를 다시 넣었다 — 실패가 아니므로 보는 언어로 알려 준다.
+      if (!res.ok && json?.code === "already_linked") throw new Error(t.pairDevice.alreadyLinked)
       if (!res.ok) throw new Error(json?.error || `${t.pairDevice.connectFailed} (${res.status})`)
       setResult({ device_name: json.device_name, tank_name: json.tank_name, serial: json.serial ?? null })
       onSuccess()

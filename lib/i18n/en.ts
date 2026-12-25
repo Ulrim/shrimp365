@@ -1377,6 +1377,7 @@ export const en: Dict = {
     connecting: "Connecting…",
     connect: "Connect",
     connectFailed: "Connection failed",
+    alreadyLinked: "This code is already connected. Check the device in the device list.",
   },
   weather: {
     title: "Weather",

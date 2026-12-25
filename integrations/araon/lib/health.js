@@ -123,7 +123,7 @@ class Health {
         pending: stats.pending, oldest_at: stats.oldest_at, dropped: this.base.dropped + (outbox ? outbox.droppedCount : 0),
         // 이미 보낸 시각에 뒤늦게 온 항목(보내지 못함) — 이번 실행에서 센 수.
         late: outbox ? outbox.lateCount || 0 : 0,
-        // 측정 시각이 Farm365 시계보다 5분 넘게 앞선 줄(수와 그중 가장 이른 시각). 10분 안에 보내거나, 더 앞선 줄은 바로 보낸다.
+        // 측정 시각이 Farm365 시계보다 5분 넘게 앞선 줄(수와 그중 가장 이른 시각). 기다리지 않고 보낸다(새 줄이 먼저 간다).
         ahead: { count: stats.ahead || 0, oldest_at: stats.ahead_oldest_at || null },
       },
       rejected: { count: this.base.rejected + (outbox ? outbox.rejectedCount : 0) },

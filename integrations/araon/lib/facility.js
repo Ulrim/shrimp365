@@ -69,6 +69,21 @@ class FacilitySampler {
     this.state = { messages: 0, ignored: 0, stale: 0, missing: 0 };
   }
 
+  /**
+   * 설정을 다시 읽었을 때 — 앞선 뽑기가 들고 있던 마지막 값을 이어받는다. 시설·코드·장치·항목·배율이 그대로인 코드만
+   * (하나라도 바뀌었으면 그 값은 새 설정의 값이 아니다). 값이 오래됐는지는 뽑을 때 그대로 본다.
+   * @param {FacilitySampler} prev
+   */
+  adopt(prev) {
+    const same = new Set(prev.codes.map(c => JSON.stringify([c.facility, c.code, c.device, c.metric, c.scale])));
+    for (const c of this.codes) {
+      const k = `${c.facility}/${c.code}`;
+      if (same.has(JSON.stringify([c.facility, c.code, c.device, c.metric, c.scale])) && prev.latest.has(k) && !this.latest.has(k)) {
+        this.latest.set(k, prev.latest.get(k));
+      }
+    }
+  }
+
   /** 구독할 토픽 — 설정에 나온 시설만(와일드카드로 남의 시설까지 받지 않는다). */
   topics() {
     return [...this.byFacility.keys()].map(f => `facility/${f}/status`);

@@ -26,6 +26,8 @@ class MockConnector extends EventEmitter {
 }
 
 /** 모의 Farm365 — 코드 발급·승인·상태, 연결 시험, 하트비트. 받은 요청을 모두 적어 둔다. */
+// 0.3.1 의 '버린 코드 알림'(DELETE /api/sensors/pair)은 이 모의에 없다(계약에 없는 200 으로 답해 '알리지 못함'이 된다) —
+// 취소·만료·멈춤 때의 알림과 409(이미 승인됨)는 round3.test.js 의 모의가 계약대로 돌린다.
 function farm365(clock) {
   const f = {
     calls: [], pairings: new Map(), devices: new Map(), beats: [], n: 0,

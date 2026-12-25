@@ -4,13 +4,19 @@
 //  1. 설정 화면에서 「Farm365와 연결」 → 이 서비스가 Farm365 에 코드를 청한다(POST /api/sensors/pair).
 //  2. 화면에는 6자리 코드와 남은 시간만 보낸다. 함께 받은 연결 비밀(pairing_secret)은 이 프로세스의 메모리에만 둔다 —
 //     파일·로그·화면·health.json·진단 묶음 어디에도 남기지 않는다(이 값을 가진 쪽이 기기 키를 받아 갈 수 있다).
-//  3. 농장주가 Farm365(농장·베드 → 베드 카드 → 코드로 기기 연결)에 코드를 넣으면, 5초마다 묻던 이 서비스가
+//  3. 농장주가 Farm365(농장·기기 관리 → 베드 카드 → 코드로 기기 연결)에 코드를 넣으면, 5초마다 묻던 이 서비스가
 //     기기 키를 받아 keys.json 에 쓰고(화면에서 넣은 키와 같은 길), 설정을 다시 읽고, 하트비트를 보내고,
 //     연결 시험으로 어느 농장·베드에 붙었는지 확인해 화면에 알린다.
 //
 // 연결 비밀이 가는 곳은 저장된 farm365_url 의 서버뿐이다: https 만, 주소 넘김(3xx)은 따라가지 않는다. 연결 도중에
 // 주소의 서버가 바뀌면 그 연결은 버린다(받은 키를 다른 서버용으로 저장하지 않는다).
 // 서비스가 다시 시작하면 진행 중이던 연결은 사라진다(비밀을 파일에 두지 않으므로) — 화면에서 새 코드를 받으면 된다.
+//
+// 버린 코드는 Farm365 에도 알린다(DELETE /api/sensors/pair, 0.3.1) — 취소, 만료, 새 코드로 바뀜, 주소 바뀜, 서비스 멈춤.
+// 알리지 않으면 화면에서 사라진 코드를 15분 안에 누가 승인할 수 있고, 그러면 Farm365 가 기기 키를 새로 내어 지금 쓰는
+// 키가 죽는다. 알리지 못해도(통신 끊김) 연결은 그대로 버린다 — 오류로 보지 않고 로그에만 남긴다. Farm365 가 '이미
+// 승인됐다'(409)고 답하면 키가 벌써 바뀐 것이므로 한 번 더 물어 새 키를 받아 저장한다.
+// 서비스가 꺼졌다 켜진 뒤에는 알릴 수 없다(비밀이 메모리에만 있었다) — 멈출 때 알리는 것이 전부다.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -192,7 +198,7 @@ class Pairings {
       expiresMono: sentMono + ttl, endedMono: null, replacing, unreachable: false, message: null, result: null, timer: null, polling: false,
     };
     const prior = this.sessions.get(keyEnv);
-    if (prior) this.end(prior, 'cancelled');
+    if (prior) this.drop(prior, 'cancelled');
     this.sessions.set(keyEnv, session);
     this.log(`코드로 연결(${keyEnv}): 코드를 받았습니다 — Farm365 에서 승인을 기다립니다.`);
     this.schedule(session, this.pollMs);
@@ -212,6 +218,59 @@ class Pairings {
     session.state = state;
     session.message = message;
     session.endedMono = this.mono();
+  }
+  /** 기다리던 연결을 버린다 — 코드가 나중에 승인되지 않게 Farm365 에도 알린다(기다리지 않는다, 실패해도 버린다). */
+  drop(session, state, message = null) {
+    const d = session.state === 'pending' && session.secret
+      ? { keyEnv: session.keyEnv, origin: session.origin, url: session.url, secret: session.secret, replacing: session.replacing } : null;
+    this.end(session, state, message);
+    if (d) session.withdrawn = this.withdraw(d).catch(() => {});
+  }
+
+  /** Farm365 에 '이 코드는 버렸다'고 알린다. 던지지 않는다. */
+  async withdraw(d) {
+    const note = m => this.log(`코드로 연결(${d.keyEnv}): ${maskSecrets(m, [d.secret, ...this.secrets()]).slice(0, 200)}`);
+    let res, text = '';
+    try {
+      // 비밀은 주소가 아니라 본문에 싣는다(오류 문구·중간 장비의 기록에 주소가 남는다).
+      res = await this.fetchImpl(d.url + PAIR_ENDPOINT, {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ pairing_secret: d.secret }), redirect: 'manual', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      text = (await res.text()).slice(0, 4000);
+    } catch (e) {
+      note(`버린 코드를 Farm365 에 알리지 못했습니다(${e && e.message ? e.message : '통신 오류'}) — 그 코드는 15분 뒤 스스로 만료됩니다. 그 전에 Farm365 에 입력하지 마세요.`);
+      return;
+    }
+    let j = null;
+    try { const v = JSON.parse(text); if (v && typeof v === 'object' && !Array.isArray(v)) j = v; } catch { /* JSON 이 아닌 답 */ }
+    const status = j && typeof j.status === 'string' ? j.status : null;
+    if ((res.status === 200 && status === 'cancelled') || (res.status === 404 && status === 'not_found')) return;
+    if (res.status === 409 && status === 'linked') { await this.tooLate(d, note); return; }
+    note(`버린 코드를 Farm365 에 알리지 못했습니다(Farm365 ${res.status}) — 그 코드는 15분 뒤 스스로 만료됩니다. 그 전에 Farm365 에 입력하지 마세요.`);
+  }
+
+  /** 버리려던 코드가 이미 승인돼 있었다 — Farm365 는 기기 키를 벌써 새로 냈다. 한 번 물어 그 키를 받아 저장한다. */
+  async tooLate(d, note) {
+    note('버리려던 코드가 이미 Farm365 에서 승인되어 있었습니다 — 새 기기 키를 받아 저장합니다.');
+    let j = null;
+    try {
+      const res = await this.fetchImpl(`${d.url}${PAIR_ENDPOINT}?secret=${encodeURIComponent(d.secret)}`, {
+        method: 'GET', headers: { Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      const v = JSON.parse((await res.text()).slice(0, 4000));
+      if (res.status === 200 && v && v.status === 'linked') j = v;
+    } catch { j = null; }
+    if (!j) { note('승인된 코드의 기기 키를 받지 못했습니다 — ③에서 「다시 연결」로 새 코드를 받아 주세요.'); return; }
+    const session = {
+      keyEnv: d.keyEnv, origin: d.origin, url: d.url, code: null, secret: d.secret, state: 'pending', expiresAt: null,
+      expiresMono: this.mono(), endedMono: null, replacing: d.replacing, unreachable: false, message: null, result: null, timer: null, polling: false,
+    };
+    // 그 사이 같은 이름으로 새 연결을 시작하지 않았으면 화면에도 결과를 보인다.
+    const now = this.sessions.get(d.keyEnv);
+    if (!this.stopped && (!now || now.state === 'cancelled')) this.sessions.set(d.keyEnv, session);
+    await this.linked(session, j);
+    if (session.state === 'pending') this.end(session, 'failed', session.message);   // 저장하지 못했다 — 비밀을 들고 있지 않는다
   }
 
   /** Farm365 에 승인됐는지 한 번 묻는다. 던지지 않는다. */
@@ -233,7 +292,7 @@ class Pairings {
         if (session.state !== 'pending') return;
         if (!session.unreachable) this.log(`코드로 연결(${session.keyEnv}): Farm365 에 닿지 못하고 있습니다 — 코드는 그대로 두고 계속 확인합니다.`);
         session.unreachable = true;
-        if (last) this.expire(session);
+        if (last) this.expire(session, { tell: true });
         return;
       }
       if (session.state !== 'pending') return;   // 묻는 사이 취소됐다 — 받은 답은 버린다
@@ -241,7 +300,7 @@ class Pairings {
       try { const v = JSON.parse(text); if (v && typeof v === 'object' && !Array.isArray(v)) j = v; } catch { /* JSON 이 아닌 답 */ }
       const status = j && typeof j.status === 'string' ? j.status : null;
       if (res.status === 200 && status === 'linked') { await this.linked(session, j); return; }
-      if (res.status === 200 && status === 'pending') { session.unreachable = false; if (last) this.expire(session); return; }
+      if (res.status === 200 && status === 'pending') { session.unreachable = false; if (last) this.expire(session, { tell: true }); return; }
       if ((res.status === 200 && status === 'expired') || (res.status === 404 && status === 'not_found')) { this.expire(session); return; }
       if (res.status === 200 && status === 'revoked') {
         this.end(session, 'failed', '승인한 뒤에 Farm365 에서 그 기기가 지워졌습니다. 새 코드를 받아 다시 연결해 주세요.');
@@ -253,14 +312,16 @@ class Pairings {
         if (!session.unreachable) this.log(`코드로 연결(${session.keyEnv}): Farm365 ${res.status} — 계속 확인합니다.`);
         session.unreachable = true;
       }
-      if (last) this.expire(session);
+      if (last) this.expire(session, { tell: true });
     } finally {
       session.polling = false;
       this.schedule(session, next);
     }
   }
-  expire(session) {
-    this.end(session, 'expired', '코드가 만료되었습니다. 새 코드를 받아 주세요.');
+  /** tell — 이쪽 시계로 만료시켰다(Farm365 가 만료라고 답한 것이 아니다). Farm365 에도 알려 막판 승인을 막는다. */
+  expire(session, { tell = false } = {}) {
+    const text = '코드가 만료되었습니다. 새 코드를 받아 주세요.';
+    if (tell) this.drop(session, 'expired', text); else this.end(session, 'expired', text);
     this.log(`코드로 연결(${session.keyEnv}): 승인 없이 코드가 만료되었습니다.`);
   }
 
@@ -296,6 +357,7 @@ class Pairings {
       const url = session.url;
       this.end(session, 'paired');   // 여기서 연결 비밀을 버린다
       session.result = { verified: false, active: true, farm_name: null, tank_name: clip(j.tank_name), device_name: clip(j.device_name), account: clip(j.account) };
+      if (this.stopped) return;      // 서비스를 멈추는 중에 받은 키 — 저장만 하고, 다음에 켜질 때 읽는다
       let applied = false;
       try { applied = this.reload('pairing') === true; } catch { applied = false; }
       if (!applied) session.message = '기기 키는 저장했지만 설정이 아직 반영되지 않았습니다. ① 연결 상태의 오류를 확인해 주세요.';
@@ -318,17 +380,17 @@ class Pairings {
   cancel(keyEnv) {
     const s = this.sessions.get(keyEnv);
     if (!s) return false;
-    if (s.state === 'pending') { this.end(s, 'cancelled'); this.log(`코드로 연결(${keyEnv}): 취소했습니다.`); }
+    if (s.state === 'pending') { this.drop(s, 'cancelled'); this.log(`코드로 연결(${keyEnv}): 취소했습니다.`); }
     this.sessions.delete(keyEnv);
     return true;
   }
   /** 기다리는 연결을 모두 버린다(Farm365 주소의 서버가 바뀌었을 때). */
   cancelAll(message) {
-    for (const s of this.sessions.values()) if (s.state === 'pending') this.end(s, 'failed', message);
+    for (const s of this.sessions.values()) if (s.state === 'pending') this.drop(s, 'failed', message);
   }
   stop() {
     this.stopped = true;
-    for (const s of this.sessions.values()) if (s.state === 'pending') this.end(s, 'cancelled');
+    for (const s of this.sessions.values()) if (s.state === 'pending') this.drop(s, 'cancelled');
     this.sessions.clear();
   }
 }

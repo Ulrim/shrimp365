@@ -486,6 +486,22 @@ describe("값이 한 번도 안 온 연동기 — 언제부터 고장으로 알�
     // 서버가 찍은 시각이 있으면 그것이 이긴다(연동기 시계가 틀려도)
     expect(neverSentIsOverdue(NOW, { first_reported_at: ago(MIN), started_at: ago(600 * MIN) })).toBe(false)
   })
+  it("다시 켠 연동기에도 같은 여유를 준다 — 처음 신호와 이번 시작 중 늦은 쪽부터 센다", () => {
+    const first = ago(2 * 24 * 60 * MIN)
+    expect(neverSentIsOverdue(NOW, { first_reported_at: first, started_at: ago(12_000) })).toBe(false)
+    expect(neverSentIsOverdue(NOW, { first_reported_at: first, started_at: ago(30 * MIN + 1) })).toBe(true)
+  })
+  it("시작 시각은 서버가 잰 시계 오차로 바로잡는다 — 앞선 시계가 알림을 막지도, 여유를 없애지도 않는다", () => {
+    const first = ago(2 * 24 * 60 * MIN)
+    // 장비 시계가 1시간 앞섰다: 12초 전에 켰는데 시작 시각은 미래로 찍힌다.
+    const ahead = new Date(NOW - 12_000 + 3_600_000).toISOString()
+    expect(neverSentIsOverdue(NOW, { first_reported_at: first, started_at: ahead, clock_skew_s: 3600 })).toBe(false)
+    // 오차를 모르는데 미래면 시작 시각을 믿지 않고 처음 신호로 센다.
+    expect(neverSentIsOverdue(NOW, { first_reported_at: first, started_at: ahead })).toBe(true)
+    // 1시간 느린 시계: 12초 전에 켰는데 한 시간 전으로 찍힌다.
+    const behind = new Date(NOW - 12_000 - 3_600_000).toISOString()
+    expect(neverSentIsOverdue(NOW, { first_reported_at: first, started_at: behind, clock_skew_s: -3600 })).toBe(false)
+  })
   it("아무 시각도 없으면 알리지 않는다", () => {
     expect(neverSentIsOverdue(NOW, null)).toBe(false)
     expect(neverSentIsOverdue(NOW, {})).toBe(false)
