@@ -14,6 +14,7 @@
 
 import Link from "next/link"
 import { useMemo } from "react"
+import { SUPPORT } from "@/lib/support"
 
 export type NotInvitedReasonStatus = 403 | 409
 
@@ -26,7 +27,8 @@ const BODY_BY_STATUS: Record<NotInvitedReasonStatus, string> = {
 
 /**
  * 문의 경로 해석. 이메일이면 mailto:, https URL 이면 새 탭 링크, 그 외(빈 값·형식 불명)면
- * null 이라 **링크를 렌더하지 않는다** — 깨진 링크를 실서비스에 노출하지 않기 위함이다.
+ * null 이다 — 깨진 링크를 실서비스에 노출하지 않기 위함이다. null 이면 호출하는 쪽이
+ * 공용 문의 이메일(lib/support.ts)로 내려간다.
  */
 function resolveSupportContact(
   raw: string | undefined,
@@ -44,8 +46,12 @@ function resolveSupportContact(
 
 export function NotInvited({ status = 403 }: { status?: NotInvitedReasonStatus }) {
   // NEXT_PUBLIC_* 은 빌드타임 정적 치환이라 반드시 리터럴로 직접 참조해야 한다.
+  // MRV 전용 문의처가 비었거나 형식이 틀리면 공용 문의 이메일로 내려간다 — 초대받지 못한
+  // 사람이 보는 이 화면에서 "문의하기"가 사라지면 다음에 할 일이 없어진다.
   const contact = useMemo(
-    () => resolveSupportContact(process.env.NEXT_PUBLIC_MRV_SUPPORT_CONTACT),
+    () =>
+      resolveSupportContact(process.env.NEXT_PUBLIC_MRV_SUPPORT_CONTACT) ??
+      resolveSupportContact(SUPPORT.email),
     [],
   )
 

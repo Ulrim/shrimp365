@@ -41,6 +41,16 @@ function isMissingTable(err: { code?: string; message?: string } | null): boolea
   return /field_risk_judgements/.test(err.message ?? "") && /(does not exist|not find|schema cache)/i.test(err.message ?? "")
 }
 
+/** `mode` 칸이 아직 없다(field_report.sql 전). insert 는 PostgREST 스키마 캐시 오류 PGRST204,
+ *  그 밖은 Postgres 42703. **isMissingTable 보다 먼저 본다** — PGRST204 의 문구
+ *  ("Could not find the 'mode' column of 'field_risk_judgements' in the schema cache")가 테이블
+ *  없음 판정의 글자 맞추기에도 걸려, 순서가 바뀌면 "테이블이 없다"는 503 으로 새 버린다. */
+function isMissingModeColumn(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false
+  if (err.code === "PGRST204" || err.code === "42703") return true
+  return /'mode' column|column "?mode"?/i.test(err.message ?? "")
+}
+
 export async function POST(req: NextRequest) {
   const key = req.headers.get("X-Device-Key")?.trim()
   if (!key) return NextResponse.json({ error: "X-Device-Key 헤더가 필요합니다." }, { status: 401 })
@@ -71,13 +81,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error, index: parsed.index, field: parsed.field }, { status: parsed.status })
   }
 
-  const rows = parsed.judgements.map((j) => ({ tank_id: device.tank_id, device_id: device.id, ...j }))
+  // mode(운영 모드) 칸은 field_report.sql 이 더한다. 그 SQL 을 아직 안 돌린 DB 에 mode 를 넣으면
+  // 배치가 통째로 실패해 판단이 한 건도 안 올라온다 — 그래서 mode 를 보낸 판단이 없으면 칸을
+  // 아예 싣지 않고(구버전 엣지), 실었다가 "그 칸이 없다"로 실패하면 mode 를 떼고 한 번 더 넣는다.
+  const withoutMode = parsed.judgements.map((j) => {
+    const { mode, ...rest } = j
+    void mode
+    return { tank_id: device.tank_id, device_id: device.id, ...rest }
+  })
+  const hasMode = parsed.judgements.some((j) => j.mode !== null)
+  const rows = hasMode
+    ? parsed.judgements.map((j) => ({ tank_id: device.tank_id, device_id: device.id, ...j }))
+    : withoutMode
   let accepted = 0
   if (rows.length > 0) {
-    const { data, error } = await admin
+    const save = (batch: typeof withoutMode) => admin
       .from("field_risk_judgements")
-      .upsert(rows, { onConflict: "device_id,ts,risk,horizon_h", ignoreDuplicates: true })
+      .upsert(batch, { onConflict: "device_id,ts,risk,horizon_h", ignoreDuplicates: true })
       .select("id")
+    let { data, error } = await save(rows)
+    if (error && hasMode && isMissingModeColumn(error)) {
+      console.warn("[field/judgements] mode 칸이 없습니다 — supabase/migrations/field_report.sql 을 실행하면 운영 모드가 저장됩니다.")
+      ;({ data, error } = await save(withoutMode))
+    }
     if (error) {
       if (isMissingTable(error)) {
         return NextResponse.json(

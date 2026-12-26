@@ -34,6 +34,11 @@ function tooManyAttempts(userId: string): boolean {
   return false
 }
 
+// 오류 응답에는 `error`(한국어 문구)와 `code`(기계가 읽는 키)를 함께 싣는다.
+// 화면(components/sensors/pair-device-dialog.tsx)은 code 로 현재 언어 문구(t.pairErrors)를 고르고,
+// code 를 모르는 옛 클라이언트·장비는 지금처럼 error 문구를 그대로 쓴다 — error 문구는 바꾸지 않는다.
+// code 값은 lib/pair-errors.ts 의 PAIR_ERROR_KEYS 와 짝이다.
+
 export async function POST(req: NextRequest) {
   // 1. 로그인 확인
   const supabase = createServerClient(
@@ -42,11 +47,11 @@ export async function POST(req: NextRequest) {
     { cookies: { getAll: () => req.cookies.getAll(), setAll: () => {} } },
   )
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 })
+  if (!user) return NextResponse.json({ error: "로그인이 필요합니다.", code: "unauthorized" }, { status: 401 })
 
   if (tooManyAttempts(user.id)) {
     return NextResponse.json(
-      { error: "시도가 너무 많습니다. 10분 후 다시 시도하세요." },
+      { error: "시도가 너무 많습니다. 10분 후 다시 시도하세요.", code: "too_many_attempts" },
       { status: 429 },
     )
   }
@@ -56,11 +61,11 @@ export async function POST(req: NextRequest) {
   const tankId = typeof body.tank_id === "string" ? body.tank_id : ""
   const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : ""
 
-  if (code.length !== 6) return NextResponse.json({ error: "6자리 코드를 입력하세요." }, { status: 400 })
-  if (!tankId) return NextResponse.json({ error: "수조를 선택하세요." }, { status: 400 })
+  if (code.length !== 6) return NextResponse.json({ error: "6자리 코드를 입력하세요.", code: "invalid_code" }, { status: 400 })
+  if (!tankId) return NextResponse.json({ error: "수조를 선택하세요.", code: "tank_required" }, { status: 400 })
 
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return NextResponse.json({ error: "SERVICE_ROLE_KEY_NOT_SET" }, { status: 503 })
+    return NextResponse.json({ error: "SERVICE_ROLE_KEY_NOT_SET", code: "server_not_configured" }, { status: 503 })
   }
   const admin = createAdminClient()
 
@@ -75,7 +80,7 @@ export async function POST(req: NextRequest) {
   const farm = tank?.farms as unknown as { user_id?: string } | { user_id?: string }[] | null
   const ownerId = Array.isArray(farm) ? farm[0]?.user_id : farm?.user_id
   if (!tank || ownerId !== user.id) {
-    return NextResponse.json({ error: "수조를 찾을 수 없습니다." }, { status: 404 })
+    return NextResponse.json({ error: "수조를 찾을 수 없습니다.", code: "tank_not_found" }, { status: 404 })
   }
 
   // 3. 아직 승인되지 않은 코드를 찾는다.
@@ -111,10 +116,10 @@ export async function POST(req: NextRequest) {
         tank_name: linkedTank?.name ?? null,
       }, { status: 409 })
     }
-    return NextResponse.json({ error: "코드를 찾을 수 없습니다. 기기 화면의 코드를 다시 확인하세요." }, { status: 404 })
+    return NextResponse.json({ error: "코드를 찾을 수 없습니다. 기기 화면의 코드를 다시 확인하세요.", code: "code_not_found" }, { status: 404 })
   }
   if (new Date(pairing.expires_at).getTime() < Date.now()) {
-    return NextResponse.json({ error: "코드가 만료되었습니다. 기기에서 새 코드를 받아 주세요." }, { status: 410 })
+    return NextResponse.json({ error: "코드가 만료되었습니다. 기기에서 새 코드를 받아 주세요.", code: "code_expired" }, { status: 410 })
   }
 
   // 연결하는 휴대폰의 현재 위치 — 페어링은 현장에서 하므로 이 좌표가 곧
@@ -142,7 +147,7 @@ export async function POST(req: NextRequest) {
 
   if (claimError || !claimed) {
     // 졌다(다른 사람이 승인했거나 장비가 취소했다) — 아직 아무것도 바꾸지 않았으니 되돌릴 것도 없다.
-    return NextResponse.json({ error: "이미 처리된 코드입니다." }, { status: 409 })
+    return NextResponse.json({ error: "이미 처리된 코드입니다.", code: "code_used" }, { status: 409 })
   }
 
   // 차지한 줄을 도로 내놓는다(기기 쪽 작업이 실패했을 때) — 코드는 다시 승인할 수 있고, 장비는 계속 pending 이다.
@@ -164,6 +169,7 @@ export async function POST(req: NextRequest) {
   let deviceError: { message?: string } | null = null
   // 재사용이면 실패해도 지우면 안 된다(이력 보존) — 대신 바꾸기 전 값으로 되돌린다.
   let before: { api_key: unknown; tank_id: unknown; name: unknown; active: unknown } | null = null
+  let located = false          // 이번 연결에서 좌표를 실제로 저장했는가(응답으로 알려 준다)
 
   if (pairing.serial) {
     const { data: existing } = await admin
@@ -199,9 +205,11 @@ export async function POST(req: NextRequest) {
 
       const prior = { api_key: existing.api_key, tank_id: existing.tank_id, name: existing.name, active: existing.active }
       let res = await admin.from("sensor_devices").update(patch).eq("id", existing.id).select("id, name").single()
+      located = patch !== basePatch
       if (res.error && patch !== basePatch
           && /latitude|longitude|located_at|column|schema/i.test(res.error.message || "")) {
         res = await admin.from("sensor_devices").update(basePatch).eq("id", existing.id).select("id, name").single()
+        located = false
       }
       device = res.data
       deviceError = res.error
@@ -224,10 +232,12 @@ export async function POST(req: NextRequest) {
       : baseDevice
 
     let res = await admin.from("sensor_devices").insert(withLocation).select("id, name").single()
+    located = withLocation !== baseDevice
     if (res.error && withLocation !== baseDevice
         && /latitude|longitude|located_at|column|schema/i.test(res.error.message || "")) {
       console.warn("[sensors/pair/claim] 위치 컬럼 없음 — 좌표 없이 등록(마이그레이션 필요)")
       res = await admin.from("sensor_devices").insert(baseDevice).select("id, name").single()
+      located = false
     }
     device = res.data
     deviceError = res.error
@@ -237,7 +247,7 @@ export async function POST(req: NextRequest) {
     // 키는 바뀌지 않았다 — 차지한 줄만 내놓으면 처음 상태다.
     console.error("[sensors/pair/claim] device insert", deviceError?.message)
     await releaseClaim()
-    return NextResponse.json({ error: "기기 등록에 실패했습니다." }, { status: 500 })
+    return NextResponse.json({ error: "기기 등록에 실패했습니다.", code: "register_failed" }, { status: 500 })
   }
 
   // 6. 승인을 마무리한다 — 줄에 기기를 적는 순간부터 장비가 GET 으로 키를 받아 간다.
@@ -259,7 +269,7 @@ export async function POST(req: NextRequest) {
     if (before) await admin.from("sensor_devices").update(before).eq("id", deviceId)
     else await admin.from("sensor_devices").delete().eq("id", deviceId)
     await releaseClaim()
-    return NextResponse.json({ error: "기기 등록에 실패했습니다." }, { status: 500 })
+    return NextResponse.json({ error: "기기 등록에 실패했습니다.", code: "register_failed" }, { status: 500 })
   }
 
   return NextResponse.json({
@@ -268,5 +278,8 @@ export async function POST(req: NextRequest) {
     device_name: device.name,
     tank_name: tank.name,
     serial: pairing.serial,
+    // 이번 연결에서 장비 좌표를 **실제로 저장했는가**. 좌표가 안 왔거나, 위치 칸이 없는 DB 라
+    // 좌표를 빼고 저장했으면 false — 화면이 "위치가 기록되었습니다"를 사실대로 말하게 한다.
+    located,
   })
 }

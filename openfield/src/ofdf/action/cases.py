@@ -44,6 +44,22 @@ def _parse(stamp: Any) -> datetime.datetime | None:
     return parsed.replace(tzinfo=None)
 
 
+def _quiet_hours(end: datetime.datetime, moment: datetime.datetime) -> int:
+    """두 위험 판단 사이에 **위험이 없던 시간 칸**의 수.
+
+    :func:`ofdf.labels.risk.event_ids` 는 시간 단위 자료에서 조용한 칸을 세어
+    ``quiet > gap_hours`` 일 때 새 이벤트로 가른다. 이력은 5분 단위라 시각 차를
+    그대로 기준과 견주면 한 시간이 어긋난다(00시와 13시의 서리 주의 — 평가는
+    조용한 칸 12개라 한 이벤트, 시각 차 13시간 > 12시간으로 재면 두 사례).
+    그래서 두 시각을 시간 칸으로 내린 뒤 그 사이의 칸을 센다. Farm365 웹의
+    [위험 사례](``components/agri/openfield/field-cases.ts`` 의 ``gap + 1시간``)와
+    같은 식이다 — 화면·웹·성능평가서의 사례 수가 한 규칙에서 나온다.
+    """
+    floor = lambda t: t.replace(minute=0, second=0, microsecond=0)   # noqa: E731
+    hours = int((floor(moment) - floor(end)).total_seconds() // 3600)
+    return max(0, hours - 1)
+
+
 def _iso(moment: datetime.datetime | None) -> str | None:
     return moment.isoformat(timespec="minutes") if moment else None
 
@@ -86,9 +102,9 @@ class _CaseBuilder:
             if level < 1 or not kind or (self.risk and kind != self.risk):
                 continue
 
-            gap = datetime.timedelta(hours=EVENT_GAP_HOURS.get(kind, DEFAULT_GAP_HOURS))
+            gap = EVENT_GAP_HOURS.get(kind, DEFAULT_GAP_HOURS)
             case = self.open.get(kind)
-            if case is not None and moment - case["_end"] > gap:
+            if case is not None and _quiet_hours(case["_end"], moment) > gap:
                 self.done.append(case)
                 case = None
             if case is None:

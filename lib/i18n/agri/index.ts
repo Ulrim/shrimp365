@@ -20,6 +20,9 @@ import { agriSensorImport, type AgriSensorImportDict } from "./sensor-import"
 import { agriDli, type AgriDliDict } from "./dli"
 import { agriIntegration, type AgriIntegrationDict } from "./integration"
 import { agriSupport, type AgriSupportDict } from "./support"
+import { agriAdvisor, type AgriAdvisorDict } from "./advisor"
+import { agriPairGuide, type AgriPairGuideDict } from "./pair-guide"
+import { agriGeo, type AgriGeoDict } from "./geo"
 
 export interface AgriDict {
   common: AgriCommonDict
@@ -44,6 +47,12 @@ export interface AgriDict {
   integration: AgriIntegrationDict
   /** A/S 요청 — lib/support.ts */
   support: AgriSupportDict
+  /** AI 어드바이저 화면·AI 이상감지 카드 */
+  advisor: AgriAdvisorDict
+  /** 가입 직후 기기 연결 안내(등록 완료 화면·빈 홈/모니터링·베드 고르기) */
+  pairGuide: AgriPairGuideDict
+  /** 휴대폰 위치 — 연결 결과의 위치 기록 여부·[위치 기록]·"현재 위치로" 실패 사유 */
+  geo: AgriGeoDict
 }
 
 export function agriDict(locale: Locale): AgriDict {
@@ -63,5 +72,8 @@ export function agriDict(locale: Locale): AgriDict {
     dli: agriDli[locale],
     integration: agriIntegration[locale],
     support: agriSupport[locale],
+    advisor: agriAdvisor[locale],
+    pairGuide: agriPairGuide[locale],
+    geo: agriGeo[locale],
   }
 }

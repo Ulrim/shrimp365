@@ -1,0 +1,563 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>상용화 점검표 — Shrimp365 · Farm365 · MRV · AquaPilot</title><style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#14181f;--mut:#5b6472;--line:#e2e6ec;--p0:#b42318;--p0bg:#fef3f2;--p1:#b54708;--p1bg:#fffaeb;--p2:#475467;--p2bg:#f2f4f7;--ok:#067647;--acc:#1e40af}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1117;--card:#161b24;--fg:#e8ecf2;--mut:#9aa4b2;--line:#273041;--p0:#f97066;--p0bg:#2a1512;--p1:#fdb022;--p1bg:#2a1f0c;--p2:#b2bccb;--p2bg:#1d2430;--ok:#47cd89;--acc:#84a9ff}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.grade,h2{scroll-margin-top:120px}
+main{max-width:920px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:26px;line-height:1.3;margin:8px 0 4px;letter-spacing:-.01em}
+.sub{color:var(--mut);margin:0 0 20px}
+.lead{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:0 0 16px}
+.lead p{margin:0 0 8px}.lead p:last-child{margin:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}
+.stat{border-radius:14px;padding:14px 16px;border:1px solid var(--line);background:var(--card);text-decoration:none;color:inherit;display:block}
+.stat b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mut)}
+.stat.P0 b{color:var(--p0)}.stat.P1 b{color:var(--p1)}.stat.P2 b{color:var(--p2)}
+.prog{font-size:13px;color:var(--mut);margin-top:6px;font-variant-numeric:tabular-nums}
+h2{font-size:20px;margin:36px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h2 small{font-size:14px;font-weight:500;color:var(--mut)}
+h3{font-size:15px;margin:22px 0 8px;color:var(--mut);font-weight:600}
+.tag{font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px}
+.tag.P0{color:var(--p0);background:var(--p0bg)}.tag.P1{color:var(--p1);background:var(--p1bg)}.tag.P2{color:var(--p2);background:var(--p2bg)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}th{font-size:13px;color:var(--mut);font-weight:600}
+.tw{overflow-x:auto;border-radius:14px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.item{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.item.done{opacity:.55}.item.done h4{text-decoration:line-through}
+.chk{flex:none;position:relative;width:28px;height:28px;margin-top:2px;cursor:pointer}
+.chk input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.box{display:block;width:26px;height:26px;border:2px solid var(--line);border-radius:8px;background:var(--bg)}
+.chk input:checked+.box{background:var(--ok);border-color:var(--ok);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");background-size:18px;background-position:center;background-repeat:no-repeat}
+.chk input:focus-visible+.box{outline:2px solid var(--acc);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.body{min-width:0;flex:1}
+h4{margin:0 0 4px;font-size:16.5px;line-height:1.4}
+.num{font-size:12px;font-weight:700;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-right:8px;vertical-align:2px;font-variant-numeric:tabular-nums}
+.what{margin:0 0 6px}.todo{margin:0 0 8px;color:var(--fg)}.todo b{color:var(--ok);margin-right:4px}
+.meta{margin:0;display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12.5px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.chip.fixed{color:var(--ok);border-color:var(--ok);font-weight:700;white-space:normal;max-width:100%}
+.chip.prod{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 35%,transparent)}
+details{margin-top:6px;font-size:13px;color:var(--mut)}summary{cursor:pointer;width:max-content}
+code{display:block;margin-top:4px;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;word-break:break-all;color:var(--mut)}
+.bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);padding:10px 0;margin:18px 0 0;display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line)}
+.bar button{font:inherit;font-size:14px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.bar .sep{flex-basis:100%;height:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.note b{display:block;margin-bottom:2px}.note p{margin:0;color:var(--mut);font-size:15px}
+.steps{counter-reset:s;display:grid;gap:8px}
+.steps li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px 12px 52px;position:relative}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:14px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--fg);color:var(--bg);font-weight:700;font-size:14px;display:grid;place-items:center}
+.steps b{display:block}.steps span{color:var(--mut);font-size:15px}
+.plain li{background:none;border:0;padding:0 0 0 18px;position:relative;color:var(--mut)}
+.plain li::before{content:"·";position:absolute;left:4px}
+.plain{gap:4px}
+footer{margin-top:40px;color:var(--mut);font-size:13px}
+.hide{display:none!important}
+@media (max-width:640px){h1{font-size:22px}.stats{gap:8px}.stat{padding:12px}.stat b{font-size:24px}.two{grid-template-columns:1fr}.item{padding:12px}}
+@media print{.bar{display:none}.item{break-inside:avoid}body{background:#fff}details{display:none}}
+</style></head><body><main>
+<h1>상용화 점검표</h1>
+<p class="sub">Shrimp365 · Farm365 · 탄소 MRV · AMP AquaPilot — 2026-12-21 저장소 기준, 사용자 편의성 점검 포함</p>
+
+<div class="lead">
+<p><b>아직 상용화 단계는 아닙니다.</b> 기능 개발은 대부분 끝났지만, 고객이 설명해 줄 사람 없이 <b>혼자 설치하고 시작하기는 어렵습니다.</b></p>
+<p>가입부터 첫 측정값을 보기까지 웹은 약 13개 화면·입력 9칸, 장비 설치는 13단계에 PC로 명령 16줄이 필요합니다. 가입을 마쳐도 “장비를 연결하라”는 안내가 없고, 센서가 멈춰도 알려 주지 않습니다.</p>
+<p><b>12-22 갱신</b> — 작은 개선 묶음과 “혼자 시작하기” 묶음(장비 연결 안내·센서 끊김·외국어 문구)을 고쳐 올렸습니다(초록 표시: 고침 9건, 일부·조건부 4건). 장비 수정분은 1.11.3이며 서명·배포가 남았습니다.</p>
+<p>아래 항목은 완료할 때마다 체크할 수 있고, 체크는 이 브라우저에 저장됩니다.</p>
+</div>
+
+<div class="stats">
+<a class="stat P0" href="#P0"><b>19</b><span>판매 전 필수</span><div class="prog" id="prog-P0"></div></a>
+<a class="stat P1" href="#P1"><b>27</b><span>첫 고객 받기 전</span><div class="prog" id="prog-P1"></div></a>
+<a class="stat P2" href="#P2"><b>7</b><span>이후</span><div class="prog" id="prog-P2"></div></a>
+</div>
+
+<h2>제품별 지금 상태</h2>
+<div class="tw"><table><thead><tr><th>제품</th><th>지금</th><th>상용화까지 가장 큰 것</th></tr></thead><tbody>
+<tr><td><b>Shrimp365 양식장</b></td><td>가장 많이 진행. 무안 현장 운영 중.</td><td>혼자 시작하기(장비 연결 안내), 센서 끊김 알림, 외국어 문구</td></tr><tr><td><b>Farm365 스마트팜</b></td><td>화면·기능 완성.</td><td>첫 화면이 새우 양식 문구, 실제 로그인 확인</td></tr><tr><td><b>장비(라즈베리파이)</b></td><td>코드 1.11.1, 배포는 1.9.4까지.</td><td>서명·배포, 서명키 교체, 키보드 없는 첫 설정, 고객센터 표시</td></tr><tr><td><b>탄소 MRV</b></td><td>코드·데모 있음. 파일럿 규모 설계.</td><td>고객 개통·초대 화면, 입력 수정, 검증기관 접근, 배출계수 원문 대조</td></tr><tr><td><b>AMP AquaPilot</b></td><td>장비 화면·설치본 완성.</td><td>에이엠피 로고·상표·고객센터 자료, 최신 꾸러미 배포</td></tr>
+</tbody></table></div>
+
+<h2>권하는 순서</h2>
+<ol class="steps" style="list-style:none;margin:0;padding:0">
+<li><b>사람이 정하고 확인할 것부터</b><span>요금·판매 모델(A4), 사업자 정보(A5), 판매 요건(A6), 서명·배포(A1·A2), DB 확인(A3), 배출계수 원문(D4), 에이엠피 자료(A7). 개발과 따로 바로 시작할 수 있습니다.</span></li>
+<li><b>작게 고쳐 크게 좋아지는 것</b><span>더보기 메뉴 넘침(B6), 비밀번호 안내(B3), 언어 선택(B4), 문의 표시(B7), 장비 화면 오류 2건(F1·F2), 설치 문서(F7), 기기 삭제 확인(E5). 모두 작업량 “소”입니다.</span></li>
+<li><b>혼자 시작할 수 있게</b><span>장비 연결 안내(B1), 센서 끊김 알림(C1), 외국어 문구(B5).</span></li>
+<li><b>판매 방식에 따라</b><span>직접 설치해 주지 않고 상자째 판다면 출고용 SD 이미지와 첫 켜기 안내(B2). MRV를 팔 계획이면 개통·초대·입력 수정·검증기관 접근(D1~D3).</span></li>
+</ol>
+
+<div class="bar" role="group" aria-label="보기 필터">
+<button type="button" data-fp="전체" aria-pressed="true">전체</button>
+<button type="button" data-fp="웹" aria-pressed="false">웹</button><button type="button" data-fp="장비" aria-pressed="false">장비</button><button type="button" data-fp="MRV" aria-pressed="false">MRV</button><button type="button" data-fp="AquaPilot" aria-pressed="false">AquaPilot</button>
+<button type="button" id="hideDone" aria-pressed="false">완료한 것 숨기기</button>
+</div>
+
+<section class="grade" id="P0"><h2><span class="tag P0">P0</span>판매 전 필수 <small>19건</small></h2><div class="grp"><h3>사업·법무·보안</h3><ul><li class="item" data-fixed="" data-g="P0" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="A1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">A1</span>업데이트 서명키 교체</h4>
+<p class="what">저장소를 공개로 바꾸면서 장비 원격 업데이트용 서명키가 노출됐고, 아직 교체하지 않았습니다. 저장소나 배포 서버가 한 번 뚫리면 현장 장비에 가짜 업데이트가 나가는 것을 막을 장치가 없습니다.</p>
+<p class="todo"><b>할 일</b> 새 키를 만들어 교체 업데이트를 한 번 내보냅니다. 절차는 문서에 정리돼 있습니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip">작업량 중</span><span class="chip">사람+개발</span></p>
+<details><summary>근거</summary><code>docs/SIGNING_KEY_ROTATION.md</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="장비 AquaPilot">
+<label class="chk"><input type="checkbox" data-id="A2"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">A2</span>최신 장비 프로그램(1.11.1) 서명·배포</h4>
+<p class="what">지금 설치 안내대로 받으면 1.9.4가 깔립니다. 에이엠피 화면, 탄소 MRV 모드, 관수 밸브 화면이 들어 있지 않아 설정을 바꿔도 예전 화면이 뜹니다. 원격 업데이트 기준 버전은 1.8.0에 머물러 있습니다.</p>
+<p class="todo"><b>할 일</b> 서명키가 있는 PC에서 1.11.1 꾸러미를 만들어 올리고 배포 목록을 갱신합니다. 소스 버전과 배포 버전이 다르면 릴리스를 막는 검사를 추가합니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip prod">AquaPilot</span><span class="chip">작업량 소</span><span class="chip">사람</span></p>
+<details><summary>근거</summary><code>public/updates/manifest.json · raspberry-pi/shrimp365_sensor.py:126</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="A3"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">A3</span>운영 DB에 SQL이 모두 적용됐는지 확인</h4>
+<p class="what">그동안 안내한 SQL(계정 모드, 주소 위치, 수질 기록 출처, 노지 재해위험, MRV 스키마·배출계수)이 운영 DB에 들어갔는지 저장소로는 알 수 없습니다. 빠진 것이 있으면 해당 기능이 조용히 빈 화면이 됩니다.</p>
+<p class="todo"><b>할 일</b> Supabase에서 표·칸 존재 여부를 한 번에 확인하는 점검 쿼리를 돌립니다(필요하면 만들어 드립니다).</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 소</span><span class="chip">사람</span></p>
+<details><summary>근거</summary><code>supabase/migrations/*.sql</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="웹 MRV">
+<label class="chk"><input type="checkbox" data-id="A4"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">A4</span>요금·판매 모델을 한 가지로 정리</h4>
+<p class="what">요금 페이지와 약관은 “모든 기능 영원히 무료”인데 탄소 MRV는 “PRO 이상 요금제”로 잠겨 있고, 가격이나 신청 방법은 어디에도 없습니다. 장비를 어디서 얼마에 사는지도 없습니다. MRV에서는 고객이 버튼 한 번으로 최상위 요금제로 바꿀 수 있습니다(결제 확인 없음).</p>
+<p class="todo"><b>할 일</b> 무엇을 팔고 무엇이 무료인지 정한 뒤 요금 페이지·약관·화면 문구를 맞춥니다. MRV 요금제 변경은 운영자만 할 수 있게 옮깁니다.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip prod">MRV</span><span class="chip">작업량 중</span><span class="chip">사람+개발</span></p>
+<details><summary>근거</summary><code>app/pricing · components/legal/terms-body.tsx · app/mrv/(app)/onboarding/page.tsx:297 · lib/plans.ts</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="웹 MRV">
+<label class="chk"><input type="checkbox" data-id="A5"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">A5</span>약관·개인정보처리방침에 사업자 정보 넣기</h4>
+<p class="what">대표자, 사업자등록번호, 주소, 전화가 없고 개인정보 보호책임자가 실명 없이 “담당자”입니다. 탄소 MRV(유료·기업 대상)는 다루지 않고, 외부 처리 업체 목록에 오류 수집·통계·메일 발송·소셜 로그인 업체가 빠져 있습니다.</p>
+<p class="todo"><b>할 일</b> 사업자 정보와 책임자를 적고 MRV 조항을 추가합니다. 법적 요건 충족 여부는 법무 확인이 필요합니다.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip prod">MRV</span><span class="chip">작업량 소</span><span class="chip">사람+법무</span></p>
+<details><summary>근거</summary><code>components/legal/terms-body.tsx:88 · privacy-body.tsx:84</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="A6"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">A6</span>하드웨어 판매 요건 확인</h4>
+<p class="what">전파·전기 인증과 보증 기준은 저장소에 근거가 없어 상태를 알 수 없습니다. A/S 절차와 고객지원 체계는 Farm365(아라온실 연동) 쪽에 생겼습니다 — A/S 대응 절차서, 농가의 A/S 요청 화면(/farm365/support), 운영자 지원 화면(/admin/support). 새우 양식 장비에는 아직 없습니다.</p>
+<p class="todo"><b>할 일</b> 판매 형태(완제품/설치 용역)에 맞는 인증·보증 요건을 확인합니다.</p>
+<p class="meta"><span class="chip fixed">일부 고침 — A/S 절차·지원 화면은 Farm365에만, 인증·보증은 확인 필요</span><span class="chip prod">장비</span><span class="chip">작업량 확인 필요</span><span class="chip">사람</span></p>
+<details><summary>근거</summary><code>docs/araon-AS-대응-절차서.md · lib/support.ts · app/(dashboard)/farm365/support · 인증·보증은 저장소에 자료 없음</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="AquaPilot">
+<label class="chk"><input type="checkbox" data-id="A7"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">A7</span>에이엠피 자료 받아 반영</h4>
+<p class="what">로고와 색이 임시 시안입니다. 고객센터 번호·앱 이름·접속 주소가 비어 있으면 [기기 연결] 화면에 “어디에 접속하라”는 줄이 아예 나오지 않고, 안내 단계 문구도 실제 웹 메뉴 이름과 다릅니다.</p>
+<p class="todo"><b>할 일</b> 로고·색·제품명 상표·고객센터·접속 주소를 받아 넣습니다. 납품 전 이 값이 비어 있으면 점검에서 걸리게 하고, 안내 단계를 실제 메뉴 이름으로 고칩니다.</p>
+<p class="meta"><span class="chip fixed">일부 고침 — 에이엠피 자료를 받으면 끝</span><span class="chip prod">AquaPilot</span><span class="chip">작업량 소</span><span class="chip">사람+개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/webui_amp.py:759 · docs/amp/INSTALL-AMP.md</code></details>
+</div></li></ul></div><div class="grp"><h3>고객이 혼자 시작하기</h3><ul><li class="item" data-fixed="1" data-g="P0" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="B1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">B1</span>가입 직후 “장비 연결” 안내</h4>
+<p class="what">가입과 농장 등록을 마쳐도 장비를 연결하라는 안내가 어디에도 없습니다. 실제 길은 더보기 → 양식장·수조 → 수조 카드 아래의 높이 16px짜리 “기기 연동” 줄을 눌러 펼쳐야 나옵니다. 같은 기능의 이름도 세 곳이 다릅니다(장비 화면 “센서 기기”, 웹 “기기 연동”, 도움말 “장치 등록”).</p>
+<p class="todo"><b>할 일</b> 농장 등록 완료 화면과 빈 홈·대시보드에 “기기 연결(6자리 코드)” 큰 버튼을 두고, 세 곳의 이름을 하나로 맞춥니다.</p>
+<p class="meta"><span class="chip fixed">고침</span><span class="chip prod">웹</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/onboarding/page.tsx:710 · components/farms/farms-view.tsx:963 · raspberry-pi/webui.py:911</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="B2"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">B2</span>키보드 없이 첫 설정 끝내기</h4>
+<p class="what">지금은 PC와 원격 접속(SSH)으로 명령 16줄을 쳐야 장비 화면이 뜹니다. 상자 개봉부터 웹에 값이 뜨기까지 13단계이고, 리눅스를 모르는 설치 기사는 1.5~2시간이 걸릴 것으로 봅니다(추정). 화면 터치로 되는 것은 그 뒤부터입니다.</p>
+<p class="todo"><b>할 일</b> 설치가 끝난 상태의 출고용 SD 카드 이미지와, 처음 켰을 때 뜨는 안내(언어 → Wi‑Fi → 센서 자동 배치 → 기기 연결)를 만듭니다. ※ 우리가 직접 설치해 주는 판매 방식이면 “첫 고객 전”으로 내려도 됩니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip">작업량 대</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/INSTALL.md:18-128, 330-376</code></details>
+</div></li><li class="item" data-fixed="1" data-g="P0" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="B3"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">B3</span>가입 화면 비밀번호 안내와 약관 동의</h4>
+<p class="what">비밀번호 칸은 “6자 이상”이라 안내하는데 8자 미만이면 거절합니다. 재설정 화면은 또 6자를 받습니다. 가입 폼에 약관·개인정보 동의나 링크가 없습니다.</p>
+<p class="todo"><b>할 일</b> 길이 기준을 한 값으로 통일하고 안내 문구를 맞춥니다. 약관 동의 한 줄과 링크를 넣습니다(법무 확인).</p>
+<p class="meta"><span class="chip fixed">고침</span><span class="chip prod">웹</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/signup/page.tsx:38 · app/reset-password/page.tsx:36</code></details>
+</div></li><li class="item" data-fixed="1" data-g="P0" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="B4"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">B4</span>휴대폰에서 언어 바꾸기</h4>
+<p class="what">한국에서 접속하면 휴대폰 언어와 상관없이 한국어로 고정됩니다. 로그인·가입 화면에 언어 선택이 없고, 로그인 뒤에는 PC 화면 옆 메뉴에만 있어 휴대폰에서는 바꿀 곳이 없습니다.</p>
+<p class="todo"><b>할 일</b> 로그인·가입 화면 위쪽과 더보기 메뉴·설정에 언어 선택을 넣습니다. 휴대폰 언어가 베트남어·인도네시아어면 그 언어를 우선합니다.</p>
+<p class="meta"><span class="chip fixed">고침</span><span class="chip prod">웹</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>middleware.ts:38 · components/layout/sidebar.tsx:204</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="B5"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">B5</span>외국인 작업자가 쓰는 화면의 한국어 고정 문구</h4>
+<p class="what">베트남어로 바꿔도 양식 일지 항목(사료 종류, 급이량, 소독 여부 등)과 수질 기록의 힌트가 한국어입니다. 알림과 푸시 문구는 서버가 한국어로 만들어 저장합니다. 로그인·기기 연결 오류도 한국어입니다.</p>
+<p class="todo"><b>할 일</b> 기록 화면 문구를 번역 사전으로 옮기고, 알림은 내용을 코드와 값으로 저장해 볼 때 번역합니다.</p>
+<p class="meta"><span class="chip fixed">일부 고침 — 푸시 문구와 개체수(카메라)·보고서 화면은 한국어로 남음</span><span class="chip prod">웹</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/record/journal-record-view.tsx:107 · lib/thresholds.ts:165 · app/api/sensors/pair/claim/route.ts:88</code></details>
+</div></li><li class="item" data-fixed="1" data-g="P0" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="B6"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">B6</span>작은 휴대폰에서 더보기 메뉴가 화면 밖으로 나감</h4>
+<p class="what">더보기 메뉴가 화면보다 길고 스크롤이 안 됩니다. 화면이 작은 휴대폰(360×640)에서는 양식장↔스마트팜 전환 스위치와 “수질 모니터링”이 화면 밖으로 나가 누를 수 없습니다.</p>
+<p class="todo"><b>할 일</b> 메뉴 높이를 화면의 85%로 제한하고 안에서 스크롤되게 합니다.</p>
+<p class="meta"><span class="chip fixed">고침</span><span class="chip prod">웹</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/layout/bottom-nav.tsx:168</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="웹 장비 MRV">
+<label class="chk"><input type="checkbox" data-id="B7"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">B7</span>문의·고객센터가 보이게</h4>
+<p class="what">문의 창구가 이메일 하나뿐이고 설정 → 정보 탭과 약관 맨 아래에만 있습니다. (Farm365에는 A/S 요청 화면 /farm365/support 가 따로 생겼습니다 — 새우 양식 쪽은 그대로입니다.) 기본 장비 화면에는 고객센터·도움말·일련번호가 없어 전화 지원 때 어느 기기인지 특정할 수 없습니다. MRV에서는 초대받지 않은 사람이 보는 화면의 “문의하기” 버튼이 설정이 비면 사라집니다.</p>
+<p class="todo"><b>할 일</b> 전화·카카오 채널을 정해 도움말 맨 위·오류 화면·장비 [연결 정보]에 넣습니다. 에이엠피판의 [기기 정보] 화면(일련번호·버전·네트워크·고객센터)을 기본 장비에도 넣습니다.</p>
+<p class="meta"><span class="chip fixed">일부 고침 — 전화·카카오 채널을 정하면 끝</span><span class="chip prod">웹</span><span class="chip prod">장비</span><span class="chip prod">MRV</span><span class="chip">작업량 소</span><span class="chip">사람+개발</span></p>
+<details><summary>근거</summary><code>components/layout/settings-panel.tsx:478 · raspberry-pi/webui.py:3067 · components/mrv/not-invited.tsx:48</code></details>
+</div></li></ul></div><div class="grp"><h3>매일 쓰기</h3><ul><li class="item" data-fixed="" data-g="P0" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="C1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">C1</span>센서가 멈췄을 때 알려 주기</h4>
+<p class="what">센서가 멈춰도 알림이나 푸시가 없습니다. 양식장 대시보드의 수온·용존산소·pH 값은 측정 시각 없이 초록색으로 남아, 몇 시간 전 값을 지금 값으로 읽게 됩니다. 방금 만든 데이터 없는 수조도 홈에 “정상”으로 뜹니다.</p>
+<p class="todo"><b>할 일</b> 값 옆에 “N분 전”을 넣고 일정 시간이 지나면 회색 “수신 끊김”과 푸시를 보냅니다. 데이터가 없는 수조는 “측정 전”으로 따로 표시합니다.</p>
+<p class="meta"><span class="chip fixed">고침 — 알림·푸시는 CRON_SECRET 설정과 SQL 실행 뒤 켜짐</span><span class="chip prod">웹</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/dashboard/dashboard-view.tsx:339 · vercel.json</code></details>
+</div></li></ul></div><div class="grp"><h3>탄소 MRV</h3><ul><li class="item" data-fixed="" data-g="P0" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="D1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">D1</span>고객 개통과 구성원 초대 화면</h4>
+<p class="what">새 고객을 개통하려면 지금은 DB에 직접 넣어야 합니다. 고객사 책임자가 현장 운영자·컨설턴트·검증기관을 초대할 화면도 없습니다(기능은 서버에만 있음).</p>
+<p class="todo"><b>할 일</b> MRV 설정에 “구성원”(초대·역할·목록), 관리자 콘솔에 “MRV 조직”(개통·요금제·초대)을 만듭니다.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 중~대</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>docs/mrv-platform.md:585 · app/api/mrv/organizations/[orgId]/users/route.ts</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="D2"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">D2</span>검증기관 담당자가 리포트를 열 수 있게</h4>
+<p class="what">리포트 메일에는 링크만 옵니다. 열면 로그인 화면이 나오고, 로그인하면 새우 양식 홈으로 떨어집니다. 초대가 없으면 “이용 신청이 필요합니다”에서 끝납니다.</p>
+<p class="todo"><b>할 일</b> 로그인 뒤 원래 주소로 돌아가게 하고, 검증기관용 읽기 전용 공유 링크(만료 있음)나 PDF 첨부를 넣습니다.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>lib/mrv/report-jobs.ts:137 · app/login/page.tsx:36 · middleware.ts:166</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="D3"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">D3</span>잘못 넣은 입력 고치기</h4>
+<p class="what">전력·급이·폐사·입식 수를 잘못 넣으면 고칠 방법이 없습니다(생산량만 정정 가능). 같은 계측기·시각으로 다시 넣으면 중복으로 무시됩니다. 최근에 넣은 값 목록도 없습니다.</p>
+<p class="todo"><b>할 일</b> 생산량처럼 “무효 처리 후 다시 입력(기록 남김)”을 모든 항목에 넣고, 최근 입력 목록을 추가합니다.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 중~대</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/mrv/(app)/input/page.tsx:515, 892 · components/mrv/csv-upload.tsx:140</code></details>
+</div></li><li class="item" data-fixed="" data-g="P0" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="D4"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">D4</span>전력 배출계수를 공표 원문과 대조</h4>
+<p class="what">적용한 값(2023년도분 0.4173 tCO2eq/MWh)은 보도자료와 여러 언론으로 교차 확인한 것이고, 공표 원문을 열어 확인한 것이 아닙니다. 상용 증빙에 쓰기 전 확인이 필요합니다.</p>
+<p class="todo"><b>할 일</b> 원문 1건으로 수치·기준(CO2e)·연도·공표일을 확인하고 문서명과 주소를 설정에 적습니다. 매년 12월 새 계수 공표를 운영 일정에 넣습니다.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 소</span><span class="chip">사람</span></p>
+<details><summary>근거</summary><code>docs/mrv-platform.md:528-545</code></details>
+</div></li></ul></div></section><section class="grade" id="P1"><h2><span class="tag P1">P1</span>첫 고객 받기 전 <small>27건</small></h2><div class="grp"><h3>고객이 혼자 시작하기</h3><ul><li class="item" data-fixed="" data-g="P1" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="E1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">E1</span>이메일 인증 링크가 실패했을 때 안내</h4>
+<p class="what">인증 링크를 다른 브라우저에서 열어 실패하면 아무 말 없이 로그인 화면으로 갑니다. 인증 안내 화면에는 베트남어로 봐도 한국어가 섞여 있습니다.</p>
+<p class="todo"><b>할 일</b> 로그인 화면에 “인증됐습니다” 또는 “링크 만료, 다시 보내기”를 띄웁니다.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/auth/callback/route.ts:54 · app/(auth)/verify-email/page.tsx:71</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="E2"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">E2</span>농장 등록 화면 다듬기</h4>
+<p class="what">빈 채로 다음을 누르면 오류가 “양식장 이름” 한 단어뿐입니다. 가입 때 쓴 이름을 대표자 이름으로 또 씁니다. 단위가 “용량 (m³) (m³)”처럼 겹칩니다. 저장이 중간에 실패한 뒤 다시 누르면 같은 농장이 또 생기고, 수조가 0개면 수조를 추가할 길이 없습니다(코드로 확인, 실행 미확인).</p>
+<p class="todo"><b>할 일</b> 오류를 문장으로 바꿔 해당 칸에 표시하고, 대표자는 가입 이름으로 채워 둡니다. 재시도 때 이미 만든 농장을 다시 쓰고, 수조 0개 안내는 수조 관리 화면으로 연결합니다.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/onboarding/page.tsx:111, 154, 508</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="E7"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">E7</span>가이드에 장비 연결 설명, Farm365 첫 화면</h4>
+<p class="what">공개 가이드에 장비 연결 설명이 없습니다. 스마트팜 고객이 보는 첫 화면·가입·메일 안내가 모두 “Shrimp365 / 새우 양식”입니다. (Farm365 전용 도메인으로 들어오면 Farm365 첫 화면이 뜨고 로그인·가입·비밀번호 찾기·메일 확인 화면과 메일 링크가 Farm365 이름·주소를 씁니다. Shrimp365 도메인으로 들어온 스마트팜 고객은 예전 그대로입니다.)</p>
+<p class="todo"><b>할 일</b> 가이드에 “장비 연결 3단계”를 넣고, Farm365용 진입 화면이나 유형별 문구를 만듭니다.</p>
+<p class="meta"><span class="chip fixed">일부 고침 — Farm365 도메인의 첫 화면·가입 화면만, 가이드는 남음</span><span class="chip prod">웹</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>lib/content/guide.ts · app/onboarding/page.tsx:256 · lib/brand.ts · components/landing</code></details>
+</div></li></ul></div><div class="grp"><h3>매일 쓰기</h3><ul><li class="item" data-fixed="" data-g="P1" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="E3"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">E3</span>위험 알림 받기를 권하기</h4>
+<p class="what">푸시를 켜는 곳이 종 아이콘 안의 작은 글씨 한 줄뿐이고, 가입이나 홈에서 권하지 않습니다. 알림을 지원하지 않는 브라우저에서는 그 줄이 통째로 사라져 방법 안내도 없습니다.</p>
+<p class="todo"><b>할 일</b> 장비 연결 직후 “위험할 때 알림 받기” 단계를 넣고, 지원하지 않는 기기에는 홈 화면에 추가하는 방법을 안내합니다.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/layout/notifications-panel.tsx:146</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="E4"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">E4</span>휴대폰 글씨와 버튼 키우기</h4>
+<p class="what">대시보드와 수질 그래프는 글자의 73%가 14px보다 작고, 하단 메뉴 글자는 10px입니다. 위쪽 검색·알림 버튼 36px, 그래프 항목 버튼 24px, “전체 보기” 16px로 누르기 어렵습니다.</p>
+<p class="todo"><b>할 일</b> 본문 최소 14~16px, 하단 메뉴 12px, 누르는 곳은 44px 이상으로 올립니다. 큰 글씨 설정은 그다음에.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/layout/bottom-nav.tsx:138 · components/dashboard/dashboard-view.tsx:307</code></details>
+</div></li><li class="item" data-fixed="1" data-g="P1" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="E5"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">E5</span>기기 삭제 전에 한 번 묻기</h4>
+<p class="what">기기 카드의 작은 휴지통을 누르면 확인 없이 바로 삭제됩니다. 바로 옆이 켜기/끄기 스위치입니다. 삭제하면 다시 연결해야 합니다.</p>
+<p class="todo"><b>할 일</b> 삭제 확인 창과 실패 메시지를 넣습니다.</p>
+<p class="meta"><span class="chip fixed">고침</span><span class="chip prod">웹</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/farms/farms-view.tsx:943, 1014</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="E6"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">E6</span>작업자 계정 초대</h4>
+<p class="what">양식장·스마트팜 화면에는 작업자를 초대하는 기능이 없어, 작업자가 쓰려면 농장주 계정과 비밀번호를 같이 써야 합니다.</p>
+<p class="todo"><b>할 일</b> 농장 단위 초대(기록만 할 수 있는 권한)를 첫 고객 전 범위에 넣을지 정합니다.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 대</span><span class="chip">사람+개발</span></p>
+<details><summary>근거</summary><code>lib/db.ts:122</code></details>
+</div></li></ul></div><div class="grp"><h3>장비 설치·현장 지원</h3><ul><li class="item" data-fixed="1" data-g="P1" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="F1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F1</span>전력 회로 화면 제목이 틀리게 나옴</h4>
+<p class="what">⚡ 버튼을 누르면 차단기 목록인데 제목이 “전력 수기 입력”으로 뜹니다. 값이 없을 때는 “웹 설정에서 전력 계측기를 먼저 등록하세요”라는 틀린 안내가 나옵니다. 같은 문구 이름이 두 번 정의돼 뒤엣것이 덮어쓴 것입니다.</p>
+<p class="todo"><b>할 일</b> MRV 쪽 문구 이름을 따로 떼고, 중복을 잡는 검사를 추가합니다.</p>
+<p class="meta"><span class="chip fixed">고침</span><span class="chip prod">장비</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/webui.py:1209↔1359</code></details>
+</div></li><li class="item" data-fixed="1" data-g="P1" data-p="장비 MRV">
+<label class="chk"><input type="checkbox" data-id="F2"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F2</span>MRV 모드의 큰 버튼 글자가 작게 나옴</h4>
+<p class="what">MRV 기본 화면의 큰 [전력 입력] 버튼과 [전송]·[목록] 글자가 13px 보통 굵기로 나옵니다(의도는 25px 굵게). 글꼴 지정 한 줄이 잘못돼 통째로 무시되고 있습니다.</p>
+<p class="todo"><b>할 일</b> 글꼴 지정을 고칩니다.</p>
+<p class="meta"><span class="chip fixed">고침</span><span class="chip prod">장비</span><span class="chip prod">MRV</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/webui.py:685, 653, 635</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="F3"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F3</span>기본 장비 화면에 상태 글자와 적정 범위</h4>
+<p class="what">값 칸의 상태가 숫자 색뿐입니다. “정상/주의/위험” 글자와 적정 범위가 없고, 주의 단계(pH·염도 경계 구간)에서는 주황색 숫자만 뜨고 무엇을 하라는 안내가 없습니다.</p>
+<p class="todo"><b>할 일</b> 에이엠피판의 상태 표시·적정 범위·경보 띠를 기본 화면에 옮기고 주의 단계 권고를 추가합니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/webui.py:1520 · raspberry-pi/advice.py:121</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="F4"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F4</span>장비 화면 버튼 키우기</h4>
+<p class="what">기본 화면의 [설정]·[연결 정보]·[기기 연결]이 38px, AI·⚡ 버튼이 24px(약 4.7mm)입니다. Wi‑Fi 비밀번호 키보드는 키가 44px인데 아래 100px가 비어 있습니다. 젖은 손·장갑으로는 누르기 어렵습니다. 에이엠피판은 키보드만 조금 작습니다.</p>
+<p class="todo"><b>할 일</b> 누르는 곳을 48px 이상으로 일괄 올리고, 키보드를 화면 아래까지 늘립니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/webui.py:576</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="F5"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F5</span>인터넷이 끊겼을 때 분명히 보이게</h4>
+<p class="what">끊겨도 아래쪽 작은 한 줄(“전송 실패 · 보관 37건”)과 빨간 점뿐이고, 위쪽은 초록색 “연결됨” 그대로입니다. 인터넷 없이 [기기 연결]을 누르면 “인터넷 연결을 확인하세요”만 나오고 Wi‑Fi 설정으로 가는 버튼이 없습니다.</p>
+<p class="todo"><b>할 일</b> 위쪽에 서버 전송 상태를 표시하고(에이엠피판 방식), 실패 화면에 [Wi‑Fi 설정] 버튼을 넣습니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/webui.py</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="F6"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F6</span>켰는데 프로그램이 늦게 뜰 때</h4>
+<p class="what">프로그램이 60초 안에 안 뜨면 명령어만 적힌 화면이 나오고, 뒤늦게 떠도 다시 켜기 전까지 그 화면 그대로입니다.</p>
+<p class="todo"><b>할 일</b> 그 화면이 5초마다 다시 접속을 시도하게 하고 “전원을 껐다 켜세요”와 고객센터를 적습니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/setup-kiosk.sh:107-137</code></details>
+</div></li><li class="item" data-fixed="1" data-g="P1" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="F7"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F7</span>설치 문서 오류 고치기</h4>
+<p class="what">실행 단계의 폴더 경로가 내려받는 방법과 맞지 않습니다. 부록의 수동 복사 목록에 필요한 파일이 빠져 그대로 하면 화면이 뜨지 않습니다. 기본 브랜치 설명이 서로 다릅니다.</p>
+<p class="todo"><b>할 일</b> 경로를 방법별로 적고, 부록을 설치 스크립트와 맞추거나 지웁니다.</p>
+<p class="meta"><span class="chip fixed">고침</span><span class="chip prod">장비</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/INSTALL.md:570, 665, 179</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="장비 AquaPilot">
+<label class="chk"><input type="checkbox" data-id="F8"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F8</span>센서 연결 설정을 화면에서</h4>
+<p class="what">센서 통신 포트가 한 가지 이름으로 고정이고 자동으로 찾지 않습니다. 에이엠피판은 센서 번호(ID) 변경과 자동 배치가 화면에 없어, 가장 흔한 고장(번호 불일치)에 원격 접속이 필요합니다.</p>
+<p class="todo"><b>할 일</b> 포트를 자동으로 고르게 하고, 에이엠피판에 [자동 배치]를 넣습니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip prod">AquaPilot</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/shrimp365_sensor.py:3017 · raspberry-pi/webui_amp.py:147</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="F9"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F9</span>설정 화면 잠금</h4>
+<p class="what">설정에 잠금이 없어 누구나 운전 모드 변경, 계정 연결 해제, 재부팅, 센서 번호 변경, 산소공급기 끄기를 할 수 있습니다.</p>
+<p class="todo"><b>할 일</b> 설치 기사용 메뉴(모드·센서·연결·재부팅)에 비밀번호(PIN)를 겁니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/webui.py</code></details>
+</div></li><li class="item" data-fixed="1" data-g="P1" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="F10"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">F10</span>화면 미리보기 도구 오류</h4>
+<p class="what">미리보기의 MRV 장면 9개가 실제로는 다른 화면(차단기 목록)을 엽니다. 그래서 위 F1·F2가 미리보기 검수에서 걸러지지 않았습니다.</p>
+<p class="todo"><b>할 일</b> 여는 함수를 바로잡습니다.</p>
+<p class="meta"><span class="chip fixed">고침</span><span class="chip prod">장비</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/make-preview.py:792</code></details>
+</div></li></ul></div><div class="grp"><h3>탄소 MRV</h3><ul><li class="item" data-fixed="" data-g="P1" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="M1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">M1</span>처음 온 사람이 무엇부터 할지 알게</h4>
+<p class="what">시작 안내가 실제 첫 할 일(사이트 → 수조 → 계측기 → 입식 → 첫 입력)과 다르고, 상태가 “발급된 api_keys 없음 / 잠긴 baseline 없음”처럼 개발 용어로 나옵니다. 1단계는 “운영진에게 요청”인데 연락처가 없습니다.</p>
+<p class="todo"><b>할 일</b> 단계를 실제 순서로 다시 짜고 문구를 한글로 바꾸며, 단계마다 바로가기를 둡니다.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/mrv/(app)/onboarding/page.tsx:254 · app/api/mrv/sites/[siteId]/onboarding-status/route.ts:48</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="M2"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">M2</span>막혔을 때 영어 오류 대신 다음 행동</h4>
+<p class="what">기준선 없이 리포트를 만들면 빨간 글씨로 “baseline not locked”만 보입니다. 서버 오류 문구가 영어 136건, 한글 18건입니다.</p>
+<p class="todo"><b>할 일</b> 오류를 한글 문구와 다음 행동(예: “기준선을 먼저 잠그세요 → 이동”)으로 바꿉니다.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>lib/mrv/mrv-report-service.ts:107 · lib/mrv/auth.ts:162</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="M3"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">M3</span>웹에서 전력 계량기 숫자 그대로 넣기</h4>
+<p class="what">웹 입력은 “구간 사용량”만 받아서, 계량기 누적 숫자를 읽는 사람은 직접 빼야 합니다. 입력 화면 하나에 폼 5개와 파일 올리기 5개가 길게 이어지고(휴대폰 기준 약 5,900px) 전력은 네 번째입니다. 메뉴 이름은 “급이·폐사 입력”입니다.</p>
+<p class="todo"><b>할 일</b> 맨 위에 “오늘 전력 지침” 칸(직전 숫자 표시, 차이 자동 계산)을 두고 나머지는 탭으로 나눕니다. 메뉴 이름은 “일일 입력”.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/mrv/(app)/input/page.tsx:1001 · components/mrv/shell.tsx:27</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="M4"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">M4</span>용어 풀이와 알아볼 수 있는 이름</h4>
+<p class="what">기준선·배출계수·산입 같은 용어가 풀이 없이 나오고, 가이드·도움말에 MRV 내용이 없습니다. 사육 배치와 계측기가 긴 식별 문자로 표시되고 파일에도 그 문자를 직접 써야 합니다.</p>
+<p class="todo"><b>할 일</b> 용어 풀이와 MRV 가이드 한 쪽을 넣고, 배치에 이름(수조·입식일)을 붙입니다.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/mrv/batch-select.tsx:65 · lib/content/guide.ts</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="M5"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">M5</span>기준선을 잘못 잠갔을 때</h4>
+<p class="what">기준선은 한 번 잠그면 끝이고 다시 잠글 수 없습니다. 기간을 잘못 골랐을 때의 구제 절차나 문의처 안내가 없습니다.</p>
+<p class="todo"><b>할 일</b> “잘못 잠갔을 때” 절차(운영자가 무효 처리, 기록 남김)를 정하고 확인 창에 안내합니다.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 소~중</span><span class="chip">사람+개발</span></p>
+<details><summary>근거</summary><code>app/mrv/(app)/baseline/page.tsx:284</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="M6"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">M6</span>MRV 알림을 제때, 알아볼 수 있게</h4>
+<p class="what">알림이 하루 한 번만 만들어지고 화면에만 뜹니다(푸시·메일 없음). 내용이 “지표: do · 측정값: 2.4 · 임계값: 3”처럼 단위·수조·할 일이 없습니다.</p>
+<p class="todo"><b>할 일</b> 수조 이름·단위·권장 조치를 적고 메일·푸시로 보냅니다.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>lib/mrv/alert-jobs.ts · lib/mrv/ui/alert-meta.ts:38</code></details>
+</div></li></ul></div><div class="grp"><h3>사업·법무·보안</h3><ul><li class="item" data-fixed="" data-g="P1" data-p="웹 MRV">
+<label class="chk"><input type="checkbox" data-id="M7"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">M7</span>오류 화면과 신뢰 페이지 손보기</h4>
+<p class="what">MRV·관리자 화면에서 오류가 나면 화면 전체가 어두운 “서버 오류 / [초기화]”로 바뀌고 메뉴가 사라집니다. “초기화”는 데이터 삭제로 읽힙니다. 요금제·약관·개인정보 페이지는 PC 화면에서 위쪽 메뉴가 세로로 깨집니다.</p>
+<p class="todo"><b>할 일</b> 구역별 오류 화면(메뉴 유지, “다시 시도”·홈·문의)을 만들고 위쪽 메뉴 폭을 고칩니다.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip prod">MRV</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/error.tsx:21 · app/not-found.tsx:72 · app/pricing/page.tsx:18</code></details>
+</div></li></ul></div><div class="grp"><h3>운영자(관리자 콘솔)</h3><ul><li class="item" data-fixed="" data-g="P1" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="O1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">O1</span>관제센터에서 고객 상세로 바로 가기</h4>
+<p class="what">관제센터의 끊긴 기기·미해결 알림·지도에서 고객 상세로 가는 링크가 없어, 사용자 메뉴에서 이름을 다시 검색해야 합니다(4~5번 누름). 검색은 이름·이메일만 되고 농장 이름·기기 일련번호로는 못 찾습니다.</p>
+<p class="todo"><b>할 일</b> 관제 항목마다 소유자 링크를 달고 검색을 농장·일련번호로 넓힙니다.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 소~중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/admin/control-view.tsx:318 · components/admin/users-view.tsx:80</code></details>
+</div></li></ul></div><div class="grp"><h3>현장 검증</h3><ul><li class="item" data-fixed="" data-g="P1" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="V1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">V1</span>현장에서만 확인되는 것</h4>
+<p class="what">LTE 에그 실제 데이터 사용량, 새 장비의 용존산소 센서 문제, 젖은 손·장갑 터치감, 햇빛 아래 가독성은 현장에서만 확인할 수 있습니다.</p>
+<p class="todo"><b>할 일</b> 현장 장비 1대에서 일주일 사용량을 재고, 실기기에서 화면을 확인합니다.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip">작업량 소</span><span class="chip">사람</span></p>
+<details><summary>근거</summary><code>이전 점검 기록</code></details>
+</div></li><li class="item" data-fixed="" data-g="P1" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="V2"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">V2</span>실제 로그인으로 화면 확인</h4>
+<p class="what">이 작업 환경에서는 운영 서버에 로그인할 수 없어, 모드 전환·관리자 콘솔·수질 기록 열람·노지 카드·주소 검색을 실제 계정으로 확인하지 못했습니다.</p>
+<p class="todo"><b>할 일</b> 배포 뒤 역할별 계정(농가·매니저·관리자)으로 한 번씩 눌러 봅니다. 점검 순서를 만들어 드릴 수 있습니다.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 소</span><span class="chip">사람</span></p>
+<details><summary>근거</summary><code>—</code></details>
+</div></li></ul></div></section><section class="grade" id="P2"><h2><span class="tag P2">P2</span>이후 <small>7건</small></h2><div class="grp"><h3>운영자(관리자 콘솔)</h3><ul><li class="item" data-fixed="" data-g="P2" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="Z1"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">Z1</span>운영 도구 넓히기</h4>
+<p class="what">관리자 콘솔이 거의 읽기 전용입니다. 고객 화면 대신 보기, 공지 보내기, 기기 원격 재시작이 없고 MRV 고객은 전혀 다루지 못합니다. (Farm365 A/S 요청은 운영자가 상태를 바꾸고 내부 메모를 남길 수 있고, 연동 상태·진단 화면이 생겼습니다 — /admin/support, /admin/integration.)</p>
+<p class="todo"><b>할 일</b> 고객 화면 읽기 전용 보기 → 기기 진단 → 공지 순으로.</p>
+<p class="meta"><span class="chip fixed">일부 고침 — Farm365 A/S 요청·연동 진단만</span><span class="chip prod">웹</span><span class="chip">작업량 대</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/api/admin/ · components/admin/support · components/admin/integration</code></details>
+</div></li></ul></div><div class="grp"><h3>탄소 MRV</h3><ul><li class="item" data-fixed="" data-g="P2" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="Z2"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">Z2</span>공개 데모를 좋은 사례로</h4>
+<p class="what">공개 데모가 감축량이 마이너스(악화)로 끝나고 표 대부분이 “산출 불가”입니다. 설명이 개발 문서 말투이고 휴대폰에서 표가 깨집니다.</p>
+<p class="todo"><b>할 일</b> 감축에 성공한 예시 자료로 바꾸고 휴대폰은 카드형으로.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 소~중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>app/mrv/demo/page.tsx:315</code></details>
+</div></li><li class="item" data-fixed="" data-g="P2" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="Z3"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">Z3</span>MRV 언어·휴대폰 메뉴·자료 내려받기</h4>
+<p class="what">MRV는 한국어 전용인데 들어가는 링크는 4개 언어로 보입니다. 휴대폰에서 메뉴 13개가 표시 없이 옆으로 숨습니다. 고객이 원자료를 내려받을 길이 없습니다.</p>
+<p class="todo"><b>할 일</b> 한국어 전용 표시, 휴대폰 메뉴 접기, 기간별 원자료 파일.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 중</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/mrv/shell.tsx:115</code></details>
+</div></li><li class="item" data-fixed="" data-g="P2" data-p="MRV">
+<label class="chk"><input type="checkbox" data-id="Z4"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">Z4</span>재생에너지 인증서 반영 산정</h4>
+<p class="what">REC·PPA를 반영한 산정은 구현돼 있지 않습니다(분류만 함).</p>
+<p class="todo"><b>할 일</b> 필요한 고객이 생기면 별도 설계.</p>
+<p class="meta"><span class="chip prod">MRV</span><span class="chip">작업량 대</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>docs/mrv-platform.md:570</code></details>
+</div></li></ul></div><div class="grp"><h3>장비 설치·현장 지원</h3><ul><li class="item" data-fixed="" data-g="P2" data-p="장비">
+<label class="chk"><input type="checkbox" data-id="Z5"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">Z5</span>장비 화면 자잘한 일관성</h4>
+<p class="what">용존산소 단위가 화면마다 ppm과 mg/L로 다릅니다. 설정 9개 중 2개가 표시 없이 아래에 숨고, 양식장 모드에 “양액 설정”이 보입니다. Wi‑Fi 오류 문구가 한국어 고정입니다.</p>
+<p class="todo"><b>할 일</b> 단위 통일, 메뉴 정리, 문구 번역.</p>
+<p class="meta"><span class="chip prod">장비</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>raspberry-pi/webui.py:909 · raspberry-pi/wifi.py:227</code></details>
+</div></li></ul></div><div class="grp"><h3>매일 쓰기</h3><ul><li class="item" data-fixed="" data-g="P2" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="Z6"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">Z6</span>웹 자잘한 것</h4>
+<p class="what">첫 방문 때 쿠키 안내가 가입 화면의 카카오 버튼을 가립니다. 공개 데모의 아이콘 3개가 색 사각형으로 보입니다. 불러오는 중 화면 색이 어둡습니다. 대시보드에 단위 없는 숫자가 있습니다.</p>
+<p class="todo"><b>할 일</b> 하나씩 정리.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 소</span><span class="chip">개발</span></p>
+<details><summary>근거</summary><code>components/cookie-consent.tsx:37 · components/dashboard/dashboard-view.tsx:380</code></details>
+</div></li></ul></div><div class="grp"><h3>사업·법무·보안</h3><ul><li class="item" data-fixed="" data-g="P2" data-p="웹">
+<label class="chk"><input type="checkbox" data-id="Z7"><span class="box" aria-hidden="true"></span><span class="sr">완료 표시</span></label>
+<div class="body">
+<h4><span class="num">Z7</span>결제 붙이기</h4>
+<p class="what">요금을 받기로 정하면 결제·청구·환불 흐름이 필요합니다. 지금은 코드상 모든 기능이 무료·무제한입니다.</p>
+<p class="todo"><b>할 일</b> A4 결정에 따라.</p>
+<p class="meta"><span class="chip prod">웹</span><span class="chip">작업량 대</span><span class="chip">사람+개발</span></p>
+<details><summary>근거</summary><code>lib/plans.ts</code></details>
+</div></li></ul></div></section>
+
+<h2>잘 되어 있는 것 <small>유지할 것</small></h2>
+<div class="two"><div class="note"><b>기록 입력 화면</b><p>한 화면에 2~3칸, 큰 입력칸과 숫자 키패드, 진행 표시. 매일 쓰는 화면으로 손색없습니다.</p></div><div class="note"><b>홈 화면</b><p>위험·주의·정상 숫자와 큰 버튼 2개뿐이라 한눈에 들어옵니다.</p></div><div class="note"><b>6자리 코드 연결 창</b><p>큰 숫자 입력, 유효 시간 안내, 오류 종류별 문구가 갖춰져 있습니다.</p></div><div class="note"><b>주소 검색</b><p>직접 입력이 항상 되고 국내·전 세계 검색이 나뉘어 있습니다.</p></div><div class="note"><b>장비의 센서 오류 안내</b><p>원인별 문구에 다음 행동(“설정 → 센서 설정 → 선 훑기”)이 붙습니다. 위험할 때는 “산소공급기 즉시 최대 가동 · 급이 중단”이 4개 언어로 뜹니다.</p></div><div class="note"><b>장비 끊김·업데이트 처리</b><p>인터넷이 끊기면 보관했다 다시 보내고, 업데이트는 승인 → 서명 확인 → 실패 시 자동 복구입니다.</p></div><div class="note"><b>에이엠피판 화면</b><p>상태 글자와 아이콘, 적정 범위, 경보 띠, 기기 정보가 있고 버튼이 큽니다. 판매 수준에 가깝습니다.</p></div><div class="note"><b>MRV의 정직한 숫자</b><p>값이 없으면 0 대신 “산출 불가”와 이유를 적고, 리포트에 계수 출처·산식·자료 종류가 들어갑니다.</p></div><div class="note"><b>관리자의 고객 조회</b><p>검색 → 상세 2번 누름으로 계정·농장·장비·수질·알림이 한 화면에 모입니다.</p></div></div>
+
+<h2>확인하지 못한 것</h2>
+<ul class="plain"><li>운영 서버 실제 로그인 화면(모드 전환, 관리자 콘솔, 수질 기록 열람 등) — 목데이터로 띄워 확인했습니다.</li><li>실제 메일·소셜 로그인·푸시 수신, 실제 장비와의 연결 성공 화면.</li><li>실기기 터치감, 햇빛 가독성, 실제 장비 글꼴에서의 글자 잘림.</li><li>www.shrimp365.kr에 실제로 올라가 있는 장비 꾸러미 버전(저장소 기준으로만 봤습니다).</li><li>약관·개인정보처리방침의 법적 요건 충족 여부(법무 검토 필요).</li><li>스마트팜 세부 화면(양액 그래프, 현장관리)과 생산·재고·리포트·AI 화면의 사용성.</li></ul>
+
+<footer>
+<p>점검 방법: 코드를 읽어 사용자 여정을 따라가고, 띄울 수 있는 화면은 목데이터로 띄워 휴대폰 크기(390×844)와 장비 화면 크기(800×480)로 캡처해 확인했습니다. 농가 웹 65장, 장비 43개 장면, MRV·지원 51장. 운영 서버와 실제 장비는 보지 못했습니다.</p>
+<p>등급 기준 — <b>판매 전 필수</b>: 고객이 혼자 쓸 수 없거나 사업·법적으로 막히는 것. <b>첫 고객 받기 전</b>: 쓸 수는 있지만 문의·불만이 바로 생길 것. <b>이후</b>: 미뤄도 되는 것.</p>
+</footer>
+</main><script>
+(function(){
+var KEY="s365-commercial-checklist-v1",st={};
+try{st=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){}
+var boxes=[].slice.call(document.querySelectorAll("input[data-id]"));
+boxes.forEach(function(b){if(!(b.dataset.id in st)&&b.closest(".item").dataset.fixed==="1")st[b.dataset.id]=true});
+function paint(){
+  boxes.forEach(function(b){b.checked=!!st[b.dataset.id];b.closest(".item").classList.toggle("done",b.checked)});
+  ["P0","P1","P2"].forEach(function(g){
+    var all=boxes.filter(function(b){return b.closest(".item").dataset.g===g}),d=all.filter(function(b){return b.checked}).length;
+    var el=document.getElementById("prog-"+g);if(el)el.textContent="완료 "+d+" / "+all.length;
+  });
+}
+boxes.forEach(function(b){b.addEventListener("change",function(){st[b.dataset.id]=b.checked;try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}paint()})});
+var fp="전체",fh=false;
+function filt(){
+  document.querySelectorAll(".item").forEach(function(li){
+    var okp=fp==="전체"||li.dataset.p.split(" ").indexOf(fp)>=0, okh=!fh||!li.classList.contains("done");
+    li.classList.toggle("hide",!(okp&&okh));
+  });
+  document.querySelectorAll(".grp").forEach(function(g){g.classList.toggle("hide",!g.querySelector(".item:not(.hide)"))});
+}
+document.querySelectorAll("[data-fp]").forEach(function(b){b.addEventListener("click",function(){fp=b.dataset.fp;document.querySelectorAll("[data-fp]").forEach(function(x){x.setAttribute("aria-pressed",x===b)});filt()})});
+var h=document.getElementById("hideDone");h.addEventListener("click",function(){fh=!fh;h.setAttribute("aria-pressed",fh);filt()});
+paint();filt();
+})();
+</script></body></html>

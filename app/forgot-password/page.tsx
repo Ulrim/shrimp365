@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
 import { useBrand } from "@/lib/brand-context"
+import { authErrorText } from "@/lib/auth-errors"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -27,7 +28,7 @@ export default function ForgotPasswordPage() {
     const result = await sendPasswordReset(email)
     setLoading(false)
     if (result.success) setSent(true)
-    else setError(result.error || "오류가 발생했습니다.")
+    else setError(authErrorText(t, result.code, t.authErrors.resetSendFailed))
   }
 
   return (

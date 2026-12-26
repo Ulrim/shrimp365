@@ -176,9 +176,9 @@ git clone -b claude/shrimp-water-quality-monitoring-aZ4EY \
 cd shrimp365/raspberry-pi
 ```
 
-> 위 브랜치가 지금의 **기본 브랜치**라 `-b` 를 빼고 `git clone` 해도 같은 것을
-> 받습니다. 적어 두는 것은 나중에 기본 브랜치가 바뀌어도 이 문서가 가리키는 곳이
-> 흔들리지 않게 하기 위함입니다.
+> 위 브랜치가 지금 이 저장소의 **기본 브랜치**라 `-b` 를 빼고 `git clone` 해도 같은 것을
+> 받습니다(`raspberry-pi` 폴더도 그대로 들어 있습니다). 적어 두는 것은 나중에 기본
+> 브랜치가 바뀌어도 이 문서가 가리키는 곳이 흔들리지 않게 하기 위함입니다.
 
 저장소가 **공개**라 아이디도 토큰도 묻지 않습니다. 위 두 줄이면 끝입니다.
 
@@ -193,6 +193,12 @@ cd ~/shrimp365/raspberry-pi
 sudo ./setup-autoupdate.sh --branch main --now   # main 을 따라가게 하고 지금 한 번 확인
 ```
 
+> `--branch main` 은 장비를 **`main` 브랜치의 코드로 옮겨 태웁니다**(그 자리에서 `install.sh` 까지
+> 다시 돌립니다). `main` 은 위에서 받은 기본 브랜치와 **다른 브랜치**라 버전이 더 낮을 수
+> 있고, 그러면 장비 프로그램도 그 버전으로 내려갑니다. 먼저 확인하세요 —
+> `git show origin/main:raspberry-pi/shrimp365_sensor.py | grep '^VERSION'`.
+> 지금 받은 브랜치를 그대로 따라가게 하려면 `--branch main` 을 빼고 `sudo ./setup-autoupdate.sh --now`.
+
 매일 새벽 3시대와 부팅 10분 뒤에 GitHub 를 확인해 새 것이 있으면 받아 `install.sh` 로 바꿔 끼우고
 (설정·데이터는 그대로) 무선 수집기 코드도 바꾼 뒤 다시 시작합니다. 장비에서 손으로 고친 파일이
 있으면 덮어쓰지 않고 건너뜁니다. 기록은 `journalctl -u shrimp365-gitupdate -n 50`,
@@ -201,9 +207,10 @@ sudo ./setup-autoupdate.sh --branch main --now   # main 을 따라가게 하고 
 ### 방법 C — USB 메모리로 옮기기 (인터넷이 불안한 현장)
 
 PC에서 `raspberry-pi` 폴더 **전체**를 USB 메모리에 복사합니다.
-GitHub 웹에서 ZIP 으로 받으신다면 화면 왼쪽 위에서 브랜치를
-`claude/shrimp-water-quality-monitoring-aZ4EY` 로 바꾼 뒤 받으세요 —
-기본 브랜치에는 이 폴더가 아직 없습니다.
+GitHub 웹에서 ZIP 으로 받으신다면 화면 왼쪽 위의 브랜치가
+`claude/shrimp-water-quality-monitoring-aZ4EY`(이 저장소의 기본 브랜치 — 처음 열면
+이 브랜치입니다)인지 확인하고 받으세요. 다른 브랜치(`main` 등)에도 이 폴더는 있지만
+장비 프로그램 버전이 다를 수 있습니다.
 
 USB를 파이에 꽂고
 
@@ -249,6 +256,8 @@ ls
 | `webui.py` | 터치스크린에 띄우는 상태 화면 | `/opt/shrimp365/` |
 | `webui_amp.py` | 에이엠피(AMP) 전용판 화면 — `[brand] edition = amp` 일 때만 씀 | `/opt/shrimp365/` |
 | `updater.py` | 원격 업데이트를 받아 서명을 확인하고 적용 | `/opt/shrimp365/` |
+| 그 밖의 `.py` (`limits.py` `wifi.py` `modes.py` `verify.py` …) | 판정 기준·Wi‑Fi·운전 모드·무선 센서·전력·자체점검. **하나라도 빠지면 화면이 뜨지 않거나 기능이 조용히 꺼집니다** | `/opt/shrimp365/` |
+| `50-shrimp365-nm.rules` | 화면에서 Wi‑Fi 를 바꿀 수 있게 하는 권한 규칙 | `/etc/polkit-1/rules.d/` |
 | `config.example.ini` | **설정 견본.** 포트·센서·주기를 여기서 정합니다 | `/etc/shrimp365/config.ini` |
 | `shrimp365-sensor.service` | 부팅하면 자동 시작하게 하는 등록 파일 | `/etc/systemd/system/` |
 | `shrimp365-update.service` `.timer` | 하루 한 번 업데이트 확인 | `/etc/systemd/system/` |
@@ -256,19 +265,22 @@ ls
 | `requirements.txt` | 필요한 파이썬 패키지 목록 (`pyserial` 하나뿐) | (참고용) |
 | `README.md` `INSTALL.md` | 문서 | (참고용) |
 
-한 줄로 확인하려면
+**필요한 `.py` 의 전체 목록은 `install.sh` 안의 `MODULES=( … )` 한 줄이 정본입니다.** 이 문서에
+목록을 따로 베껴 두면 모듈이 늘 때마다 어긋나므로(실제로 그랬습니다), 확인도 그 줄을 읽어서 합니다.
 
 ```bash
-for f in install.sh shrimp365_sensor.py buffer.py history.py display.py \
-         webui.py webui_amp.py updater.py config.example.ini shrimp365-sensor.service \
+for f in install.sh $(sed -n 's/^MODULES=(\(.*\))$/\1/p' install.sh) config.example.ini \
+         50-shrimp365-nm.rules shrimp365-sensor.service \
          shrimp365-update.service shrimp365-update.timer; do
   [ -f "$f" ] && echo "  OK   $f" || echo "  없음 $f"
 done
 ```
 
-**`install.sh` 만 없다면** 다시 받지 않고도 진행할 수 있습니다 —
-[부록 C](#c-installsh-없이-손으로-설치하기) 의 명령을 순서대로 실행하세요.
-**`.py` 파일이 없다면** 복사가 덜 된 것이니 3번을 다시 하세요.
+`install.sh` 도 시작할 때 같은 확인을 합니다 — 빠진 것이 있으면 `필요한 파일이 없습니다: <이름>`
+을 내고 **아무것도 바꾸지 않은 채** 멈춥니다.
+
+**`install.sh` 가 없거나 `.py` 가 빠져 있다면** 복사가 덜 됐거나 오래된 복사본입니다. 손으로
+맞추지 말고 3번으로 돌아가 다시 받으세요([부록 C](#c-installsh-가-없을-때--다시-받기)).
 
 ---
 
@@ -509,8 +521,11 @@ sudo -u shrimp365 python3 /opt/shrimp365/shrimp365_sensor.py \
 **연결하기**
 
 1. 휴대폰이나 PC에서 **www.shrimp365.kr** 접속 → 로그인
-2. **양식장·수조 관리** → 센서를 붙일 수조의 **센서 기기** 펼치기
-3. **코드로 기기 연결** → 6자리 코드 입력
+2. **양식장·수조 관리** → 센서를 붙일 수조 카드의 **기기 연결** 누르기
+3. 6자리 코드 입력
+
+방금 가입했다면 더 짧습니다 — 농장 등록 완료 화면과 홈의 **기기 연결 (6자리 코드)** 버튼이
+같은 창으로 바로 갑니다.
 
 승인되면 기기가 키를 자동으로 받아 설정 파일에 저장합니다.
 `--pair` 로 연결하셨다면 서비스를 다시 시작해 새 키를 읽게 합니다.
@@ -566,11 +581,22 @@ sudo systemctl restart shrimp365-sensor
 
 데스크톱이 있는 Raspberry Pi OS 에서만 됩니다.
 
+3번에서 프로그램을 받은 폴더로 들어가 실행합니다. **받은 방법에 따라 폴더가 다릅니다.**
+
+| 받은 방법 | 들어갈 폴더 |
+|---|---|
+| A — 웹사이트(`shrimp365-setup-latest.tar.gz`) | `cd ~/shrimp365-setup` |
+| B — 저장소(`git clone`) | `cd ~/shrimp365/raspberry-pi` |
+| C·D — USB · `scp` | `cd ~/raspberry-pi` |
+
 ```bash
-cd ~/raspberry-pi
+cd ~/shrimp365-setup      # 방법 A 의 경우. B·C·D 는 위 표의 폴더로
 sudo ./setup-kiosk.sh
 sudo reboot
 ```
+
+`sudo: ./setup-kiosk.sh: command not found` 가 나오면 폴더가 다른 것입니다 — `ls setup-kiosk.sh`
+로 파일이 보이는 폴더인지 먼저 확인하세요.
 
 스크립트가 상태 페이지(`[webui] enabled`)를 알아서 켜고 수집기를 다시 시작합니다.
 크로미움 설치, 부팅 시 자동 실행, 화면 절전 해제, 한글 글꼴까지 함께 처리합니다.
@@ -649,54 +675,41 @@ sudo systemctl restart shrimp365-sensor
 키를 비우면 새 기기가 새 6자리 코드를 띄웁니다. 9번을 다시 하면 됩니다.
 호스트명도 `sudo raspi-config` 에서 구분되게 바꿔 두면 관리가 편합니다.
 
-## C. `install.sh` 없이 손으로 설치하기
+## C. `install.sh` 가 없을 때 — 다시 받기
 
-USB 복사본이 오래되어 `install.sh` 가 들어 있지 않을 때, 다시 복사해 오지 않고
-그대로 진행하는 방법입니다. 스크립트가 하는 일을 그대로 풀어 쓴 것이라 결과는 같습니다.
+받은 폴더에 `install.sh` 가 없으면 **복사가 덜 됐거나 아주 오래된 복사본**입니다. 예전에는
+이 자리에 파일 몇 개를 손으로 복사하는 절차가 있었지만 **지금은 쓰지 않습니다** — 그대로
+따라 하면 화면이 뜨지 않습니다. 설치 스크립트가 놓는 파일이 그 뒤로 크게 늘었고
+(`limits.py` 가 없으면 화면 프로그램이 시작하지 못합니다), Wi‑Fi 권한 규칙·원격 업데이트
+타이머·무선 수집기처럼 손으로 옮기기 어려운 것도 스크립트가 맡기 때문입니다.
 
-`raspberry-pi` 폴더 안에서 순서대로 실행하세요.
+**꾸러미를 다시 받는 것이 가장 빠르고 확실합니다.**
 
-```bash
-# 1) 필요한 패키지
-sudo apt update && sudo apt install -y python3-serial
+- **파이에 인터넷이 되면** — 3번 **방법 A** 세 줄. `install.sh` 가 들어 있고 실행 권한도 살아 있습니다.
 
-# 2) 프로그램 배치
-sudo install -d -m 755 /opt/shrimp365 /etc/shrimp365
-sudo install -m 644 shrimp365_sensor.py display.py webui.py webui_amp.py buffer.py history.py \
-  /opt/shrimp365/
+  ```bash
+  cd ~
+  curl -fsSLO https://www.shrimp365.kr/updates/shrimp365-setup-latest.tar.gz
+  tar xzf shrimp365-setup-latest.tar.gz
+  cd shrimp365-setup && sudo ./install.sh
+  ```
 
-# 3) 설정 파일 (권한 600 — 기기 키가 들어갑니다)
-sudo install -m 600 config.example.ini /etc/shrimp365/config.ini
+- **파이에 인터넷이 없으면** — PC 에서 위 주소의 `shrimp365-setup-latest.tar.gz` **한 파일**을
+  받아 USB 로 옮긴 뒤 파이에서 풉니다(폴더를 통째로 복사하는 것보다 빠지는 파일이 없습니다).
 
-# 4) 전용 계정 — 시리얼 포트 접근만, 로그인 불가
-sudo useradd -r -s /usr/sbin/nologin shrimp365
-sudo usermod -aG dialout shrimp365
-sudo usermod -aG i2c shrimp365 2>/dev/null   # LCD 를 붙일 경우
+  ```bash
+  sudo mkdir -p /mnt/usb && sudo mount /dev/sda1 /mnt/usb     # lsblk 로 USB 이름 확인
+  tar xzf /mnt/usb/shrimp365-setup-latest.tar.gz -C ~
+  sudo umount /mnt/usb
+  cd ~/shrimp365-setup && sudo ./install.sh
+  ```
 
-# 5) 설정 파일은 수집기 소유여야 합니다.
-#    코드로 연결하면 받은 기기 키를 수집기가 직접 이 파일에 적기 때문입니다.
-sudo chown shrimp365:shrimp365 /etc/shrimp365/config.ini
+`install.sh` 가 **있는데** 실행이 안 되는 것이라면 다시 받을 필요가 없습니다 —
+`sudo bash install.sh` 로 돌리세요([부록 F](#f-자주-막히는-곳) 의 같은 항목).
 
-# 6) 오프라인 보관분과 그래프 이력을 둘 곳
-sudo install -d -m 700 -o shrimp365 -g shrimp365 /var/lib/shrimp365
-
-# 7) 서비스 등록 (부팅 시 자동 시작)
-sudo install -m 644 shrimp365-sensor.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable shrimp365-sensor
-```
-
-제대로 됐는지 확인합니다.
-
-```bash
-ls -l /etc/shrimp365/config.ini      # -rw------- shrimp365 shrimp365
-ls /opt/shrimp365/                   # .py 파일 5개
-```
-
-여기까지 됐으면 안내서 **5번(배선)** 으로 돌아가 이어서 진행하세요.
-
-> 다음에 프로그램을 업데이트하실 때는 새 복사본에 `install.sh` 가 들어 있을 것이므로
-> `sudo ./install.sh` 한 줄이면 됩니다.
+> 스크립트가 무엇을 하는지 직접 보고 싶다면 `install.sh` 머리말과 4번의 표를 보세요.
+> 놓는 파일의 목록은 그 파일의 `MODULES=( … )` 한 줄이 **유일한 정본**이라, 이 문서에는
+> 따로 베껴 두지 않습니다.
 
 ## D. 제거
 
@@ -965,27 +978,30 @@ sudo raspi-config
 pwd && ls
 ```
 
-`install.sh` 가 목록에 **없다면** — 원인은 대개 둘 중 하나입니다.
+`install.sh` 가 목록에 **없다면** — 원인은 대개 셋 중 하나입니다.
 
-1. **브랜치를 안 지정하고 `git clone` 했다** (가장 흔합니다).
-   기본 브랜치에는 아직 `raspberry-pi` 폴더가 없습니다. 3번 **방법 A**(웹사이트에서
-   받기)로 바꾸시면 이 문제가 아예 없습니다. 굳이 저장소에서 받으시려면 `-b` 를 붙이세요.
+1. **폴더를 잘못 들어왔다** (가장 흔합니다). 받은 방법에 따라 폴더가 다릅니다.
+
+   | 받은 방법 | 들어갈 폴더 |
+   |---|---|
+   | A — 웹사이트 | `cd ~/shrimp365-setup` |
+   | B — 저장소(`git clone`) | `cd ~/shrimp365/raspberry-pi` |
+   | C·D — USB · `scp` | `cd ~/raspberry-pi` |
+
+2. **저장소의 다른 브랜치·옛 커밋을 받았다.** 저장소의 기본 브랜치
+   (`claude/shrimp-water-quality-monitoring-aZ4EY`)에는 `raspberry-pi` 폴더와 `install.sh` 가
+   들어 있으므로, `-b` 없이 `git clone` 해도 됩니다. 폴더가 안 보인다면 다른 브랜치나
+   오래된 복사본입니다 — 지금 브랜치를 확인하고 옮겨 탑니다.
    ```bash
-   cd ~ && rm -rf shrimp365
-   git clone -b claude/shrimp-water-quality-monitoring-aZ4EY \
-     https://github.com/Ulrim/shrimp365.git
-   cd shrimp365/raspberry-pi
-   ```
-   이미 받아 둔 폴더가 있다면 그 안에서 브랜치만 바꿔도 됩니다.
-   ```bash
+   cd ~/shrimp365 && git branch --show-current
    git fetch origin claude/shrimp-water-quality-monitoring-aZ4EY
    git checkout claude/shrimp-water-quality-monitoring-aZ4EY
+   cd raspberry-pi
    ```
-2. **폴더를 잘못 들어왔다.** `cd ~/shrimp365/raspberry-pi` 또는 `cd ~/raspberry-pi`.
-3. **USB 복사본이 오래됐다.** `install.sh` 는 나중에 추가된 파일이라, 그 전에 만든
-   USB 에는 들어 있지 않습니다. USB를 다시 만들거나, 다시 만들 여건이 안 되면
-   **[부록 C](#c-installsh-없이-손으로-설치하기)** 의 명령을 순서대로 실행하세요.
-   결과는 스크립트를 돌린 것과 같습니다.
+   3번 **방법 A**(웹사이트에서 받기)로 바꾸시면 브랜치를 신경 쓸 일이 아예 없습니다.
+3. **USB 복사본이 오래됐거나 덜 복사됐다.** 손으로 맞추지 말고 다시 받으세요 —
+   **[부록 C](#c-installsh-가-없을-때--다시-받기)**. 인터넷이 없는 현장에서 한 파일만
+   옮겨 설치하는 방법도 거기 있습니다.
 
 `install.sh` 가 **보이는데도** 같은 메시지가 나온다면 — 파일 자체가 아니라 실행 방법의
 문제이므로 아래 한 줄로 우회할 수 있습니다. Windows 나 USB 를 거치며 실행 권한이나

@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n-context"
 import { getAllTanks, insertWaterQuality } from "@/lib/db"
 import { MOCK_TANKS, isTestAccount } from "@/lib/mock-data"
 import { WQ_BOUNDS, WqField } from "@/lib/utils"
+import { wqParamLabel } from "@/lib/wq-labels"
 import { Tank } from "@/types"
 import { StepWizard, WizardStep } from "@/components/wizard/step-wizard"
 import { Building2 } from "lucide-react"
@@ -70,10 +71,12 @@ export function WaterQualityRecordView() {
       const raw = values[field] as string
       if (!raw) continue
       const val = parseFloat(raw)
-      if (!Number.isFinite(val)) { setError(`${WQ_BOUNDS[field].label}: ${t.journalX.errInvalidNumber}`); return }
+      // 항목 이름은 사전에서 — 한국어 값은 WQ_BOUNDS 의 label 과 같은 글자다(lib/wq-labels.ts).
+      const label = wqParamLabel(t, field)
+      if (!Number.isFinite(val)) { setError(`${label}: ${t.journalX.errInvalidNumber}`); return }
       const bound = WQ_BOUNDS[field]
       if (val < bound.min || val > bound.max) {
-        setError(`${bound.label}: ${bound.min}~${bound.max}${bound.unit} ${t.journalX.errOutOfRange}`)
+        setError(`${label}: ${bound.min}~${bound.max}${bound.unit} ${t.journalX.errOutOfRange}`)
         return
       }
     }
@@ -103,6 +106,10 @@ export function WaterQualityRecordView() {
     }
   }
 
+  // 힌트·입력 예시는 사전(t.recordX)에서 읽는다. 필드 키·단위·저장 로직은 그대로다.
+  const r = t.recordX
+  const eg = (v: string) => r.example.replace("{{v}}", v)
+
   const steps: WizardStep[] = [
     {
       fields: [{ key: "tank_id", label: t.wizard.tankLabel, type: "tank" }],
@@ -110,27 +117,27 @@ export function WaterQualityRecordView() {
     {
       fields: [
         { key: "date", label: t.wizard.date, type: "date" },
-        { key: "temperature", label: t.waterQuality.temperature, type: "number", placeholder: "예: 28.5", unit: "°C", optional: true, hint: "최적 범위: 26~28°C" },
-        { key: "salinity", label: t.waterQuality.salinity, type: "number", placeholder: "예: 20", unit: "‰", optional: true, hint: "흰다리새우 적정 15~35‰ (=ppt)" },
+        { key: "temperature", label: t.waterQuality.temperature, type: "number", placeholder: eg("28.5"), unit: "°C", optional: true, hint: r.wqTempHint },
+        { key: "salinity", label: t.waterQuality.salinity, type: "number", placeholder: eg("20"), unit: "‰", optional: true, hint: r.wqSalinityHint },
       ],
     },
     {
       fields: [
-        { key: "ph", label: t.waterQuality.ph, type: "number", placeholder: "예: 7.8", optional: true, hint: "최적 범위: 7.8~8.5" },
-        { key: "do_level", label: "용존산소 (DO)", type: "number", placeholder: "예: 6.5", unit: "mg/L", optional: true, hint: "최적: 7.0 mg/L 이상 (5.0 미만 위험)" },
+        { key: "ph", label: t.waterQuality.ph, type: "number", placeholder: eg("7.8"), optional: true, hint: r.wqPhHint },
+        { key: "do_level", label: r.wqDoLabel, type: "number", placeholder: eg("6.5"), unit: "mg/L", optional: true, hint: r.wqDoHint },
       ],
     },
     {
       fields: [
-        { key: "ammonia", label: t.waterQuality.ammonia, type: "number", placeholder: "예: 0.1", unit: "mg/L", optional: true, hint: "0.5 mg/L 이상 시 위험" },
-        { key: "nitrite", label: t.waterQuality.nitrite, type: "number", placeholder: "예: 0.05", unit: "mg/L", optional: true, hint: "0.1 mg/L 이상 시 주의" },
-        { key: "nitrate", label: t.waterQuality.nitrate, type: "number", placeholder: "예: 5", unit: "mg/L", optional: true, hint: "20 mg/L 이하 권장" },
+        { key: "ammonia", label: t.waterQuality.ammonia, type: "number", placeholder: eg("0.1"), unit: "mg/L", optional: true, hint: r.wqAmmoniaHint },
+        { key: "nitrite", label: t.waterQuality.nitrite, type: "number", placeholder: eg("0.05"), unit: "mg/L", optional: true, hint: r.wqNitriteHint },
+        { key: "nitrate", label: t.waterQuality.nitrate, type: "number", placeholder: eg("5"), unit: "mg/L", optional: true, hint: r.wqNitrateHint },
       ],
     },
     {
       fields: [
-        { key: "alkalinity", label: t.waterQuality.alkalinity, type: "number", placeholder: "예: 150", unit: "mg/L", optional: true, hint: "최적 범위: 100~150 mg/L" },
-        { key: "turbidity", label: t.waterQuality.turbidity, type: "number", placeholder: "예: 10", unit: "NTU", optional: true, hint: "10 NTU 이하 권장" },
+        { key: "alkalinity", label: t.waterQuality.alkalinity, type: "number", placeholder: eg("150"), unit: "mg/L", optional: true, hint: r.wqAlkalinityHint },
+        { key: "turbidity", label: t.waterQuality.turbidity, type: "number", placeholder: eg("10"), unit: "NTU", optional: true, hint: r.wqTurbidityHint },
       ],
       title: t.wizard.confirmTitle,
     },

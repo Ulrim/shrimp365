@@ -36,6 +36,9 @@ export interface ParsedJudgement {
   evidence: FieldRiskEvidence[]
   actions: FieldRiskAction[]
   environment: Partial<Record<(typeof ENV_KEYS)[number], number>>
+  /** 그 주기의 운영 모드("자동" · "권고(농가 승인 필요)" · …). 구버전 엣지는 보내지 않는다(null).
+   *  field_risk_judgements.mode 는 field_report.sql 이 더한다 — 그 전 DB 에는 칸이 없다. */
+  mode: string | null
 }
 
 export type ParseResult =
@@ -161,6 +164,7 @@ function parseOne(raw: unknown, index: number): { ok: true; value: ParsedJudgeme
       evidence: evidence.value,
       actions: parseActions(raw.actions),
       environment: parseEnvironment(raw.environment),
+      mode: shortString(raw.mode, 32),
     },
   }
 }

@@ -26,7 +26,7 @@
 // 전역 상수로 쓸 수 있는 숫자가 없다. 기준이 없는 항목은 색을 칠하지 않고
 // "기준 없음" 중립으로 표시한다 — 틀린 기준은 없는 기준보다 나쁘다.
 // (유량 0 만은 예외다. 아래 AGRI_ZERO_MEANING 주석 참고.)
-import { AGRI_THRESHOLDS } from "@/lib/thresholds"
+import { AGRI_THRESHOLDS, agriZeroIsStop } from "@/lib/thresholds"
 
 /** 표시용 기준 밴드. `null` 은 "그쪽으로는 상한/하한이 없음". */
 export interface AgriStandard {
@@ -87,6 +87,10 @@ export type AgriStdKey = keyof typeof AGRI_QUALITY_STANDARDS
 //     checkRecipe 도 같은 판단을 한다 → missing.
 export type AgriZeroMeaning = "missing" | "measured"
 
+// 이 표는 "0 과 '안 쟀다'를 구별할 수 있는가"만 답한다. "그 0 이 비정상인가"는
+// 다른 질문이고, lib/thresholds.ts 의 AGRI_ZERO_STOP 가 답한다(유량만 해당).
+// **그 표의 항목은 반드시 여기서 "measured" 여야 한다** — missing 이면 아래
+// getAgriStatus 가 1단계(미측정)에서 걸러 버려 화면은 조용한데 알림만 뜬다.
 export const AGRI_ZERO_MEANING: Record<string, AgriZeroMeaning> = {
   conductivity:  "missing",
   ph:            "missing",
@@ -187,8 +191,11 @@ export function getAgriStatus(
   if (agriIsMissing(key, value)) return "미측정"
   const v = value as number
 
-  // 유량 0 = 펌프 정지. 알림을 못 만드는 항목이라 화면이 유일한 신호다.
-  if (key === "flow_rate") return v === 0 ? "위험" : "기준없음"
+  // 유량 0 = 펌프 정지. **기준선이 아니라 사실**이라 알림도 같은 표를 읽는다
+  // (lib/thresholds.ts 의 AGRI_ZERO_STOP · checkAgriStops). 전에는 이 한 줄이
+  // 화면에만 있어서 "화면은 위험인데 알림은 없음"이 됐다 — 그 비대칭을 막으려면
+  // 두 쪽이 같은 표를 보아야 한다. 0 이 아닌 값은 여전히 `기준없음`이다.
+  if (agriZeroIsStop(key)) return v === 0 ? "위험" : "기준없음"
 
   const byRecipe = (target: number, tol: number): AgriStatusLevel => {
     const diff = Math.abs(v - target)

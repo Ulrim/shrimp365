@@ -36,6 +36,7 @@ import {
   ShoppingCart,
   Wifi,
   WifiOff,
+  CircleDashed,
   Cpu,
   ChevronDown,
   ChevronUp,
@@ -48,7 +49,13 @@ import Link from "next/link"
 import { formatDate, computeCycleDay } from "@/lib/utils"
 import type { SensorDevice } from "@/types"
 import type { Dict } from "@/lib/i18n"
-import { PairDeviceDialog } from "@/components/sensors/pair-device-dialog"
+import { PairDeviceDialog, PairTriggerButton } from "@/components/sensors/pair-device-dialog"
+import { DeviceLocationButton } from "@/components/sensors/device-location-button"
+import { PairDeepLink } from "@/components/sensors/pair-deeplink"
+import { FreshnessBadge } from "@/components/sensors/freshness-badge"
+import { useNow } from "@/lib/use-now"
+import { tankDisplayStatus, type Freshness, type TankDisplayStatus } from "@/lib/device-offline"
+import { loadTankSignals, signalFreshness, NO_SIGNALS, type TankSignals } from "@/lib/tank-signals"
 import { CoordinateField } from "@/components/farms/coordinate-field"
 import { FarmMap } from "@/components/farms/farm-map"
 import { useT } from "@/lib/i18n-context"
@@ -886,13 +893,29 @@ function DeleteTankDialog({ tank, onSuccess }: { tank: Tank; onSuccess: () => vo
 
 // ─── Device Section ───────────────────────────────────────────────────────────
 
-function DeviceSection({ tank }: { tank: import("@/types").Tank }) {
+function DeviceSection({ tank, refreshKey = 0, onDevicesChanged }: {
+  tank: import("@/types").Tank
+  /** 값이 바뀌면 기기 목록을 다시 읽는다 — 딥링크 연결창(PairDeepLink)에서 연결했을 때. */
+  refreshKey?: number
+  /** 기기를 연결·끄기·삭제했을 때 — 화면이 수조의 수신 상태(측정 전·수신 끊김)를 다시 읽는다. */
+  onDevicesChanged?: () => void
+}) {
   const { user } = useAuth()
   const { t } = useT()
   const [devices, setDevices] = useState<SensorDevice[]>([])
   const [expanded, setExpanded] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  // 기기 목록을 한 번이라도 읽었는가. 읽기 전에는 "기기 없음"으로 단정하지 않는다 —
+  // 기기가 있는 수조에 연결 버튼이 깜빡 떴다 사라지면 안 된다.
+  const [loaded, setLoaded] = useState(false)
+  // 연결창 — 버튼 자리는 기기 수에 따라 바뀌지만 창은 하나다(아래 설명).
+  const [pairOpen, setPairOpen] = useState(false)
+  // 휴지통은 바로 지우지 않고 한 번 묻는다 — 바로 옆이 켜기/끄기 버튼이라 잘못 누르기 쉽고,
+  // 지우면 기기를 처음부터 다시 연결해야 한다.
+  const [pendingDelete, setPendingDelete] = useState<SensorDevice | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [toggleError, setToggleError] = useState<string | null>(null)
   // 배포된 최신 버전. 정적 파일이라 로그인 없이도 읽힌다.
   const [latest, setLatest] = useState<string | null>(null)
 
@@ -933,33 +956,52 @@ function DeviceSection({ tank }: { tank: import("@/types").Tank }) {
       }
     } finally {
       setLoading(false)
+      setLoaded(true)
     }
   }
 
   useEffect(() => {
     loadDevices()
-  }, [tank.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tank.id, refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function handleDelete(id: string) {
-    setDeletingId(id)
+  async function confirmDelete() {
+    if (!pendingDelete) return
+    const id = pendingDelete.id
+    setDeleting(true)
+    setDeleteError(null)
     try {
       await deleteSensorDevice(id)
       setDevices(prev => prev.filter(d => d.id !== id))
-    } catch { /* ignore */ }
-    setDeletingId(null)
+      setPendingDelete(null)
+      onDevicesChanged?.()
+    } catch {
+      setDeleteError(t.farmsX.deleteFailed)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   async function handleToggle(device: SensorDevice) {
+    setToggleError(null)
     try {
       const updated = await toggleSensorDevice(device.id, !device.active)
       setDevices(prev => prev.map(d => d.id === updated.id ? updated : d))
-    } catch { /* ignore */ }
+      onDevicesChanged?.()
+    } catch {
+      setToggleError(t.farmsX.deviceActionFailed)
+    }
   }
 
   const activeCount = devices.filter(d => d.active).length
+  // 기기가 하나도 없는 수조 — 접힌 줄을 펼치게 하지 않고 연결 버튼을 바로 보여 준다.
+  // 예전에는 높이 16px 의 "기기 연동" 줄을 눌러 펼쳐야 연결 메뉴가 나왔다(상용화 점검표 B1).
+  const noDevices = loaded && devices.length === 0
 
   return (
     <div className="border-t border-border pt-3 mt-1">
+      {noDevices ? (
+        <PairTriggerButton variant="button" onClick={() => setPairOpen(true)} />
+      ) : (<>
       <button
         onClick={() => setExpanded(v => !v)}
         className="w-full flex items-center justify-between text-xs text-muted-foreground hover:text-foreground transition-colors"
@@ -1001,7 +1043,7 @@ function DeviceSection({ tank }: { tank: import("@/types").Tank }) {
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     onClick={() => handleToggle(device)}
-                    className={`text-[10px] px-2 py-1 min-h-[32px] rounded border transition-colors ${
+                    className={`text-xs px-3 py-1 min-h-[44px] min-w-[44px] rounded-lg border transition-colors ${
                       device.active
                         ? "border-emerald-500/30 text-emerald-500 hover:bg-red-500/10 hover:text-red-500 hover:border-red-500/30"
                         : "border-border text-muted-foreground hover:text-emerald-500 hover:border-emerald-500/30"
@@ -1011,24 +1053,57 @@ function DeviceSection({ tank }: { tank: import("@/types").Tank }) {
                     {device.active ? t.farmsX.deviceActive : t.farmsX.deviceInactive}
                   </button>
                   <button
-                    onClick={() => handleDelete(device.id)}
-                    disabled={deletingId === device.id}
-                    className="p-1.5 min-h-[32px] min-w-[32px] rounded hover:bg-red-500/15 text-muted-foreground hover:text-red-500 transition-colors flex items-center justify-center"
+                    type="button"
+                    onClick={() => { setDeleteError(null); setPendingDelete(device) }}
+                    className="p-2 min-h-[44px] min-w-[44px] rounded-lg hover:bg-red-500/15 text-muted-foreground hover:text-red-500 transition-colors flex items-center justify-center"
                     title={t.common.delete}
-                    aria-label={t.farmsX.deleteDeviceAria}
+                    aria-label={`${t.farmsX.deleteDeviceAria}: ${device.name}`}
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
                 </div>
                 <DeviceIdentity device={device} />
+                {/* 장비 위치 — 좌표가 없으면 [위치 기록] 버튼, 있으면 "위치 기록됨 · 다시 기록". */}
+                <DeviceLocationButton
+                  device={device}
+                  onSaved={updated => setDevices(prev => prev.map(d => d.id === updated.id ? updated : d))}
+                />
                 <DeviceUpdate device={device} latest={latest} onChanged={loadDevices} />
               </div>
             ))
           )}
-          <PairDeviceDialog tank={tank} onSuccess={loadDevices} />
+          {toggleError && <p role="alert" className="text-xs text-red-500">{toggleError}</p>}
+          <PairTriggerButton variant="dashed" onClick={() => setPairOpen(true)} />
         </div>
       )}
+      </>)}
+
+      {/* 연결창은 위 가지(기기 0대 / 있음) **밖에 하나만** 둔다. 연결에 성공하면 기기가 1대가 되어
+          가지가 바뀌는데, 창이 가지 안에 있으면 그 순간 통째로 사라져 "연결 완료" 화면을 못 본다. */}
+      <PairDeviceDialog tank={tank} trigger="none" open={pairOpen} onOpenChange={setPairOpen} onSuccess={() => { loadDevices(); onDevicesChanged?.() }} />
+
+      <Dialog open={pendingDelete !== null} onOpenChange={v => { if (!v && !deleting) { setPendingDelete(null); setDeleteError(null) } }}>
+        <DialogContent className="bg-card border-border text-foreground max-w-[95vw] sm:max-w-sm w-full">
+          <DialogHeader>
+            <DialogTitle className="text-foreground flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-red-500" /> {t.farmsX.deleteDeviceTitle}
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              <strong className="text-foreground break-all">{pendingDelete?.name}</strong> — {t.farmsX.deleteDeviceConfirm}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && (
+            <p role="alert" className="text-sm text-red-500 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{deleteError}</p>
+          )}
+          <DialogFooter className="mt-2 gap-2 sm:gap-0">
+            <Button type="button" variant="outline" disabled={deleting} onClick={() => setPendingDelete(null)} className="border-border text-muted-foreground w-full sm:w-auto min-h-[44px]">{t.common.cancel}</Button>
+            <Button type="button" onClick={confirmDelete} disabled={deleting} className="bg-red-600 hover:bg-red-700 text-white w-full sm:w-auto min-h-[44px]">
+              {deleting ? t.farms.saving : t.common.delete}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -1243,10 +1318,23 @@ function DeviceUpdate({
 
 // ─── Tank Card ───────────────────────────────────────────────────────────────
 
-function TankCard({ tank, onRefresh }: { tank: Tank; onRefresh: () => void }) {
+/** 측정 전·수신 끊김 수조의 카드 색 — 정상(초록)도 위험도 아닌 중립. */
+const NEUTRAL_META = { dot: "bg-muted-foreground/50", text: "text-muted-foreground", bg: "bg-muted", border: "border-border" }
+
+function TankCard({ tank, onRefresh, deviceEpoch = 0, freshness, onDevicesChanged }: {
+  tank: Tank
+  onRefresh: () => void
+  deviceEpoch?: number
+  /** 이 수조의 수신 상태 — 홈·대시보드와 같은 판정(lib/device-offline.ts). */
+  freshness: Freshness
+  onDevicesChanged?: () => void
+}) {
   const { t } = useT()
   const STATUS_META = useStatusMeta()
-  const meta = STATUS_META[tank.status]
+  // 측정값이 한 번도 없거나 수신이 끊긴 수조를 초록 "정상"으로 그리지 않는다. 주의·위험은 그대로다.
+  const shown = tankDisplayStatus(tank.status, freshness.state)
+  const neutral = shown === "pending" || shown === "offline"
+  const meta = neutral ? { ...STATUS_META[tank.status], ...NEUTRAL_META } : STATUS_META[tank.status]
   const isPulsing = tank.status === "warning" || tank.status === "danger"
 
   return (
@@ -1258,12 +1346,16 @@ function TankCard({ tank, onRefresh }: { tank: Tank; onRefresh: () => void }) {
             <span className={`w-2.5 h-2.5 rounded-full ${meta.dot} ${isPulsing ? "animate-pulse" : ""} shrink-0 mt-0.5`} />
             <h3 className="text-foreground font-semibold text-base leading-tight truncate">{tank.name}</h3>
           </div>
-          <span
-            className={`text-xs font-semibold px-2 py-0.5 rounded-full border shrink-0 ${meta.bg} ${meta.border} ${meta.text}`}
-            aria-label={`${t.farmsX.tankStatusAria}: ${meta.label}`}
-          >
-            {meta.label}
-          </span>
+          {neutral ? (
+            <FreshnessBadge freshness={freshness} className="shrink-0 text-xs" />
+          ) : (
+            <span
+              className={`text-xs font-semibold px-2 py-0.5 rounded-full border shrink-0 ${meta.bg} ${meta.border} ${meta.text}`}
+              aria-label={`${t.farmsX.tankStatusAria}: ${meta.label}`}
+            >
+              {meta.label}
+            </span>
+          )}
         </div>
 
         {/* Cycle day */}
@@ -1326,7 +1418,7 @@ function TankCard({ tank, onRefresh }: { tank: Tank; onRefresh: () => void }) {
         </div>
 
         {/* Device Section */}
-        <DeviceSection tank={tank} />
+        <DeviceSection tank={tank} refreshKey={deviceEpoch} onDevicesChanged={onDevicesChanged} />
       </CardContent>
     </Card>
   )
@@ -1339,16 +1431,20 @@ function FarmCard({
   selected,
   onClick,
   tanks,
+  shownOf,
 }: {
   farm: Farm
   selected: boolean
   onClick: () => void
   tanks: Tank[]
+  /** 수조를 어느 칸에 셀지(수신 상태를 얹은 것). */
+  shownOf: (tank: Tank) => TankDisplayStatus
 }) {
   const { t } = useT()
-  const active = tanks.filter(t => t.status === "active").length
-  const warning = tanks.filter(t => t.status === "warning").length
-  const danger = tanks.filter(t => t.status === "danger").length
+  // 초록 점은 "정상"만 센다 — 측정 전·수신 끊김 수조는 빠진다.
+  const active = tanks.filter(tk => shownOf(tk) === "normal").length
+  const warning = tanks.filter(tk => shownOf(tk) === "warning").length
+  const danger = tanks.filter(tk => shownOf(tk) === "danger").length
   const hasIssues = warning > 0 || danger > 0
 
   return (
@@ -1417,14 +1513,17 @@ function FarmCard({
 
 // ─── Status Summary Bar ──────────────────────────────────────────────────────
 
-function StatusSummary({ tanks }: { tanks: Tank[] }) {
+function StatusSummary({ tanks, shownOf }: { tanks: Tank[]; shownOf: (tank: Tank) => TankDisplayStatus }) {
   const { t } = useT()
+  const count = (s: TankDisplayStatus) => tanks.filter(tk => shownOf(tk) === s).length
+  // "정상"은 측정값이 있고 수신 중인 수조만 센다(홈·대시보드와 같은 판정).
   const counts = {
-    active: tanks.filter(t => t.status === "active").length,
-    warning: tanks.filter(t => t.status === "warning").length,
-    danger: tanks.filter(t => t.status === "danger").length,
-    inactive: tanks.filter(t => t.status === "inactive").length,
+    active: count("normal"),
+    warning: count("warning"),
+    danger: count("danger"),
   }
+  const pending = count("pending")
+  const offline = count("offline")
   const total = tanks.length
 
   const items = [
@@ -1443,6 +1542,19 @@ function StatusSummary({ tanks }: { tanks: Tank[] }) {
           {label} {counts[key]}
         </div>
       ))}
+      {/* 측정 전·수신 끊김 — 정상도 위험도 아닌 칸. 중립색으로, 있을 때만. */}
+      {offline > 0 && (
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-muted text-xs font-medium text-muted-foreground tabular-nums">
+          <WifiOff className="w-3 h-3" aria-hidden="true" />
+          {t.freshness.offlineN.replace("{{n}}", String(offline))}
+        </div>
+      )}
+      {pending > 0 && (
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-muted text-xs font-medium text-muted-foreground tabular-nums">
+          <CircleDashed className="w-3 h-3" aria-hidden="true" />
+          {t.freshness.pendingN.replace("{{n}}", String(pending))}
+        </div>
+      )}
     </div>
   )
 }
@@ -1456,6 +1568,16 @@ export function FarmsView() {
   const [tanksMap, setTanksMap] = useState<Record<string, Tank[]>>({})
   // 지도용 전체 수조 — 펼치지 않은 양식장도 마커 색이 상태를 반영해야 한다.
   const [allTanks, setAllTanks] = useState<Tank[]>([])
+  // 전체 수조를 한 번이라도 읽었는가 — 딥링크 연결창(?pair=)이 "수조 없음"으로 잘못 읽지 않게.
+  const [allTanksLoaded, setAllTanksLoaded] = useState(false)
+  // 딥링크 연결창에서 기기를 연결하면 올린다 — 수조 카드의 기기 목록이 다시 읽힌다.
+  const [deviceEpoch, setDeviceEpoch] = useState(0)
+  // 수조별 수신 신호(기기·마지막 기록 시각) — 카드와 상단 칩이 "측정 전"·"수신 끊김"을 가린다.
+  const [signals, setSignals] = useState<TankSignals>(NO_SIGNALS)
+  // 카드에서 기기를 연결·끄기·삭제하면 올린다 — 신호를 다시 읽는다.
+  const [signalEpoch, setSignalEpoch] = useState(0)
+  // "N분 전"·끊김 판정의 기준 시각(1분마다 올라간다).
+  const now = useNow()
   const [selectedFarmId, setSelectedFarmId] = useState<string>("")
   const [loadingFarms, setLoadingFarms] = useState(true)
   const [loadingTanks, setLoadingTanks] = useState(false)
@@ -1491,10 +1613,12 @@ export function FarmsView() {
   const loadAllTanks = useCallback(async () => {
     if (isTestAccount(user?.email)) {
       setAllTanks(MOCK_TANKS.filter(isShrimp))
+      setAllTanksLoaded(true)
       return
     }
     try {
       setAllTanks((await getAllTanks()).filter(isShrimp))
+      setAllTanksLoaded(true)
     } catch { /* 지도만 영향 — 치명적이지 않다 */ }
   }, [user?.email])
 
@@ -1525,6 +1649,18 @@ export function FarmsView() {
       loadTanksForFarm(selectedFarmId)
     }
   }, [selectedFarmId, loadTanksForFarm])
+
+  // 수신 신호 — 수조 목록이 바뀌거나 기기가 바뀔 때 다시 읽는다. 데모 계정은 고정 데이터라
+  // 읽지 않는다(모름 → 예전처럼 그린다). 실패해도 던지지 않는다(loadTankSignals).
+  const isDemo = isTestAccount(user?.email)
+  useEffect(() => {
+    if (isDemo || allTanks.length === 0) return
+    let alive = true
+    loadTankSignals(allTanks.map(tk => tk.id)).then(sig => { if (alive) setSignals(sig) })
+    return () => { alive = false }
+  }, [allTanks, isDemo, deviceEpoch, signalEpoch])
+  const freshnessOf = (tk: Tank) => signalFreshness(signals, tk.id, now)
+  const shownOf = (tk: Tank) => tankDisplayStatus(tk.status, freshnessOf(tk).state)
 
   // 선택 농장은 파생값이다 — 유형 변경·삭제로 목록에서 빠지면 첫 농장으로 돌아간다.
   const selectedFarm = farms.find(f => f.id === selectedFarmId) ?? farms[0]
@@ -1598,6 +1734,7 @@ export function FarmsView() {
               selected={selectedFarmId === farm.id}
               onClick={() => setSelectedFarmId(farm.id)}
               tanks={tanksMap[farm.id] ?? []}
+              shownOf={shownOf}
             />
           ))}
 
@@ -1644,7 +1781,7 @@ export function FarmsView() {
                 <Layers className="w-4 h-4 text-teal-500 shrink-0" />
                 <span className="truncate">{t.farmsX.farmTanksHeading.replace("{{name}}", selectedFarm?.name ?? "")}</span>
               </h2>
-              {selectedTanks.length > 0 && <StatusSummary tanks={selectedTanks} />}
+              {selectedTanks.length > 0 && <StatusSummary tanks={selectedTanks} shownOf={shownOf} />}
             </div>
             {selectedFarm && <AddTankDialog farm={selectedFarm} onSuccess={handleTankAdded} />}
           </div>
@@ -1670,12 +1807,33 @@ export function FarmsView() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
               {selectedTanks.map(tank => (
-                <TankCard key={tank.id} tank={tank} onRefresh={handleTankAdded} />
+                <TankCard
+                  key={tank.id}
+                  tank={tank}
+                  onRefresh={handleTankAdded}
+                  deviceEpoch={deviceEpoch}
+                  freshness={freshnessOf(tank)}
+                  onDevicesChanged={() => setSignalEpoch(n => n + 1)}
+                />
               ))}
             </div>
           )}
         </div>
       </div>
+
+      {/* 딥링크(/farms?pair=…) — 등록 완료 화면·홈·대시보드의 "기기 연결" 버튼이 여기로 온다.
+          수조가 하나면 바로 연결창, 여럿이면 어느 수조인지 먼저 묻는다. */}
+      <PairDeepLink
+        tanks={allTanks}
+        ready={allTanksLoaded}
+        labels={t.pairGuide}
+        farmNameOf={farms.length > 1 ? tk => farms.find(f => f.id === tk.farm_id)?.name : undefined}
+        onPaired={tk => {
+          // 연결한 수조가 보이게 그 양식장을 고르고, 카드의 기기 목록을 다시 읽힌다.
+          setSelectedFarmId(tk.farm_id)
+          setDeviceEpoch(n => n + 1)
+        }}
+      />
 
       {/* 유형 변경 토스트 — 3초 뒤 사라진다. */}
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 sm:bottom-6 z-50 flex justify-center px-4">

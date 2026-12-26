@@ -200,7 +200,7 @@ export const agriNutrient: Record<Locale, AgriNutrientDict> = {
     noData: "No readings yet",
     noDataHint: "Log a reading or connect a sensor.",
     logReading: "Log a reading",
-    connectDevice: "Connect a device",
+    connectDevice: "Connect device",
   },
   vi: {
     title: "Dung dịch dinh dưỡng",
@@ -316,6 +316,6 @@ export const agriNutrient: Record<Locale, AgriNutrientDict> = {
     noData: "Belum ada pengukuran",
     noDataHint: "Catat pengukuran atau sambungkan sensor.",
     logReading: "Catat pengukuran",
-    connectDevice: "Sambungkan perangkat",
+    connectDevice: "Hubungkan perangkat",
   },
 }

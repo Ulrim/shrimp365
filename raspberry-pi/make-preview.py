@@ -60,6 +60,17 @@ def vis_max() -> int:
 MRV_VIS_MAX = vis_max()
 
 
+def sensor_version() -> str:
+    """shrimp365_sensor.VERSION — 같은 이유로 소스에서 읽는다. 못 읽으면 빈 값(머리의 버전 칸이 빈다)."""
+    import re
+    src = HERE / "shrimp365_sensor.py"
+    m = re.search(r'^VERSION = "([^"]+)"', src.read_text(encoding="utf-8"), re.MULTILINE) if src.exists() else None
+    return m.group(1) if m else ""
+
+
+VERSION = sensor_version()
+
+
 def _c(cid, kind, state, w, a, kwh, temp, level=""):
     return {"id": cid, "type": kind, "state": state, "power": w, "current": a, "voltage": 221,
             "energy_today": kwh, "temp": temp, "level": level, "age_min": 0}
@@ -110,16 +121,27 @@ def control_of(circuits):
 def base_state(**over) -> dict:
     """미리보기 한 장면.
 
-    `_open` 은 **그 장면에서 열어 둘 패널**이다("power" 또는 "mrv"). 패널은 화면
+    `_open` 은 **그 장면에서 열어 둘 패널**이다. 패널은 화면
     코드가 사람 손가락으로 여는 것이라 상태만 바꿔서는 열리지 않는다 — 그런데
     탭 이름은 「전력 입력 패널」, 「연결 코드」라고 적혀 있었다. **이름이 말하는
     화면과 보이는 화면이 다른 미리보기는 없는 것만 못하다**(사람이 그것을 보고
     "되는구나" 라고 판단한다). `main()` 이 이 키를 떼어 `__OPENERS__` 로 넘기므로
     장비가 받는 상태에는 남지 않는다.
+
+      power              전력 패널. **장면의 모드가 가른다** — MRV 장면이면 전력 수기 입력
+                         (openMrvPower), 양식장·스마트팜 장면이면 ⚡ 차단기 패널(openPower).
+      power_entry        MRV 수기 입력에서 직전 지침이 있는 계측기를 고른 화면(키패드)
+      power_entry_first  같은 화면, 직전 지침이 없는 계측기(첫 지침 = 기준점)
+      mrv                MRV 연결 화면
+      info               [연결 정보]·[기기 정보] 창(일련번호·버전·네트워크·고객센터)
+      mrv_visible        MRV 연결 → 「이 장비가 읽을 계측기」 고르기
     """
     state = {
         "values": dict(VALUES), "status": "sent 14:32", "updated_at": STAMP,
         "errors": {}, "serial": "10000000c0ffee01", "pending": 0,
+        # 프로그램 버전·고객센터 — [연결 정보]·[기기 정보] 창이 적는다. 고객센터는
+        # config.ini [brand] support_phone 이고 기본값은 빈 값(그 줄이 숨는다).
+        "version": VERSION, "support_phone": "",
         "linked": True, "account": "ky****4@gmail.com", "tank": "A-1조", "farm": "1양식장",
         "pairing": False, "pair_code": None, "pair_url": "", "pair_error": None,
         "advice": [], "anomalies": [],
@@ -219,6 +241,15 @@ STATES = [
         linked=False, account=None, tank=None, farm=None,
         pairing=True, pair_code="482100", pair_url="www.shrimp365.kr",
         status="연결 대기 중")),
+    # [연결 정보] 창 — 계정 아래에 기기 표(일련번호·버전·네트워크·고객센터)가 붙는다.
+    # 고객센터는 [brand] support_phone 을 적어 둔 장비에서만 뜬다(예시 번호).
+    ("연결 정보 · 기기 표", base_state(_open="info", support_phone="1588-0000")),
+    # 미연결 장비 — [설정] → [기기 정보] 로 여는 같은 창. 계정이 없어도 일련번호·버전은
+    # 보여야 전화 지원 때 기기를 특정할 수 있다. 고객센터를 비운 장비는 그 줄이 없다.
+    ("미연결 · 기기 정보", base_state(
+        _open="info",
+        linked=False, account=None, tank=None, farm=None,
+        status="미연결 — 측정만 · 보관 12건", pending=12)),
     ("인터넷 끊김", base_state(status="SEND FAIL 14:32 · 보관 37건", pending=37)),
     ("복구 직후 (재전송)", base_state(status="sent +37 14:32")),
     ("용존산소 위험 · 운전 권고", base_state(
@@ -739,6 +770,9 @@ window.fetch = function(url, opts){
     var st = STATES[current][1];
     body = {ok:true, items: st.mrv_meters || [], clock_ok: st.mrv_clock_ok !== false,
             pending: st.mrv_pending || 0,
+            // 서버가 받지 않아 멈춘 보관분 — 수집기(ui_mrv_meters)도 목록과 함께 준다. 빼 두면
+            // 패널을 여는 순간 화면이 0 으로 되돌려, 치우기 안내가 미리보기에서 영영 보이지 않는다.
+            blocked: st.mrv_blocked || 0, blocked_reason: st.mrv_blocked_reason || null,
             // 자료유형은 수집기가 정해서 내려 준다. 화면은 보여만 준다.
             basis: st.mrv_basis || "metered",
             // 거르개는 **화면이** 적용한다. 서버는 목록 전체와 고른 id 를 함께 준다.
@@ -783,20 +817,37 @@ function openFor(i){
   var want = OPENERS[i];
   if (!want) return;
   if (want === "mrv" && typeof openMrv === "function") return openMrv();
+  // [연결 정보]·[기기 정보] 창은 lastState 로 그린다. 장면을 바꾼 직후에는 그 값이 아직
+  // 앞 장면의 것이므로(tick 의 조회가 끝나기 전이다) 한 박자 늦춰 연다.
+  if (want === "info") {
+    setTimeout(function(){ if (current === i && typeof showInfo === "function") showInfo(); }, 0);
+    return;
+  }
   // 「읽을 계측기 고르기」 — MRV 연결 화면을 열고 그 안의 고르기 화면까지 들어간다.
   if (want === "mrv_visible" && typeof openMrv === "function") {
     openMrv();
     if (typeof mrvVisStart === "function") mrvVisStart();
     return;
   }
-  if (typeof openPower !== "function") return;
-  openPower();
+  // 전력 패널은 **둘**이다 — ⚡ 차단기 패널(openPower)과 MRV 전력 수기 입력
+  // (openMrvPower). 예전에는 MRV 장면에서도 openPower() 를 불러, 탭 이름은 「MRV · 전력
+  // 입력 패널」·「지침 입력(키패드)」인데 차단기 목록이 떴다(아래 pickWhenReady 도 pwrOpen
+  // 이 꺼져 있어 아무 일도 하지 않았다). 그 바람에 MRV 입력 화면의 틀린 제목과 작게 뜨는
+  // 버튼 글자가 미리보기 검수에서 걸러지지 않았다. 장면의 모드로 가른다.
+  var mrvScene = (STATES[i][1] || {}).mode === "mrv";
+  if (!mrvScene) {
+    // 차단기 패널에는 고를 계측기가 없다 — power_entry* 는 MRV 장면에서만 뜻이 있다.
+    if (want === "power" && typeof openPower === "function") openPower();
+    return;
+  }
+  if (typeof openMrvPower !== "function") return;
+  openMrvPower();
   // 계측기를 고른 뒤라야 키패드와 2건 규칙 안내가 나온다. 목록 화면만 띄워 놓고
   // 「전력 입력 패널」이라고 적어 두면, 보는 사람은 입력 화면을 본 적이 없으면서
   // 봤다고 믿는다.
   //   power_entry        직전 지침이 있는 계측기 (사용량이 바로 계산된다)
   //   power_entry_first  직전 지침이 없는 계측기 (기준점으로만 쓰인다)
-  // **계측기가 들어온 뒤에 고른다.** openPower() 는 lastState 에서 목록을 읽는데,
+  // **계측기가 들어온 뒤에 고른다.** openMrvPower() 는 lastState 에서 목록을 읽는데,
   // 페이지를 열고 **처음** 장면을 고를 때는 그 값이 아직 없다(tick 의 조회가 끝나기
   // 전이다). 그 때 pwrPick(0) 은 빈 목록을 집어 아무 일도 하지 않고, 탭 이름이
   // 「지침 입력(키패드)」인데 목록 화면이 뜬다 — base_state 머리말이 말하는 바로 그
@@ -820,6 +871,13 @@ window.addEventListener("message", function(e){
     if (typeof closeChart === "function") closeChart();
     if (typeof closeWifi === "function") closeWifi();
     if (typeof closePower === "function") closePower();
+    if (typeof infoOpen !== "undefined" && infoOpen) {      // closeInfo() 도 스스로 tick() 을 부른다
+      infoOpen = false; document.getElementById("account").innerHTML = "";
+    }
+    // MRV 전력 수기 입력 패널은 따로 닫는다(다른 판·다른 닫기 함수다). 안 닫으면 앞 장면의
+    // 입력 패널이 다음 장면 위에 그대로 남는다. 열려 있을 때만 — closeMrvPower() 는 스스로
+    // tick() 을 부르므로 매번 부르면 조회가 두 번 나간다.
+    if (typeof closeMrvPower === "function" && typeof pwrOpen !== "undefined" && pwrOpen) closeMrvPower();
     tick();
     openFor(current);
   }

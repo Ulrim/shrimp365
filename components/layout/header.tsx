@@ -12,6 +12,7 @@ import type { Alert } from "@/types"
 import { MOCK_ALERTS, isTestAccount } from "@/lib/mock-data"
 import { useAuth } from "@/lib/auth-context"
 import { useT, useAgriT } from "@/lib/i18n-context"
+import { useAlertText } from "@/lib/use-alert-text"
 import { stripLocalePrefix } from "@/lib/marketing-locale"
 import { BRAND_NAME, isAgriPath, modeOfPath, stripAgriPrefix } from "@/lib/agri-route"
 import { ModeSwitch } from "@/components/layout/mode-switch"
@@ -26,6 +27,8 @@ export function Header() {
   const pathname = usePathname()
   const { user } = useAuth()
   const { t, locale } = useT()
+  // 탭이 열려 있을 때 뜨는 기기 알림의 본문을 현재 언어로(한국어는 저장된 문구 그대로).
+  const { alertText } = useAlertText()
   const agri = useAgriT()
 
   // 농업 화면(/farm365/*)의 제목표 — 접두사를 뗀 경로 → 농업 사전(4개 언어).
@@ -42,6 +45,10 @@ export function Header() {
     "/farms":                   agri.nav.farms,
     "/integration":             agri.nav.integration,
     "/support":                 agri.nav.support,
+    "/ai-advisor":              agri.advisor.nav,
+    "/field/cases":             agri.openfield.cases.title,
+    "/field/report":            agri.openfield.report.title,
+    "/field/settings":          agri.openfield.settings.title,
   }
 
   const pageLabels: Record<string, string> = {
@@ -147,6 +154,7 @@ export function Header() {
       pushEnabled: t.notif.devicePushEnabled,
       more: t.notif.deviceMore,
       tankFallback: t.reports.tank,
+      message: alertText,
     })
 
   // Global Cmd+K / Ctrl+K shortcut for search

@@ -44,6 +44,9 @@ class State:
             "updated_at": None,
             "errors": {},
             "serial": "",
+            # 고객센터 번호 — config.ini [brand] support_phone. [연결 정보]·[기기 정보] 창이
+            # 일련번호·버전 옆에 적는다. 비어 있으면 그 줄을 숨긴다(가짜 번호를 띄우지 않는다).
+            "support_phone": "",
             "pending": 0,          # 아직 못 올린 보관 건수
 
             "linked": False,       # 서버에 연결된 기기인가
@@ -530,7 +533,7 @@ PAGE = """<!doctype html>
      19~22px 이었다 — 설정·언어·보정·양액·운전 모드·MRV·전력 패널의 나가는 길이
      전부 이 버튼이다. .ranges button 과 같은 치수로 맞춘다. */
   .chead button{
-    font:700 13px/1 inherit;padding:8px 14px;min-height:40px;border-radius:8px;
+    font-weight:700;font-size:13px;line-height:1;font-family:inherit;padding:8px 14px;min-height:40px;border-radius:8px;
     border:1px solid #22304C;background:transparent;color:#94A3B8;cursor:pointer;
   }
   .chead button:active{background:#1E40AF;border-color:#1E40AF;color:#fff}
@@ -632,7 +635,7 @@ PAGE = """<!doctype html>
   .pseg button{
     flex:1;min-height:48px;padding:7px 9px;border-radius:10px;cursor:pointer;
     background:transparent;border:1px solid #22304C;color:#94A3B8;
-    font:700 14px/1.25 inherit;text-align:left;
+    font-weight:700;font-size:14px;line-height:1.25;font-family:inherit;text-align:left;
   }
   .pseg button .ssub{display:block;font-size:11px;font-weight:500;color:#64748B;margin-top:3px}
   .pseg button[aria-pressed="true"]{background:#1E40AF;border-color:#1E40AF;color:#fff}
@@ -650,7 +653,7 @@ PAGE = """<!doctype html>
   .pbtns{display:flex;gap:8px;flex:0 0 auto;padding-top:8px}
   .pbtns button{
     flex:1;min-height:52px;border-radius:10px;cursor:pointer;
-    font:800 16px/1 inherit;background:#1E40AF;color:#fff;border:0;
+    font-weight:800;font-size:16px;line-height:1;font-family:inherit;background:#1E40AF;color:#fff;border:0;
   }
   .pbtns button.ghost{background:transparent;border:1px solid #22304C;color:#94A3B8}
   .pbtns button:disabled{opacity:.45}
@@ -682,7 +685,7 @@ PAGE = """<!doctype html>
   .mcount span.dim{border:0;background:transparent;color:#64748B;font-weight:500}
   .mbig{
     flex:0 0 auto;width:100%;min-height:72px;border:0;border-radius:13px;
-    background:#047857;color:#fff;font:800 25px/1 inherit;cursor:pointer;
+    background:#047857;color:#fff;font-weight:800;font-size:25px;line-height:1;font-family:inherit;cursor:pointer;
   }
   .mbig:active{opacity:.8}
   .mbig.ghost{background:transparent;border:1px solid #22304C;color:#94A3B8;
@@ -708,6 +711,16 @@ PAGE = """<!doctype html>
   .steps ol{padding-left:1.5em}
   .steps li{color:#CBD5E1;font-size:13.5px;margin:2px 0;line-height:1.45}
   .ovbtns{display:flex;gap:10px;margin-top:14px}
+  /* [연결 정보]·[기기 정보] 창의 기기 표 — 전화로 물어볼 때 불러 줄 값들(일련번호·버전·
+     네트워크·고객센터). 일련번호는 한 글자씩 읽어 주므로 고정폭으로 둔다. */
+  .devinfo{
+    display:grid;grid-template-columns:auto 1fr;gap:5px 18px;margin-top:12px;
+    min-width:340px;max-width:640px;text-align:left;
+    background:#111A2E;border:1px solid #22304C;border-radius:12px;padding:11px 20px;
+  }
+  .devinfo span{color:#94A3B8;font-size:13.5px;white-space:nowrap}
+  .devinfo b{color:#E8EDF7;font-size:14.5px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+  .devinfo b.mono{font-family:ui-monospace,monospace;letter-spacing:.02em}
   .err{color:#F87171;font-size:14px;margin-top:10px}
 </style>
 
@@ -908,13 +921,24 @@ var I18N = {
   pair_desc:{ko:"Shrimp365에 로그인한 뒤 아래 코드를 입력하세요<br>연결 전 측정값도 저장해 두었다가 함께 올립니다",en:"Log in to Shrimp365 and enter the code below<br>Readings taken before linking are stored and uploaded too",vi:"Đăng nhập Shrimp365 và nhập mã bên dưới<br>Số liệu trước khi kết nối cũng được lưu và tải lên cùng",id:"Masuk ke Shrimp365 lalu masukkan kode di bawah<br>Data sebelum ditautkan disimpan dan diunggah bersama"},
   pair_step1:{ko:"휴대폰이나 이 화면에서 <b>{url}</b> 접속",en:"Open <b>{url}</b> on your phone or this screen",vi:"Mở <b>{url}</b> trên điện thoại hoặc màn hình này",id:"Buka <b>{url}</b> di ponsel atau layar ini"},
   pair_step2:{ko:"로그인 → 양식장·수조 관리",en:"Log in → Farm & tank management",vi:"Đăng nhập → Quản lý trại & bể",id:"Masuk → Kelola tambak & kolam"},
-  pair_step3:{ko:"수조의 <b>센서 기기</b> → <b>코드로 기기 연결</b>",en:"Tank's <b>Sensor devices</b> → <b>Link by code</b>",vi:"<b>Thiết bị cảm biến</b> của bể → <b>Kết nối bằng mã</b>",id:"<b>Perangkat sensor</b> kolam → <b>Hubungkan via kode</b>"},
+  // 3단계는 **웹의 실제 버튼 이름**이다 — lib/i18n/{ko,en,vi,id}.ts 의 pairDevice.trigger 와 글자까지
+  // 같아야 사용자가 화면에서 찾는다(verify.py ㉒ 가 대조한다). 예전에는 웹에 없는 이름("센서 기기")을 적었다.
+  pair_step3:{ko:"수조 카드의 <b>기기 연결</b> 누르기",en:"On the tank card, tap <b>Connect device</b>",vi:"Trên thẻ bể, nhấn <b>Kết nối thiết bị</b>",id:"Di kartu kolam, ketuk <b>Hubungkan perangkat</b>"},
   pair_step4:{ko:"위 6자리 코드 입력",en:"Enter the 6-digit code above",vi:"Nhập mã 6 số ở trên",id:"Masukkan kode 6 digit di atas"},
   // 계정
   acct_title:{ko:"연결된 계정",en:"Linked account",vi:"Tài khoản đã kết nối",id:"Akun tertaut"},
   acct_change:{ko:"계정 변경",en:"Change account",vi:"Đổi tài khoản",id:"Ganti akun"},
   acct_confirm:{ko:"지금 계정 연결을 끊고 <b>다른 계정에 새로 연결</b>합니다.<br>측정은 계속되고, 못 올린 값은 보관했다가 새 계정에 함께 올립니다.",en:"This unlinks the current account and <b>links a new one</b>.<br>Measuring continues; pending readings are kept and uploaded to the new account.",vi:"Ngắt tài khoản hiện tại và <b>kết nối tài khoản mới</b>.<br>Việc đo vẫn tiếp tục; số liệu chưa tải được giữ và tải lên tài khoản mới.",id:"Memutus akun saat ini dan <b>menautkan akun baru</b>.<br>Pengukuran berlanjut; data tertunda disimpan dan diunggah ke akun baru."},
   acct_confirm_yes:{ko:"네, 계정 변경",en:"Yes, change",vi:"Vâng, đổi",id:"Ya, ganti"},
+  // 기기 정보 — [연결 정보] 창과 [설정] → [기기 정보]. 전화 지원 때 "어느 기기인지" 를
+  // 불러 줄 수 있어야 하므로 **미연결 장비에서도** 일련번호·버전이 보인다.
+  dev_title:{ko:"기기 정보",en:"Device info",vi:"Thông tin thiết bị",id:"Info perangkat"},
+  dev_serial:{ko:"일련번호",en:"Serial",vi:"Số sê-ri",id:"Nomor seri"},
+  dev_net:{ko:"네트워크",en:"Network",vi:"Mạng",id:"Jaringan"},
+  dev_no_wifi:{ko:"Wi‑Fi 연결 없음",en:"No Wi‑Fi",vi:"Không có Wi‑Fi",id:"Tanpa Wi‑Fi"},
+  dev_support:{ko:"고객센터",en:"Support",vi:"Hỗ trợ",id:"Dukungan"},
+  menu_info:{ko:"기기 정보",en:"Device info",vi:"Thông tin thiết bị",id:"Info perangkat"},
+  menu_info_sub:{ko:"일련번호 · 버전 · 네트워크 · 고객센터",en:"Serial · version · network · support",vi:"Số sê-ri · phiên bản · mạng · hỗ trợ",id:"Nomor seri · versi · jaringan · dukungan"},
   // 설정 메뉴
   menu_sensors:{ko:"센서 설정",en:"Sensor settings",vi:"Cài đặt cảm biến",id:"Pengaturan sensor"},
   menu_wifi:{ko:"Wi‑Fi 설정",en:"Wi‑Fi settings",vi:"Cài đặt Wi‑Fi",id:"Pengaturan Wi‑Fi"},
@@ -923,9 +947,6 @@ var I18N = {
   menu_wifi_sub:{ko:"공유기에 붙이기",en:"Connect to a router",vi:"Kết nối router",id:"Sambungkan ke router"},
   menu_lang_sub:{ko:"화면 언어 고르기",en:"Choose display language",vi:"Chọn ngôn ngữ hiển thị",id:"Pilih bahasa tampilan"},
   // 모드
-  menu_mode:{ko:"모드",en:"Mode",vi:"Chế độ",id:"Mode"},
-  menu_mode_sub:{ko:"양식장 / 스마트팜",en:"Shrimp farm / Smart farm",vi:"Trại tôm / Nông trại thông minh",id:"Tambak / Smart farm"},
-  mode_hint:{ko:"이 장비를 어디에 쓰는지 고르세요. 화면 이름·라벨·강조색이 바뀌고, 측정과 서버 전송은 그대로입니다.",en:"Choose where this device is used. The name, labels and accent colour change; measuring and uploading stay the same.",vi:"Chọn nơi dùng thiết bị này. Tên, nhãn và màu nhấn thay đổi; việc đo và gửi dữ liệu giữ nguyên.",id:"Pilih tempat perangkat ini dipakai. Nama, label dan warna aksen berubah; pengukuran dan pengiriman tetap sama."},
   mode_shrimp:{ko:"양식장",en:"Shrimp farm",vi:"Trại tôm",id:"Tambak"},
   mode_shrimp_sub:{ko:"수조 · 염도 · 새우 양식 기준",en:"Tanks · salinity · shrimp ranges",vi:"Bể · độ mặn · ngưỡng nuôi tôm",id:"Kolam · salinitas · rentang udang"},
   mode_agri:{ko:"스마트팜",en:"Smart farm",vi:"Nông trại thông minh",id:"Smart farm"},
@@ -1356,10 +1377,14 @@ var I18N = {
   mrv_vis_gone:{ko:"고른 계측기 {n}대가 서버 목록에 없습니다",en:"{n} chosen meter(s) are not in the server list",vi:"{n} thiết bị đo đã chọn không có trong danh sách máy chủ",id:"{n} meter pilihan tidak ada di daftar server"},
   mrv_vis_gone_sub:{ko:"웹에서 지워졌을 수 있습니다. [설정] → [MRV 연결] → [이 장비가 읽을 계측기] 에서 다시 고르세요.",en:"They may have been deleted on the web. Choose again in Settings → MRV link → Meters this device reads.",vi:"Có thể đã bị xoá trên web. Hãy chọn lại ở Cài đặt → Kết nối MRV → Thiết bị đo máy này đọc.",id:"Mungkin sudah dihapus di web. Pilih ulang di Pengaturan → Koneksi MRV → Meter yang dibaca perangkat ini."},
   pw_btn:{ko:"전력 입력",en:"Power entry",vi:"Nhập điện",id:"Input daya"},
-  pw_title:{ko:"전력 수기 입력",en:"Manual power entry",vi:"Nhập điện thủ công",id:"Input daya manual"},
-  pw_pick:{ko:"계측기를 고르세요",en:"Choose a meter",vi:"Chọn thiết bị đo",id:"Pilih meter"},
+  // 제목·고르기·빈 목록 문구는 **mpw_** 다. 위쪽 차단기 패널(⚡)이 pw_title·pw_pick·
+  // pw_none 을 쓰는데, 예전에 여기서 같은 이름으로 또 적어 뒤엣것(이쪽)이 차단기 패널
+  // 문구를 덮었다 — 차단기 목록 제목이 「전력 수기 입력」으로 떴다. 같은 객체 안의
+  // 중복 키는 verify.py ㉑ 이 잡는다.
+  mpw_title:{ko:"전력 수기 입력",en:"Manual power entry",vi:"Nhập điện thủ công",id:"Input daya manual"},
+  mpw_pick:{ko:"계측기를 고르세요",en:"Choose a meter",vi:"Chọn thiết bị đo",id:"Pilih meter"},
   pw_aeration:{ko:"폭기",en:"Aeration",vi:"Sục khí",id:"Aerasi"},
-  pw_none:{ko:"웹 설정에서 전력 계측기를 먼저 등록하세요",en:"Register a power meter in the web settings first",vi:"Hãy đăng ký thiết bị đo điện trong cài đặt web trước",id:"Daftarkan meter listrik di pengaturan web terlebih dahulu"},
+  mpw_none:{ko:"웹 설정에서 전력 계측기를 먼저 등록하세요",en:"Register a power meter in the web settings first",vi:"Hãy đăng ký thiết bị đo điện trong cài đặt web trước",id:"Daftarkan meter listrik di pengaturan web terlebih dahulu"},
   pw_count:{ko:"{n}대",en:"{n} meters",vi:"{n} thiết bị",id:"{n} meter"},
   pw_show_all:{ko:"전체 보기",en:"Show all",vi:"Xem tất cả",id:"Tampilkan semua"},
   pw_show_picked:{ko:"고른 것만",en:"Chosen only",vi:"Chỉ mục đã chọn",id:"Hanya pilihan"},
@@ -1469,7 +1494,7 @@ var I18N = {
 var I18N_AGRI = {
   m_temperature:{ko:"양액 온도",en:"Solution temp.",vi:"Nhiệt độ dung dịch",id:"Suhu larutan"},
   pair_step2:{ko:"로그인 → 농장·베드 관리",en:"Log in → Farm & bed management",vi:"Đăng nhập → Quản lý nông trại & luống",id:"Masuk → Kelola kebun & bedeng"},
-  pair_step3:{ko:"베드의 <b>센서 기기</b> → <b>코드로 기기 연결</b>",en:"Bed's <b>Sensor devices</b> → <b>Link by code</b>",vi:"<b>Thiết bị cảm biến</b> của luống → <b>Kết nối bằng mã</b>",id:"<b>Perangkat sensor</b> bedeng → <b>Hubungkan via kode</b>"},
+  pair_step3:{ko:"베드 카드의 <b>기기 연결</b> 누르기",en:"On the bed card, tap <b>Connect device</b>",vi:"Trên thẻ luống, nhấn <b>Kết nối thiết bị</b>",id:"Di kartu bedeng, ketuk <b>Hubungkan perangkat</b>"},
   pair_desc:{ko:"Farm365에 로그인한 뒤 아래 코드를 입력하세요<br>연결 전 측정값도 저장해 두었다가 함께 올립니다",en:"Log in to Farm365 and enter the code below<br>Readings taken before linking are stored and uploaded too",vi:"Đăng nhập Farm365 và nhập mã bên dưới<br>Số liệu trước khi kết nối cũng được lưu và tải lên cùng",id:"Masuk ke Farm365 lalu masukkan kode di bawah<br>Data sebelum ditautkan disimpan dan diunggah bersama"},
   nut_atc:{ko:"온도 보정(25℃)",en:"Temp. compensation (25℃)",vi:"Bù nhiệt (25℃)",id:"Kompensasi suhu (25℃)"},
   nut_cal_hint:{ko:"교정값은 실제 원액·원수로 재서 넣어야 보충량이 맞습니다. 시험 통에 원수를 담고 원액을 정량 투입해 오른 EC 를 재세요.",en:"Calibration must be measured with your own stock solution and source water, or the dose will be off. Dose a test bucket and measure the EC rise.",vi:"Phải hiệu chuẩn bằng dung dịch và nước thực tế, nếu không lượng bổ sung sẽ sai. Đo mức tăng EC trong thùng thử.",id:"Kalibrasi harus diukur dengan larutan dan air Anda sendiri, jika tidak dosis akan meleset. Ukur kenaikan EC di ember uji."},
@@ -3058,9 +3083,38 @@ function nutState(n){
 // 연결된 계정을 보여 주고, 화면에서 바로 다른 계정으로 옮길 수 있게 한다.
 // (예전에는 SSH 로 설정 파일을 고쳐야 했다. 소비자는 명령을 쓰지 않는다.)
 var infoOpen = false, infoConfirm = false;
+// 네트워크 줄 — 창을 열 때 /api/wifi 를 한 번 읽는다. undefined = 아직 못 받음,
+// null = 줄 수 없음(Wi‑Fi 를 다루지 못하는 장비·조회 실패) → 그 줄을 숨긴다.
+var infoNet;
 
-function showInfo(){ infoOpen = true; infoConfirm = false; drawInfo(); }
+function showInfo(){
+  infoOpen = true; infoConfirm = false; infoNet = undefined; drawInfo();
+  fetch("/api/wifi", {cache:"no-store"})
+    .then(function(r){ if (!r.ok) throw new Error("wifi"); return r.json(); })
+    .then(function(w){ infoNet = (w && w.available !== false) ? w : null; drawInfo(); })
+    .catch(function(){ infoNet = null; drawInfo(); });
+}
 function closeInfo(){ infoOpen = false; document.getElementById("account").innerHTML = ""; tick(); }
+// [설정] → [기기 정보]. 이 창은 설정 화면보다 아래 층이라 설정을 닫고 띄운다.
+function openDeviceInfo(){ closeSettings(); showInfo(); }
+// 미연결 장비의 [기기 연결] — 창을 닫고 연결 코드를 받는다(푸터의 같은 버튼과 같은 길).
+function infoPair(){ infoOpen = false; document.getElementById("account").innerHTML = ""; startPair(); }
+
+// 기기 표 — 일련번호·버전은 **연결 여부와 무관하게** 늘 보인다(전화 지원 때 기기 특정용).
+// 네트워크는 수집기가 줄 수 있을 때만, 고객센터는 [brand] support_phone 을 적어 둔 장비만.
+function infoDevice(d){
+  var rows = [
+    [t("dev_serial"), d.serial ? esc(d.serial) : "\u2014", "mono"],
+    [t("version"), d.version ? "v" + esc(d.version) : "\u2014", "mono"]
+  ];
+  if (infoNet === undefined) rows.push([t("dev_net"), "\u2026", ""]);
+  else if (infoNet) rows.push([t("dev_net"), infoNet.connected
+    ? esc(infoNet.ssid || "") + (infoNet.ip ? " \u00B7 " + esc(infoNet.ip) : "") : t("dev_no_wifi"), ""]);
+  if (d.support_phone) rows.push([t("dev_support"), esc(d.support_phone), ""]);
+  return '<div class="devinfo">' + rows.map(function(r){
+    return '<span>' + r[0] + '</span><b' + (r[2] ? ' class="' + r[2] + '"' : '') + '>' + r[1] + '</b>';
+  }).join("") + '</div>';
+}
 function askUnlink(){ infoConfirm = true; drawInfo(); }
 function infoBack(){ infoConfirm = false; drawInfo(); }
 
@@ -3076,17 +3130,27 @@ function drawInfo(){
         '<button class="act" onclick="doUnlink()">' + t("acct_confirm_yes") + '</button>' +
         '<button class="act ghost" onclick="infoBack()">' + t("cancel") + '</button>' +
       '</div>';
-  } else {
+  } else if (d.linked) {
     body =
       (d.account ? '<p><b>' + esc(d.account) + '</b></p>' : '') +
       (where ? '<p>' + esc(where) + '</p>' : '') +
+      infoDevice(d) +
       '<div class="ovbtns">' +
         '<button class="act" onclick="askUnlink()">' + t("acct_change") + '</button>' +
         '<button class="act ghost" onclick="closeInfo()">' + t("close") + '</button>' +
       '</div>';
+  } else {
+    // 미연결 — 계정은 없어도 기기 표는 그대로 보여 준다. [계정 변경] 자리에 [기기 연결].
+    body =
+      '<p>' + t("not_linked_msg") + '</p>' +
+      infoDevice(d) +
+      '<div class="ovbtns">' +
+        '<button class="act" onclick="infoPair()">' + t("link_device") + '</button>' +
+        '<button class="act ghost" onclick="closeInfo()">' + t("close") + '</button>' +
+      '</div>';
   }
   document.getElementById("account").innerHTML =
-    '<div class="overlay"><h1>' + t("acct_title") + '</h1>' + body + '</div>';
+    '<div class="overlay"><h1>' + t(d.linked ? "acct_title" : "dev_title") + '</h1>' + body + '</div>';
 }
 
 function doUnlink(){
@@ -3144,6 +3208,9 @@ function drawSettingsMenu(){
   // MRV 페어링은 그 모드의 주요 항목이다. 다른 모드에서 연결해 두어도 전력 입력
   // 창구가 열리지 않으므로(모드가 가른다) 그 모드에서만 보여 준다.
   if (mode === "mrv") items.push({t:"menu_mrv", sub:"menu_mrv_sub", fn:"openMrv()"});
+  // 기기 정보 — 미연결 장비는 푸터에 [연결 정보] 가 없으므로(그 자리는 [기기 연결]),
+  // 일련번호·버전을 볼 길을 여기에 늘 둔다.
+  items.push({t:"menu_info", sub:"menu_info_sub", fn:"openDeviceInfo()"});
   items.push({t:"menu_restart", sub:"menu_restart_sub", fn:"openRestart()"});
   var rows = items.map(function(it){
     return '<div class="srow" style="cursor:pointer" onclick="' + it.fn + '">' +
@@ -3874,7 +3941,7 @@ function drawMrvVis(){
       '</div>' + rows +
       '<div class="sub" style="margin:8px 0 0">' + t("mrv_vis_none") + '<br>' +
         t("mrv_vis_filter_note") + '<br>' + t("mrv_vis_why") + '</div>'
-    : '<div class="sub">' + (mrvVisBusy ? t("wifi_loading") : t("pw_none")) + '</div>';
+    : '<div class="sub">' + (mrvVisBusy ? t("wifi_loading") : t("mpw_none")) + '</div>';
   return mrvVisGone(d.mrv_meters_missing) + msg + body;
 }
 
@@ -4222,13 +4289,13 @@ function drawPowerList(){
   var filtered = shown.length !== pwrMeters.length;   // 지금 거르고 있는가
   var body;
   if (!pwrMeters.length) {
-    body = '<div class="pnote">' + (pwrBusy ? t("wifi_loading") : t("pw_none")) + '</div>' +
+    body = '<div class="pnote">' + (pwrBusy ? t("wifi_loading") : t("mpw_none")) + '</div>' +
       (pwrMsg ? '<div class="msg err">' + esc(pwrMsg) + '</div>' : '');
   } else {
     // **목록에 몇 대가 있는지 적는다.** 한 화면에 5대만 보이고 키오스크에는
     // 스크롤바가 없어, 적지 않으면 작업자는 보이는 것이 전부라고 믿는다.
     // 거르는 중이면 둘(전체·표시)을 함께 적는다.
-    body = '<div class="pnote">' + t("pw_pick") + ' · ' +
+    body = '<div class="pnote">' + t("mpw_pick") + ' · ' +
         (filtered ? t("mrv_vis_some", {n: shown.length, total: pwrMeters.length})
                   : t("pw_count", {n: pwrMeters.length})) + '</div>' +
       (pwrMsg ? '<div class="msg err">' + esc(pwrMsg) + '</div>' : '') +
@@ -4370,7 +4437,7 @@ function drawMrvPower(){
   else if (pwrStep === "check" && pwrMeter) body = drawPowerCheck();
   else if (pwrStep === "result") body = drawPowerResult();
   else body = drawPowerList();
-  var title = pwrStep === "check" ? t("pw_check") : t("pw_title");
+  var title = pwrStep === "check" ? t("pw_check") : t("mpw_title");
   document.getElementById("power").innerHTML =
     '<div class="power">' + pwrHead(title, "closeMrvPower()") + body + '</div>';
 }

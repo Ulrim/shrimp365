@@ -445,6 +445,7 @@ def decide(
     confidence_threshold: float = CONFIDENCE_THRESHOLD,
     installed_devices: frozenset[str] | set[str] | None = None,
     field_rules: FieldRules | None = None,
+    force_advisory: bool = False,
 ) -> Decision:
     """위험판단 결과와 현장 실측값으로 최종 조치를 정한다.
 
@@ -460,6 +461,9 @@ def decide(
         장치로 가는 조치는 실행이 아니라 **권고**로 내려간다. 거부가 아니다 —
         해야 할 일은 그대로이고 손이 바뀔 뿐이다.
     field_rules : 현장 즉응규칙(L1) 기준값. 생략하면 사업계획서 초기 기준.
+    force_advisory : 권고 고정(화면 설정). 참이면 신뢰도와 무관하게 **AI(L2) 조치를
+        전부 권고**로 낸다 — 농가 승인 뒤에 실행한다. L0(하드웨어 안전)·L1(현장
+        즉응규칙)의 조치와 그 거부 판정에는 손대지 않는다. 기본값(거짓)이 기존 동작이다.
 
     Returns
     -------
@@ -486,13 +490,17 @@ def decide(
         if level <= NORMAL or risk not in RISK_ACTION_BUILDERS:
             continue
         score = confidence.get(risk, 1.0)
-        advisory = score < confidence_threshold
+        below = score < confidence_threshold
+        advisory = force_advisory or below
         low_confidence |= advisory
 
         for action in RISK_ACTION_BUILDERS[risk](level, context):
             action.advisory = advisory
-            if advisory:
+            if below:
                 action.reason += f" (신뢰도 {score:.2f} — 농가 승인 후 실행)"
+            elif advisory:
+                # 신뢰도는 충분하다. 사유에 신뢰도를 대면 거짓이 된다.
+                action.reason += " (운영 모드 권고 고정 — 농가 승인 후 실행)"
             ai_actions.append(action)
 
         if level >= WARNING:
@@ -525,7 +533,8 @@ def decide(
             action.reason = f"{action.reason} ({NO_ACTUATOR_NOTE})"
 
     # 농가가 승인하면 기계가 실행할 수 있는 권고에 표시를 붙인다. 이 시점에
-    # 구동부가 달린 장치의 권고는 신뢰도가 낮아 내려간 것뿐이다.
+    # 구동부가 달린 장치의 권고는 신뢰도가 낮거나 권고 고정(force_advisory)으로
+    # 내려간 것뿐이다 — 둘 다 농가가 승인하면 실행한다.
     #
     # 안전정지(L0)나 강풍 구동 잠금(L1)이 걸려 있으면 승인을 받지 않는다.
     # 충돌 규칙(BLOCKING_RULES)은 장치·명령 짝으로만 막아서, 과전류 정지 중의

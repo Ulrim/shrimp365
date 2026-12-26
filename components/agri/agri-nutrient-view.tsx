@@ -13,8 +13,9 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
-  FlaskConical, Download, RefreshCw, AlertTriangle, Activity, CheckCircle2, Building2, Sprout, Bell,
+  FlaskConical, Download, RefreshCw, AlertTriangle, Activity, CheckCircle2, Building2, Sprout, Bell, WifiOff,
 } from "lucide-react"
+import { isOfflineAlert } from "@/lib/device-offline"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -33,7 +34,8 @@ import {
   AGRI_QUALITY_STANDARDS, AGRI_STATUS_STYLES, getAgriStatus,
   type AgriRecipe, type AgriStandard, type AgriStatusLevel, type AgriStdKey,
 } from "@/lib/agri-standards"
-import { alertDisplayLabel, PARAM_LABELS } from "@/lib/thresholds"
+import { PARAM_LABELS } from "@/lib/thresholds"
+import { useAlertText } from "@/lib/use-alert-text"
 import { exportToCsv } from "@/lib/export"
 import { useAutoRefresh } from "@/lib/use-auto-refresh"
 import { useAgriT, useT } from "@/lib/i18n-context"
@@ -511,7 +513,8 @@ function NutrientInner() {
               className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-brand text-white text-sm font-medium hover:bg-brand-hover transition-colors">
               {n.logReading}
             </Link>
-            <Link href="/farm365/farms"
+            {/* 이 베드의 연결창으로 바로 간다(딥링크 — components/sensors/pair-deeplink.tsx). */}
+            <Link href={selectedTankId ? `/farm365/farms?pair=${encodeURIComponent(selectedTankId)}` : "/farm365/farms"}
               className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-border text-sm font-medium text-foreground hover:bg-accent transition-colors">
               {n.connectDevice}
             </Link>
@@ -709,21 +712,27 @@ function AlertRow({ alert, locale, resolveLabel, thresholdLine, resolving, onRes
   onResolve: () => void
 }) {
   const { openfield: of } = useAgriT()
+  // 저장된(한국어) 문구·이름표를 볼 때 현재 언어로 바꾼다(lib/alert-i18n.ts). 한국어는 그대로다.
+  const { alertText, alertParamLabel } = useAlertText()
   const key: AgriParamKey | undefined = ALERT_PARAM_KEY[alert.parameter]
-  let text = alert.message
+  let text = alertText(alert)
   if (isFieldAlert(alert.parameter)) {
     // 노지 재해위험 알림 — parameter 가 키("field:frost")라 openfield 사전으로 이름표를 붙인다.
-    text = `${fieldAlertLabel(alert.parameter, of)} — ${alert.message}`
+    text = `${fieldAlertLabel(alert.parameter, of)} — ${alertText(alert)}`
   } else if (key) {
     const unit = agriParam(key).unit
     const withUnit = (v: number) => `${agriFormat(key, v)}${unit ? ` ${unit}` : ""}`
-    text = `${alertDisplayLabel(alert.parameter, "agriculture")} ${withUnit(alert.value)} — ${fmt(thresholdLine, { v: withUnit(alert.threshold) })}`
+    text = `${alertParamLabel(alert.parameter, "agriculture")} ${withUnit(alert.value)} — ${fmt(thresholdLine, { v: withUnit(alert.threshold) })}`
   }
   const danger = alert.type === "danger"
   const when = new Date(alert.created_at).toLocaleString(locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })
   return (
-    <li className={cn("flex items-center gap-3 flex-wrap rounded-xl border p-3", danger ? "bg-red-500/10 border-red-500/20" : "bg-amber-500/10 border-amber-500/20")}>
-      {danger
+    <li className={cn("flex items-center gap-3 flex-wrap rounded-xl border p-3",
+      // 수신 끊김은 양액 경보가 아니다 — 회색으로 구별한다.
+      isOfflineAlert(alert.parameter) ? "bg-muted/50 border-border" : danger ? "bg-red-500/10 border-red-500/20" : "bg-amber-500/10 border-amber-500/20")}>
+      {isOfflineAlert(alert.parameter)
+        ? <WifiOff className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+        : danger
         ? <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" aria-hidden="true" />
         : <Activity className="w-4 h-4 text-amber-500 shrink-0" aria-hidden="true" />}
       <p className="flex-1 min-w-0 text-sm text-foreground tabular-nums">{text}</p>

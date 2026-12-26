@@ -44,6 +44,7 @@ from ofdf.features.derived import add_derived
 from ofdf.features.weather import build_features
 from ofdf.models import weather_risk
 from ofdf.labels.risk import RISK_LABELS_KO, compose_compound, compound_reasons
+from ofdf import settings_sync as settings_mod
 from ofdf import site as site_mod
 from ofdf import upload as upload_mod
 
@@ -789,10 +790,35 @@ def upload_judgements(
         return f"업로드 오류 · {exc.__class__.__name__}"
 
 
+def applied_control(
+    site: "site_mod.SiteSettings", remote: "settings_mod.RemoteSettings | None",
+) -> tuple[float, bool, str]:
+    """이번 주기에 실제로 쓸 ``(신뢰도 기준, 권고 고정, 기준의 출처)``.
+
+    신뢰도 기준이 오는 길은 둘이다.
+
+    - **현장 설정** ``site`` — ``configs/fusion.yaml`` 값 위에 현장 화면(``ofdf serve``)
+      에서 바꾼 값을 덮은 것. 범위 0.60 ~ 0.95.
+    - **Farm365 화면 설정** ``remote`` — 엣지가 가져온 값(``ofdf.settings_sync``).
+      범위 0.70 ~ 0.95. 동기화가 꺼져 있으면 ``None``.
+
+    우선순위: 동기화가 꺼져 있으면 현장 설정만 쓴다. 켜져 있으면 **둘 중 더 높은
+    (더 조심스러운) 값**을 쓴다. 어느 쪽 화면에서든 기준을 올리면 곧바로 먹고,
+    한쪽에서 내린 값이 다른 쪽이 정한 기준 아래로 자동 실행 범위를 넓히지 못한다.
+    권고 고정은 Farm365 화면 설정에만 있는 값이다.
+    """
+    if remote is None:
+        return site.confidence_threshold, False, settings_mod.SOURCE_SITE
+    # 규칙은 settings_sync.effective_threshold 한 곳에 있다 — 적용 보고도 같은 함수를 쓴다.
+    threshold, source = settings_mod.effective_threshold(site.confidence_threshold, remote)
+    return threshold, remote.advisory_only, source
+
+
 def assess(
     models: dict, observations: pd.DataFrame, features: pd.DataFrame,
     now: pd.Timestamp, installed_devices: frozenset[str] | None = None,
     adjust_sensors=None, site: "site_mod.SiteSettings | None" = None,
+    confidence_threshold: float | None = None, force_advisory: bool = False,
 ):
     """관측창 하나를 판단하고 조치를 정한다.
 
@@ -805,9 +831,16 @@ def assess(
 
     ``site`` 는 현장 설정(신뢰도 기준·즉응규칙 기준, 화면 M6 에서 바꾼 값 포함)이다.
     없으면 사업계획서 초기 기준으로 판단한다(시연이 그렇다).
+
+    ``confidence_threshold`` 를 주면 ``site`` 의 신뢰도 기준 대신 그 값을 쓴다.
+    상주 실행이 현장 설정과 Farm365 화면 설정을 합친 값(:func:`applied_control`)을
+    넘기는 자리다. ``force_advisory`` 는 권고 고정 — AI(L2) 조치를 전부 농가 승인
+    대기로 둔다. 둘 다 생략하면 기존 동작이다.
     """
     rules = site.field_rules if site is not None else DEFAULT_FIELD_RULES
     threshold = site.confidence_threshold if site is not None else CONFIDENCE_THRESHOLD
+    if confidence_threshold is not None:
+        threshold = confidence_threshold
     by_horizon = judge_all(models, features)
     # 조치는 대표 시계(가장 먼 것)로 정한다. 더 멀리 보는 쪽이 선행시간을
     # 확보하고, 짧은 시계는 예상시점을 좁히는 데 쓴다.
@@ -827,7 +860,7 @@ def assess(
         sensors = adjust_sensors(sensors)
     decision = decide(levels, sensors, confidence=confidences, compound_reasons=reasons,
                       confidence_threshold=threshold, installed_devices=installed_devices,
-                      field_rules=rules)
+                      field_rules=rules, force_advisory=force_advisory)
 
     return by_horizon, levels, confidences, evidence, decision
 
@@ -836,11 +869,17 @@ def run_once(
     config: EdgeConfig, models: dict, journal: Journal,
     forecast_gate: "ForecastGateway | None" = None,
     uploader: "upload_mod.Uploader | None" = None,
+    settings: "settings_mod.SettingsSync | None" = None,
 ) -> bool:
     """한 주기를 수행한다. 성공하면 True.
 
     ``uploader`` 가 있으면 끝에서 판단을 Farm365 서버로 올린다(``ofdf.upload``).
     없으면(환경변수 미설정) 원본과 똑같이 로컬 기록만 한다.
+
+    ``settings`` 가 있으면 판단 전에 Farm365 화면 설정(신뢰도 기준·권고 고정)을
+    가져온다(``ofdf.settings_sync``). 가져오기에 실패하면 직전 값으로 돈다. 없으면
+    현장 설정(``fusion.yaml`` + 현장 화면에서 바꾼 값)만으로 돈다. 둘이 함께 있을 때의
+    우선순위는 :func:`applied_control` 에 있다.
     """
     hourly = read_hourly(config)
     observations = read_window(config, hourly)
@@ -867,8 +906,16 @@ def run_once(
         if forecast_gate.last_error:
             LOG.warning("예보 실패: %s (%s)", forecast_gate.last_error, forecast_status)
 
+    # Farm365 화면 설정 — 판단 직전에 가져온다. 실패·범위 밖이면 sync 가 직전 값을
+    # 돌려준다(예외를 내지 않는다). 적용 보고에는 실제로 쓰는 구동부 목록(현장 화면에서
+    # 바꾼 것 포함)과, 현장 설정과 견줘 실제로 쓰는 신뢰도 기준을 싣는다.
+    remote = (settings.sync(site.installed_devices, site.confidence_threshold)
+              if settings is not None else None)
+    threshold, advisory_only, threshold_source = applied_control(site, remote)
+
     by_horizon, levels, confidences, evidence, decision = assess(
         models, observations, features, now, site.installed_devices, site=site,
+        confidence_threshold=threshold, force_advisory=advisory_only,
     )
     # 농가가 화면에서 누른 승인·거부(L3). 유효시간은 벽시계로 잰다 — 자료의
     # 마지막 시각(now)은 수집이 밀리면 과거에 머문다.
@@ -963,6 +1010,14 @@ def run_once(
             "series": screen_series(observations),
             "compare": compare_series(hourly),
             "settings": site.values(),
+            # 이번 판단에 실제로 쓴 값. 현장 설정과 Farm365 화면 설정을 합친 결과라
+            # 위 settings(현장 화면이 고치는 값)와 다를 수 있다.
+            "applied": {
+                "confidenceThreshold": threshold,
+                "advisoryOnly": advisory_only,
+                "thresholdSource": threshold_source,
+                "remoteSync": settings is not None,
+            },
         })
     return True
 
@@ -1150,8 +1205,19 @@ def main(argv: list[str] | None = None) -> int:
     else:
         LOG.info("서버 업로드 미설정 — 로컬 기록만 한다")
 
+    # 화면 설정 동기화 — OFDF_SETTINGS_URL / OFDF_DEVICE_KEY_FILE 둘이 다 있을 때만.
+    # 받은 값은 저널 옆(logs/remote_settings.json)에 둔다.
+    settings = settings_mod.SettingsSync.from_env(
+        config.journal_path.parent / "remote_settings.json",
+        agent_version=f"ofdf-{__version__}",
+    )
+    if settings is not None:
+        LOG.info("화면 설정 동기화: %s (저장 %s)", settings.url, settings.store_path)
+    else:
+        LOG.info("Farm365 화면 설정 동기화 미설정 — 현장 설정(fusion.yaml·현장 화면)으로 돈다")
+
     if args.command == "once":
-        return 0 if run_once(config, models, journal, gate, uploader) else 1
+        return 0 if run_once(config, models, journal, gate, uploader, settings) else 1
 
     stopping = False
 
@@ -1166,7 +1232,7 @@ def main(argv: list[str] | None = None) -> int:
     while not stopping:
         started = time.monotonic()
         try:
-            run_once(config, models, journal, gate, uploader)
+            run_once(config, models, journal, gate, uploader, settings)
         except Exception:                                  # noqa: BLE001
             # 한 주기가 실패해도 멈추지 않는다. 통신이 끊겨도 혼자 돌아야 한다.
             LOG.exception("주기 수행 실패 — 다음 주기에 다시 시도한다")

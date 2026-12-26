@@ -9,6 +9,7 @@ import { MOCK_TANKS, isTestAccount } from "@/lib/mock-data"
 import { Tank } from "@/types"
 import { StepWizard, WizardStep } from "@/components/wizard/step-wizard"
 import { FEED_TYPES, MICROBIAL_TYPES, loadJournalDefaults, saveJournalDefaults, submitJournal, JournalFormValues } from "@/lib/record-actions"
+import { journalOptionLabel } from "@/lib/record-option-labels"
 import { Building2 } from "lucide-react"
 import Link from "next/link"
 
@@ -93,6 +94,12 @@ export function JournalRecordView() {
     }
   }
 
+  // 문구는 전부 사전(t.recordX)에서 읽는다. **저장되는 값은 그대로다** — 선택지의 value 는
+  // FEED_TYPES · MICROBIAL_TYPES 의 문자열 그대로이고, optionLabel 은 보이는 글자만 바꾼다.
+  const r = t.recordX
+  const eg = (v: string) => r.example.replace("{{v}}", v)
+  const optionLabel = (v: string) => journalOptionLabel(v, t)
+
   const steps: WizardStep[] = [
     {
       // Step 1: 수조 + 날짜
@@ -104,37 +111,37 @@ export function JournalRecordView() {
     {
       // Step 2: 사료
       fields: [
-        { key: "feed_type", label: "사료 종류", type: "select", options: FEED_TYPES },
-        { key: "feeding_amount", label: "급이량", type: "number", placeholder: "예: 3.5", unit: "kg" },
-        { key: "feeding_times", label: "급이 횟수", type: "number", placeholder: "예: 4", unit: "회/일" },
+        { key: "feed_type", label: r.jFeedType, type: "select", options: FEED_TYPES, optionLabel },
+        { key: "feeding_amount", label: r.jFeedingAmount, type: "number", placeholder: eg("3.5"), unit: "kg" },
+        { key: "feeding_times", label: r.jFeedingTimes, type: "number", placeholder: eg("4"), unit: r.jFeedingTimesUnit },
       ],
     },
     {
       // Step 3: 건강 관리
       fields: [
-        { key: "mortality_count", label: "폐사 수", type: "number", placeholder: "예: 0", unit: "마리", optional: true },
-        { key: "water_exchange_rate", label: "일일 환수율", type: "number", placeholder: "예: 20", unit: "%/일", optional: true, hint: "하루 교환하는 물의 비율 (10~30% 권장)" },
+        { key: "mortality_count", label: r.jMortality, type: "number", placeholder: eg("0"), unit: r.jMortalityUnit, optional: true },
+        { key: "water_exchange_rate", label: r.jExchangeRate, type: "number", placeholder: eg("20"), unit: r.jExchangeRateUnit, optional: true, hint: r.jExchangeRateHint },
       ],
     },
     {
       // Step 4: 소독 + 미생물
       fields: [
-        { key: "disinfection", label: "소독 여부", type: "switch" },
-        { key: "disinfection_type", label: "소독 종류", type: "text", placeholder: "소독제 이름", optional: true, dependsOn: { key: "disinfection", value: true } },
-        { key: "microbial_input", label: "미생물 투여", type: "switch" },
-        { key: "microbial_type", label: "미생물 종류", type: "select", options: MICROBIAL_TYPES, dependsOn: { key: "microbial_input", value: true }, optional: true },
-        { key: "microbial_amount", label: "미생물 투여량", type: "number", placeholder: "예: 0.5", unit: "kg", dependsOn: { key: "microbial_input", value: true }, optional: true },
+        { key: "disinfection", label: r.jDisinfection, type: "switch" },
+        { key: "disinfection_type", label: r.jDisinfectionType, type: "text", placeholder: r.jDisinfectionTypePh, optional: true, dependsOn: { key: "disinfection", value: true } },
+        { key: "microbial_input", label: r.jMicrobialInput, type: "switch" },
+        { key: "microbial_type", label: r.jMicrobialType, type: "select", options: MICROBIAL_TYPES, optionLabel, dependsOn: { key: "microbial_input", value: true }, optional: true },
+        { key: "microbial_amount", label: r.jMicrobialAmount, type: "number", placeholder: eg("0.5"), unit: "kg", dependsOn: { key: "microbial_input", value: true }, optional: true },
       ],
     },
     {
       // Step 5: 설비 점검 + 메모
       title: t.wizard.confirmTitle,
       fields: [
-        { key: "check_aeration", label: "폭기 장치", type: "switch" },
-        { key: "check_filtration", label: "여과 장치", type: "switch" },
-        { key: "check_circulation", label: "순환 장치", type: "switch" },
-        { key: "check_feeding_check", label: "급이 장치", type: "switch" },
-        { key: "notes", label: "메모", type: "textarea", placeholder: "특이사항을 입력하세요", optional: true },
+        { key: "check_aeration", label: r.jCheckAeration, type: "switch" },
+        { key: "check_filtration", label: r.jCheckFiltration, type: "switch" },
+        { key: "check_circulation", label: r.jCheckCirculation, type: "switch" },
+        { key: "check_feeding_check", label: r.jCheckFeeding, type: "switch" },
+        { key: "notes", label: r.jNotes, type: "textarea", placeholder: r.jNotesPh, optional: true },
       ],
     },
   ]

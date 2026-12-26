@@ -14,6 +14,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
 import { PairDeviceDialog } from "@/components/sensors/pair-device-dialog"
+import { DeviceLocationButton } from "@/components/sensors/device-location-button"
 import { useAuth } from "@/lib/auth-context"
 import { deleteSensorDevice, getSensorDevices, requestDeviceUpdate, toggleSensorDevice } from "@/lib/db"
 import { useAgriT, useT } from "@/lib/i18n-context"
@@ -64,10 +65,12 @@ function updateStatusLabel(d: AgriFarmsDict, status: SensorDevice["update_status
 
 // ─── 기기 한 줄 ───────────────────────────────────────────────────────────────
 
-function DeviceRow({ device, latest, onChanged, onDelete }: {
+function DeviceRow({ device, latest, onChanged, onLocated, onDelete }: {
   device: SensorDevice
   latest: string | null
   onChanged: (updated: SensorDevice) => void
+  /** 위치만 바뀌었을 때 — 목록의 그 행만 갈아 끼운다. */
+  onLocated: (updated: SensorDevice) => void
   onDelete: () => void
 }) {
   const { t } = useT()
@@ -127,7 +130,8 @@ function DeviceRow({ device, latest, onChanged, onDelete }: {
             disabled={busy}
             onCheckedChange={handleToggle}
             aria-label={fill(d.deviceActiveAria, { name: device.name })}
-            className="data-[state=checked]:bg-brand"
+            // 보이는 크기는 그대로 두고 누르는 영역만 위아래로 44px 까지 넓힌다.
+            className="relative data-[state=checked]:bg-brand after:absolute after:-inset-y-3 after:-inset-x-0.5 after:content-['']"
           />
           <button
             type="button"
@@ -181,16 +185,23 @@ function DeviceRow({ device, latest, onChanged, onDelete }: {
         </p>
       )}
       {error && <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">{error}</p>}
+      {/* 장비 위치 — 좌표가 없으면 [위치 기록] 버튼, 있으면 "위치 기록됨 · 다시 기록".
+          수신 상태와 무관한 변경이라 목록만 고친다(onLocated — 베드의 수신 상태는 다시 읽지 않는다). */}
+      <DeviceLocationButton device={device} onSaved={onLocated} />
     </li>
   )
 }
 
 // ─── 목록 ───────────────────────────────────────────────────────────────────
 
-export function BedDeviceList({ tank, latestVersion }: {
+export function BedDeviceList({ tank, latestVersion, refreshKey = 0, onDevicesChanged }: {
   tank: Tank
   /** 배포된 최신 수집기 버전(/updates/manifest.json). 뷰가 한 번만 받아 내려준다. */
   latestVersion: string | null
+  /** 값이 바뀌면 기기 목록을 다시 읽는다 — 딥링크 연결창(PairDeepLink)에서 연결했을 때. */
+  refreshKey?: number
+  /** 기기를 연결·끄기·삭제했을 때 — 화면이 베드의 수신 상태(측정 전·수신 끊김)를 다시 읽는다. */
+  onDevicesChanged?: () => void
 }) {
   const { user } = useAuth()
   const { t } = useT()
@@ -219,12 +230,13 @@ export function BedDeviceList({ tank, latestVersion }: {
     }
     void load()
     return () => { alive = false }
-  }, [tank.id, mock])
+  }, [tank.id, mock, refreshKey])
 
   async function reload() {
     try {
       setDevices(await getSensorDevices(tank.id))
     } catch { /* 목록은 다음 조회에서 맞춰진다 */ }
+    onDevicesChanged?.()
   }
 
   async function confirmDelete() {
@@ -235,6 +247,7 @@ export function BedDeviceList({ tank, latestVersion }: {
       await deleteSensorDevice(pendingDelete.id)
       setDevices(prev => prev.filter(dv => dv.id !== pendingDelete.id))
       setPendingDelete(null)
+      onDevicesChanged?.()
     } catch {
       setDeleteError(d.deleteFailed)
     } finally {
@@ -261,14 +274,19 @@ export function BedDeviceList({ tank, latestVersion }: {
               key={device.id}
               device={device}
               latest={latestVersion}
-              onChanged={updated => setDevices(prev => prev.map(dv => dv.id === updated.id ? updated : dv))}
+              onChanged={updated => { setDevices(prev => prev.map(dv => dv.id === updated.id ? updated : dv)); onDevicesChanged?.() }}
+              onLocated={updated => setDevices(prev => prev.map(dv => dv.id === updated.id ? updated : dv))}
               onDelete={() => setPendingDelete(device)}
             />
           ))}
         </ul>
       )}
 
-      <PairDeviceDialog tank={tank} onSuccess={reload} />
+      {/* 기기가 하나도 없으면 눈에 띄는 44px 버튼으로, 있으면 조용한 점선 버튼으로(추가 연결).
+          버튼 모양만 바뀌고 **창은 같은 자리의 한 조각**이다 — 연결에 성공해 기기가 1대가 돼도
+          창이 다시 만들어지지 않아 "연결 완료" 화면이 그대로 보인다. 이 줄을 기기 수에 따른 가지
+          안으로 옮기지 말 것(새우 화면이 그렇게 했다가 완료 화면이 사라졌다). */}
+      <PairDeviceDialog tank={tank} trigger={!loading && devices.length === 0 ? "button" : "dashed"} onSuccess={reload} />
 
       <Dialog open={pendingDelete !== null} onOpenChange={v => { if (!v) { setPendingDelete(null); setDeleteError(null) } }}>
         <DialogContent className="bg-card border-border text-foreground max-w-[95vw] sm:max-w-sm w-full">
@@ -283,7 +301,7 @@ export function BedDeviceList({ tank, latestVersion }: {
           {deleteError && (
             <p role="alert" className="text-sm text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{deleteError}</p>
           )}
-          <DialogFooter className="pt-2">
+          <DialogFooter className="pt-2 gap-2 sm:gap-0">
             <Button type="button" variant="outline" className="border-border text-muted-foreground hover:bg-accent w-full sm:w-auto min-h-[44px]" onClick={() => setPendingDelete(null)}>
               {t.common.cancel}
             </Button>

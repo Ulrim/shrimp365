@@ -12,8 +12,9 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useAuth } from "@/lib/auth-context"
 import { useT, useAgriT } from "@/lib/i18n-context"
-import { getFarms, getAllTanks, getAlerts, getLatestWaterQuality, getWaterQuality, getSensorDevices, getSensorDevicesForTanks, getFieldRiskLatest, resolveAlert } from "@/lib/db"
+import { getFarms, getAllTanks, getAlerts, getLatestWaterQuality, getWaterQuality, getSensorDevices, getSensorDevicesForTanks, getDeviceSignalsForTanks, getLastReadingTimes, getFieldRiskLatest, resolveAlert, type DeviceSignal } from "@/lib/db"
 import { sensorsOnFrom, metricOn, featureOn, type SensorsOn } from "@/lib/sensors-on"
+import { AGRI_PARAMS } from "@/lib/agri-params"
 import { isTestAccount } from "@/lib/mock-data"
 import { cn } from "@/lib/utils"
 import { useAutoRefresh } from "@/lib/use-auto-refresh"
@@ -26,6 +27,7 @@ import { DeviceCurrentValues } from "@/components/sensors/device-current-values"
 import { StatCard } from "@/components/agri/dashboard/stat-card"
 import { BedCard } from "@/components/agri/dashboard/bed-card"
 import { DpTrendCard } from "@/components/agri/dashboard/dp-trend-card"
+import { AnomalyCard } from "@/components/agri/dashboard/anomaly-card"
 import { EnvironmentCard } from "@/components/agri/dashboard/environment-card"
 import { DliCard } from "@/components/agri/dashboard/dli-card"
 import { PowerCard } from "@/components/power/power-card"
@@ -34,7 +36,11 @@ import { RecentAlerts } from "@/components/agri/dashboard/recent-alerts"
 import { agoLabel } from "@/components/agri/dashboard/time-ago"
 import { FieldRiskCard } from "@/components/agri/openfield/field-risk-card"
 import { isFieldAlert, fieldAlertLabel } from "@/components/agri/openfield/field-alert-label"
-import { LayoutDashboard, Building2, Sprout, AlertTriangle, FlaskConical, ArrowRight, ClipboardList } from "lucide-react"
+import { FieldLinks } from "@/components/agri/openfield/field-links"
+import { useNow } from "@/lib/use-now"
+import { tankDisplayStatus, tankFreshness, type Freshness, isOfflineAlert } from "@/lib/device-offline"
+import { ConnectDeviceCard } from "@/components/sensors/connect-device-card"
+import { LayoutDashboard, Building2, Sprout, AlertTriangle, FlaskConical, ArrowRight, ClipboardList, WifiOff } from "lucide-react"
 import type { Farm, Tank, Alert, WaterQualityReading, SensorDevice, FieldRiskJudgement } from "@/types"
 
 const isAgri = (x: { farm_type?: string }) => x.farm_type === "agriculture"
@@ -52,9 +58,14 @@ interface BaseData {
   latest: Record<string, WaterQualityReading | null> | null
   /** 베드별로 장비 [센서 설정]에서 켜 둔 것. 없거나 옛 장비면 null(모두 그린다). */
   sensorsOn: Record<string, SensorsOn>
+  /** 이 베드들에 붙은 기기 전부 — 수신 끊김 판정과 기기 연결 안내에 쓴다. null = 모름(조회 실패). */
+  devices: DeviceSignal[] | null
+  /** 베드별 마지막 기록 시각 — latest 를 읽지 않았을 때(베드가 많을 때)만 채운다.
+   *  키 없음 = 모름(lib/db getLastReadingTimes). */
+  lastReadingAt: Record<string, string | null>
 }
 
-const EMPTY: BaseData = { farms: [], tanks: [], alerts: [], latest: {}, sensorsOn: {} }
+const EMPTY: BaseData = { farms: [], tanks: [], alerts: [], latest: {}, sensorsOn: {}, devices: null, lastReadingAt: {} }
 
 // 테스트 계정은 목데이터가 전부 새우라 농업 화면에서는 빈 상태가 정상이다.
 async function loadBase(mock: boolean): Promise<BaseData> {
@@ -65,15 +76,24 @@ async function loadBase(mock: boolean): Promise<BaseData> {
   const alerts = al.filter(a => isAgri(a) && !a.resolved)
   let latest: BaseData["latest"] = null
   let sensorsOn: BaseData["sensorsOn"] = {}
+  const ids = tanks.map(t => t.id)
   if (tanks.length <= MAX_LATEST_LOOKUPS) {
+    // 센서 설정(sensorsOn)은 기기의 last_payload 를 봐야 해서 여기서는 기기를 통째로 읽는다.
     const [rows, devices] = await Promise.all([
       Promise.all(tanks.map(t => getLatestWaterQuality(t.id).catch(() => null))),
-      getSensorDevicesForTanks(tanks.map(t => t.id)).catch(() => [] as SensorDevice[]),
+      getSensorDevicesForTanks(ids).catch(() => null),
     ])
     latest = Object.fromEntries(tanks.map((t, i) => [t.id, rows[i]]))
-    sensorsOn = Object.fromEntries(tanks.map(t => [t.id, sensorsOnFrom(devices.filter(d => d.tank_id === t.id))]))
+    sensorsOn = Object.fromEntries(tanks.map(t => [t.id, sensorsOnFrom((devices ?? []).filter(d => d.tank_id === t.id))]))
+    return { farms, tanks, alerts, latest, sensorsOn, devices, lastReadingAt: {} }
   }
-  return { farms, tanks, alerts, latest, sensorsOn }
+  // 베드가 많으면 베드별 최신값(베드마다 조회 1회)은 읽지 않는다. 그래도 수신 끊김·측정 전·기기
+  // 연결 안내는 보여야 하므로 판정에 필요한 것만 가볍게 읽는다(기기 1회 + 마지막 기록 시각 1회).
+  const [devices, lastReadingAt] = await Promise.all([
+    getDeviceSignalsForTanks(ids).catch(() => null),
+    getLastReadingTimes(ids).catch(() => ({} as Record<string, string | null>)),
+  ])
+  return { farms, tanks, alerts, latest, sensorsOn, devices, lastReadingAt }
 }
 
 interface TankDetail {
@@ -96,9 +116,12 @@ async function loadTankDetail(tankId: string, isField: boolean): Promise<TankDet
 export function AgriDashboardView() {
   const { user } = useAuth()
   const { t } = useT()
-  const { common, dashboard: dd, openfield: of } = useAgriT()
+  const { common, dashboard: dd, openfield: of, pairGuide } = useAgriT()
   const ready = !!user
   const mock = isTestAccount(user?.email)
+  // "N분 전"·끊김 판정의 기준 시각. 1분마다 올라가 데이터가 안 와도 화면이 다시 그려진다.
+  // (아래 `now` 는 카드들이 쓰는 "마지막으로 불러온 시각"이다 — 다른 물음이라 따로 둔다.)
+  const nowMs = useNow()
 
   const [base, setBase] = useState<BaseData>(EMPTY)
   const [loading, setLoading] = useState(true)
@@ -257,17 +280,33 @@ export function AgriDashboardView() {
     )
   }
 
+  // 베드별 수신 상태 — 측정값이 한 번도 없거나 수신이 끊긴 베드는 "정상"으로 세지도 그리지도 않는다
+  // (lib/device-offline.ts). 기기 목록을 모르면(조회 실패) 판정하지 않는다.
+  const UNKNOWN: Freshness = { state: "unknown", minutes: null, at: null }
+  const freshnessOf = (tk: Tank): Freshness => {
+    if (!base.devices) return UNKNOWN
+    // latest 가 null 이면 베드가 많아 최신값을 읽지 않은 것 — 따로 읽어 둔 마지막 기록 시각을 쓴다
+    // (키가 없으면 undefined = 모름).
+    const lastAt = latest ? (latest[tk.id]?.recorded_at ?? null) : base.lastReadingAt[tk.id]
+    return tankFreshness(lastAt, base.devices.filter(dv => dv.tank_id === tk.id), nowMs)
+  }
+  const freshById = new Map(tanks.map(tk => [tk.id, freshnessOf(tk)]))
+  const shownOf = (tk: Tank) => tankDisplayStatus(tk.status, freshById.get(tk.id)?.state ?? "unknown")
   const counts = {
-    ok: tanks.filter(tk => tk.status === "active").length,
-    warn: tanks.filter(tk => tk.status === "warning").length,
-    danger: tanks.filter(tk => tk.status === "danger").length,
+    ok: tanks.filter(tk => shownOf(tk) === "normal").length,
+    warn: tanks.filter(tk => shownOf(tk) === "warning").length,
+    danger: tanks.filter(tk => shownOf(tk) === "danger").length,
   }
   const ecDeviations = alerts.filter(a => a.parameter === "EC").length
   const bannerNames = Array.from(new Set(alerts.map(a => a.tank_name).filter(Boolean)))
+  const onlyOfflineAlerts = alerts.length > 0 && alerts.every(a => isOfflineAlert(a.parameter))
   // 장비 [센서 설정]에서 꺼 둔 것은 카드째 그리지 않는다(남은 카드가 자리를 채운다).
   const on = sensorsOnFrom(visibleDevices)
   const nutrientOn = featureOn("nutrient", on)
   const dpOn = metricOn("diff_pressure", on)
+  // AI 이상감지가 볼 수 있는 수질 항목이 하나라도 켜져 있나 — 다른 카드와 같은 근거(sensors_on).
+  // env·power 만 재는 장비가 달린 베드에서는 이 카드도 그려지지 않는다.
+  const anomalyOn = AGRI_PARAMS.some(prm => metricOn(prm.key, on))
   const hasNutrient = nutrientOn && visibleDevices.some(dv => dv.active && typeof dv.last_payload?.nut_percent === "number")
   const hasDp = dpOn && visibleWq.some(r => typeof r.diff_pressure === "number")
   // 노지 재해위험 알림은 parameter 가 키("field:frost")라 alertDisplayLabel 이 모른다. 목록에 넘기기
@@ -279,7 +318,25 @@ export function AgriDashboardView() {
     <div className="space-y-6 animate-fade-in">
       {header}
 
-      {alerts.length > 0 && (
+      {/* 끊김 알림만 있으면 빨간 배너가 아니라 중립 배너다 — 장비가 꺼진 것은 양액이 나빠진 것이 아니다.
+          다른 알림이 하나라도 섞여 있으면 예전 그대로 빨간 배너. */}
+      {alerts.length > 0 && onlyOfflineAlerts && (
+        <div className="bg-muted border border-border rounded-xl p-4 flex items-start gap-3 flex-wrap sm:flex-nowrap" role="status">
+          <WifiOff className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-foreground">{dd.offlineBanner.replace("{{n}}", String(bannerNames.length))}</p>
+            <p className="text-xs text-muted-foreground mt-0.5 break-words">
+              {bannerNames.slice(0, BANNER_NAMES).join(", ")}
+              {bannerNames.length > BANNER_NAMES && ` ${dd.alertBannerMore.replace("{{n}}", String(bannerNames.length - BANNER_NAMES))}`}
+              {" — "}{dd.offlineBannerHint}
+            </p>
+          </div>
+          <Button asChild size="sm" variant="outline" className="border-border text-foreground hover:bg-accent text-xs min-h-[44px] w-full sm:w-auto">
+            <Link href="/farm365/farms">{dd.offlineBannerCta}</Link>
+          </Button>
+        </div>
+      )}
+      {alerts.length > 0 && !onlyOfflineAlerts && (
         <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 flex items-start gap-3 flex-wrap sm:flex-nowrap" role="alert">
           <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="flex-1 min-w-0">
@@ -293,6 +350,11 @@ export function AgriDashboardView() {
             <Link href="/farm365/water-quality#alerts">{dd.viewAlerts}</Link>
           </Button>
         </div>
+      )}
+
+      {/* 기기가 하나도 없는 계정 — 연결 안내. 닫으면 이 브라우저에서 다시 뜨지 않는다. */}
+      {base.devices !== null && base.devices.length === 0 && (
+        <ConnectDeviceCard mode="agriculture" href="/farm365/farms?pair=1" labels={pairGuide} />
       )}
 
       {/* 자동갱신 표시 — 돌고 있는지 사람이 알 수 있어야 믿고 볼 수 있다 */}
@@ -330,6 +392,7 @@ export function AgriDashboardView() {
               tank={tk}
               latest={latest ? latest[tk.id] ?? null : undefined}
               sensorsOn={base.sensorsOn[tk.id] ?? null}
+              freshness={freshById.get(tk.id)}
               selected={tk.id === selectedTankId}
               onSelect={() => setPickedTankId(tk.id)}
             />
@@ -341,6 +404,10 @@ export function AgriDashboardView() {
       {selectedIsField && selectedTank && visibleFieldRisk.length > 0 && (
         <FieldRiskCard judgements={visibleFieldRisk} tankName={selectedTank.name} />
       )}
+      {/* 노지 화면(위험 사례 등)으로 가는 링크 — 위 카드와 같은 조건(노지 베드이고 판단이 있을 때)으로
+          묻는다. tank_type 은 DB 기본값이 '노지'라, 유형만 보면 OFDF 장비가 없는 베드에도 링크가 뜬다.
+          사이드바에는 넣지 않는다 */}
+      {selectedIsField && selectedTank && visibleFieldRisk.length > 0 && <FieldLinks tankId={selectedTank.id} />}
 
       {/* 환경·기상 — 장비가 지그비·기상센서 값을 올린 베드만. 없으면 카드가 그려지지 않는다 */}
       {selectedTank && featureOn("env", on) && <EnvironmentCard readings={visibleWq} tankId={selectedTank.id} tankName={selectedTank.name} now={now} mock={mock} />}
@@ -378,6 +445,11 @@ export function AgriDashboardView() {
           className="py-8"
         />
       )}
+
+      {/* AI 이상감지 — 선택한 베드의 최근 24시간 측정에서 평소와 다른 움직임을 찾는다.
+          시연 계정(mock)은 측정 기록을 불러오지 않으므로 그리지 않는다 — 그대로 두면
+          "측정이 쌓이면 분석합니다"만 영구히 보이고, 없는 추세를 지어내는 것은 더 나쁘다. */}
+      {selectedTank && !mock && anomalyOn && <AnomalyCard readings={visibleWq} />}
 
       {/* 센서별 마지막 수신값 — 기기 raw 그대로(수정 없이 import). 센서가 있을 때만 보인다 */}
       <DeviceCurrentValues devices={visibleDevices} />

@@ -684,6 +684,7 @@ details.ro table { min-width: 0; margin-top: 8px; }
         <h2>설정</h2><span class="screen">M6</span>
         <p>저장하면 다음 판단(최대 5분 뒤)부터 반영된다 · 제어기를 다시 켜지 않는다</p>
       </div>
+      <p class="help" id="s-applied" role="status" hidden></p>
       <form id="settings-form">
         <div class="form-grid" id="s-fields"></div>
         <div class="setting" style="margin-top:var(--gap)">
@@ -757,7 +758,22 @@ const fmt = (iso, withDate) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${hh}:${mm}`;
 };
 
+/* 이번 판단에 실제로 쓴 신뢰도 기준(M6 머리말). Farm365 설정 동기화가 켜져 있으면
+   아래 칸의 현장 값과 Farm365 화면 설정 중 더 높은 쪽으로 돈다 — 여기서 낮춰
+   '저장했습니다'가 떠도 Farm365 값이 더 높으면 그 값이 계속 쓰인다는 것을 알린다. */
+function renderApplied(a) {
+  const box = $("s-applied");
+  if (!a || !a.remoteSync || typeof a.confidenceThreshold !== "number") { box.hidden = true; return; }
+  const remote = a.thresholdSource === "Farm365 화면 설정";
+  box.hidden = false;
+  box.textContent = `지금 판단에 쓰는 신뢰도 기준 ${a.confidenceThreshold.toFixed(2)} (${a.thresholdSource})`
+    + (a.advisoryOnly ? " · Farm365 화면에서 권고 고정" : "")
+    + ". Farm365 화면 설정과 아래 현장 값 중 더 높은 쪽을 씁니다"
+    + (remote ? " — 아래 값을 낮춰도 Farm365 화면 설정보다 낮아지지 않습니다." : ".");
+}
+
 function render(d) {
+  renderApplied(d.applied);
   $("site").textContent = d.station;
   $("clock").textContent = fmt(d.now, true);
   const mode = $("mode");

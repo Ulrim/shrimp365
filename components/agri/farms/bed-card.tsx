@@ -8,6 +8,8 @@
 import { Calendar, Droplets, FlaskConical, Layers, Sprout, TrendingUp } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { BedStatusBadge } from "@/components/agri/bed-status-badge"
+import { FreshnessBadge } from "@/components/sensors/freshness-badge"
+import { tankDisplayStatus, type Freshness } from "@/lib/device-offline"
 import { AGRI_STATUS_STYLES, type AgriStatusLevel } from "@/lib/agri-standards"
 import { useAgriT } from "@/lib/i18n-context"
 import { cn, computeCycleDay, formatDate } from "@/lib/utils"
@@ -70,13 +72,22 @@ function Tile({ icon: Icon, label, value, valueClass }: {
   )
 }
 
-export function BedCard({ tank, latestVersion, onChanged }: {
+export function BedCard({ tank, latestVersion, onChanged, deviceEpoch = 0, freshness, onDevicesChanged }: {
   tank: Tank
   latestVersion: string | null
   onChanged: (message: string) => void
+  /** 딥링크 연결창에서 기기를 연결하면 올라간다 — 기기 목록을 다시 읽힌다. */
+  deviceEpoch?: number
+  /** 이 베드의 수신 상태 — 홈·모니터링과 같은 판정(lib/device-offline.ts). */
+  freshness: Freshness
+  /** 기기를 연결·끄기·삭제했을 때 — 화면이 수신 상태를 다시 읽는다. */
+  onDevicesChanged?: () => void
 }) {
   const { farms: d } = useAgriT()
-  const level = bedStatusLevel(tank.status)
+  // 측정값이 한 번도 없거나 수신이 끊긴 베드를 초록 "정상"으로 그리지 않는다(주의·위험은 그대로).
+  const shown = tankDisplayStatus(tank.status, freshness.state)
+  const neutral = shown === "pending" || shown === "offline"
+  const level = neutral ? "미측정" : bedStatusLevel(tank.status)
   const style = AGRI_STATUS_STYLES[level]
   const recipe = recipeSummary(tank)
   const harvestPast = !!tank.harvest_date && isPast(tank.harvest_date)
@@ -86,7 +97,9 @@ export function BedCard({ tank, latestVersion, onChanged }: {
       <CardContent className="p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-foreground font-semibold text-base leading-tight truncate min-w-0 flex-1">{tank.name}</h3>
-          <BedStatusBadge status={level} size="md" className="shrink-0" />
+          {neutral
+            ? <FreshnessBadge freshness={freshness} className="shrink-0 text-xs px-2.5 py-1" />
+            : <BedStatusBadge status={level} size="md" className="shrink-0" />}
         </div>
 
         {tank.stocking_date && (
@@ -129,7 +142,7 @@ export function BedCard({ tank, latestVersion, onChanged }: {
           </div>
         </div>
 
-        <BedDeviceList tank={tank} latestVersion={latestVersion} />
+        <BedDeviceList tank={tank} latestVersion={latestVersion} refreshKey={deviceEpoch} onDevicesChanged={onDevicesChanged} />
       </CardContent>
     </Card>
   )

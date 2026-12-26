@@ -5,11 +5,12 @@ import { useState, useEffect, useRef } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { BRAND_NAME, modeOfPath } from "@/lib/agri-route"
 import {
-  X, Settings, User, Lock, Bell, Info, Save, Eye, EyeOff,
+  X, Settings, User, Lock, Bell, Info, Save, Eye, EyeOff, Globe,
   CheckCircle2, AlertCircle, CreditCard, Mail, Trash2, ExternalLink, RefreshCw,
 } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
+import { authErrorText } from "@/lib/auth-errors"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,6 +18,9 @@ import { Switch } from "@/components/ui/switch"
 import { PLAN_LABELS, PLAN_COLORS, PLAN_PRICES, PLAN_LIMITS, isPaidPlan } from "@/lib/plans"
 import type { Plan } from "@/lib/plans"
 import { ModeSwitch } from "@/components/layout/mode-switch"
+import { LanguageSwitcher } from "@/components/ui/language-switcher"
+import { fillMinLength, isPasswordLongEnough } from "@/lib/password"
+import { SUPPORT } from "@/lib/support"
 
 type Tab = "account" | "subscription" | "notifications" | "info"
 
@@ -144,7 +148,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
         setEmailMsg({ ok: true, text: t.settings.emailSent })
         setNewEmail("")
       } else {
-        setEmailMsg({ ok: false, text: result.error || t.settings.changeEmail })
+        setEmailMsg({ ok: false, text: authErrorText(t, result.code, t.authErrors.emailUpdateFailed) })
       }
     } catch {
       setEmailMsg({ ok: false, text: t.settings.changeEmail })
@@ -156,7 +160,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault()
     setPwMsg(null)
-    if (pw.next.length < 6) { setPwMsg({ ok: false, text: t.settings.passwordShort }); return }
+    if (!isPasswordLongEnough(pw.next)) { setPwMsg({ ok: false, text: fillMinLength(t.settings.passwordShort) }); return }
     if (pw.next !== pw.confirm) { setPwMsg({ ok: false, text: t.settings.passwordMismatch }); return }
     setPwSaving(true)
     try {
@@ -165,7 +169,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
         setPwMsg({ ok: true, text: t.settings.passwordChanged })
         setPw({ next: "", confirm: "" })
       } else {
-        setPwMsg({ ok: false, text: result.error || t.settings.changePassword })
+        setPwMsg({ ok: false, text: authErrorText(t, result.code, t.authErrors.passwordUpdateFailed) })
       }
     } catch {
       setPwMsg({ ok: false, text: t.settings.changePassword })
@@ -257,6 +261,17 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
 
               <div className="border-t border-border" />
 
+              {/* 언어 — 사이드바의 선택 칸은 lg 이상에서만 보여, 휴대폰에서는 바꿀 곳이 없었다. */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Globe className="w-4 h-4 text-muted-foreground shrink-0" />
+                  <span className="text-sm font-medium text-foreground truncate">{t.lang.select}</span>
+                </div>
+                <LanguageSwitcher variant="compact" className="shrink-0 bg-background" />
+              </div>
+
+              <div className="border-t border-border" />
+
               {/* Name */}
               <form onSubmit={handleSaveName} className="space-y-3">
                 <div className="flex items-center gap-2 mb-1">
@@ -333,7 +348,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
                 </div>
                 <div className="space-y-2">
                   {[
-                    { key: "next" as const, label: t.settings.newPassword, placeholder: t.settings.newPasswordPlaceholder },
+                    { key: "next" as const, label: t.settings.newPassword, placeholder: fillMinLength(t.auth.resetNewPasswordPlaceholder) },
                     { key: "confirm" as const, label: t.settings.confirmPassword, placeholder: t.settings.confirmPasswordPlaceholder },
                   ].map(f => (
                     <div key={f.key} className="space-y-1">
@@ -475,11 +490,11 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
               <div className="space-y-2">
                 <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">{t.settings.support}</p>
                 <a
-                  href={`mailto:${t.settings.supportContact}`}
+                  href={`mailto:${SUPPORT.email}`}
                   className="flex items-center gap-2 p-3 bg-ocean-500/10 border border-ocean-500/20 rounded-xl text-sm text-ocean-300 hover:bg-ocean-500/20 transition-colors"
                 >
                   <Mail className="w-4 h-4 shrink-0" />
-                  {t.settings.supportContact}
+                  {SUPPORT.email}
                 </a>
               </div>
             </div>

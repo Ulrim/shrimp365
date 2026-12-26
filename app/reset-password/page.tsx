@@ -7,6 +7,7 @@ import Link from "next/link"
 import { supabase } from "@/lib/supabase"
 import { useT } from "@/lib/i18n-context"
 import { useBrand } from "@/lib/brand-context"
+import { fillMinLength, isPasswordLongEnough } from "@/lib/password"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -35,7 +36,7 @@ export default function ResetPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError("")
-    if (password.length < 6) { setError(t.auth.resetPasswordShort); return }
+    if (!isPasswordLongEnough(password)) { setError(fillMinLength(t.auth.resetPasswordShort)); return }
     if (password !== confirm) { setError(t.auth.resetPasswordMismatch); return }
     setLoading(true)
     const { error } = await supabase.auth.updateUser({ password })
@@ -85,11 +86,11 @@ export default function ResetPasswordPage() {
           ) : !ready ? (
             <div className="text-center py-8 space-y-3">
               <div className="w-8 h-8 border-4 border-ocean-400 border-t-transparent rounded-full animate-spin mx-auto" aria-hidden="true" />
-              <p className="text-muted-foreground text-sm">재설정 링크를 확인 중...</p>
+              <p className="text-muted-foreground text-sm">{t.authX.resetChecking}</p>
               <p className="text-muted-foreground text-xs">
-                링크가 유효하지 않으면{" "}
-                <Link href="/forgot-password" className="text-ocean-600 hover:text-ocean-700 underline">여기</Link>
-                에서 다시 요청하세요.
+                {t.authX.resetInvalidBefore}
+                <Link href="/forgot-password" className="text-ocean-600 hover:text-ocean-700 underline">{t.authX.resetInvalidLink}</Link>
+                {t.authX.resetInvalidAfter}
               </p>
             </div>
           ) : (
@@ -100,7 +101,7 @@ export default function ResetPasswordPage() {
                   <Input
                     id="password"
                     type={showPassword ? "text" : "password"}
-                    placeholder={t.auth.resetNewPasswordPlaceholder}
+                    placeholder={fillMinLength(t.auth.resetNewPasswordPlaceholder)}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="new-password"
@@ -111,7 +112,7 @@ export default function ResetPasswordPage() {
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                    aria-label={showPassword ? "비밀번호 숨기기" : "비밀번호 보기"}
+                    aria-label={showPassword ? t.signupX.hidePassword : t.signupX.showPassword}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
@@ -134,7 +135,7 @@ export default function ResetPasswordPage() {
                     type="button"
                     onClick={() => setShowConfirm(!showConfirm)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                    aria-label={showConfirm ? "비밀번호 확인 숨기기" : "비밀번호 확인 보기"}
+                    aria-label={showConfirm ? t.authX.hideConfirm : t.authX.showConfirm}
                   >
                     {showConfirm ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
@@ -167,9 +168,9 @@ export default function ResetPasswordPage() {
               </Button>
 
               <Link href="/login">
-                <Button variant="ghost" className="w-full gap-2 min-h-[44px] text-muted-foreground hover:text-foreground" aria-label="로그인으로 돌아가기">
+                <Button variant="ghost" className="w-full gap-2 min-h-[44px] text-muted-foreground hover:text-foreground" aria-label={t.authX.backToLogin}>
                   <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                  로그인으로 돌아가기
+                  {t.authX.backToLogin}
                 </Button>
               </Link>
             </form>

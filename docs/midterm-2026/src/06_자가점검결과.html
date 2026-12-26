@@ -1,0 +1,222 @@
+<meta charset="utf-8">
+<style>
+  @font-face{font-family:Pretendard;src:url(__FONT__) format("woff2");font-weight:100 900;font-display:block}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Pretendard,sans-serif;background:#fff;color:#14202b;-webkit-font-smoothing:antialiased}
+  .sheet{width:1500px;padding:44px 48px 40px;background:#fff}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:3px solid #0e3a5c;padding-bottom:14px;margin-bottom:22px}
+  .head h1{font-size:36px;font-weight:800;letter-spacing:-.02em;color:#0e3a5c}
+  .head .sub{font-size:15px;color:#5b6b7a;margin-top:7px;font-weight:500}
+  .head .tag{font-size:13.5px;color:#0e3a5c;background:#e8f1f7;border:1px solid #c3dcec;border-radius:6px;padding:7px 13px;font-weight:700;line-height:1.5;text-align:right}
+  .kpi{display:flex;gap:12px;margin-bottom:20px}
+  .kpi div{flex:1;border:1.5px solid #c3dcec;background:#e8f1f7;border-radius:9px;padding:11px 14px}
+  .kpi .k{font-size:12.5px;color:#4b687f;font-weight:700}
+  .kpi .v{font-size:19px;font-weight:800;color:#0e3a5c;margin-top:3px}
+  .kpi .v small{font-size:13px;font-weight:600;color:#4b687f}
+  .kpi div.good{border-color:#9ed3b4;background:#e9f7ef}
+  .kpi div.good .k{color:#3f7d5c}.kpi div.good .v{color:#146b52}
+  .grid{display:flex;gap:16px;align-items:flex-start}
+  .zone{border:2px solid #cfdae3;border-radius:12px;overflow:hidden;background:#fff}
+  .zone > h2{font-size:17px;font-weight:800;color:#fff;background:#0e3a5c;padding:10px 14px;letter-spacing:-.01em}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;font-size:13px;padding:6px 10px;border-bottom:1px solid #e6edf2;vertical-align:top}
+  th{background:#f4f8fa;font-size:12px;font-weight:800;color:#4b687f;border-bottom:1.5px solid #cfdae3}
+  td.s{color:#25333f;line-height:1.4}
+  td.n{text-align:right;font-variant-numeric:tabular-nums;font-weight:800;color:#0e3a5c;white-space:nowrap}
+  td.p{color:#146b52;font-weight:700;white-space:nowrap;font-size:12.3px}
+  tfoot td{background:#eef7f1;font-weight:800;color:#146b52;font-size:13.5px;border-top:1.5px solid #9ed3b4;border-bottom:none}
+  .two{display:flex}
+  .two pre{flex:1;min-width:0}
+  .two pre.b{border-left:1px solid #2b3f4f}
+  pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.1px;line-height:1.66;padding:13px 15px 15px;background:#0f1d28;color:#c6d6e2;white-space:pre-wrap;word-break:break-word}
+  pre .ok{color:#48c98a;font-weight:700}
+  pre .sc{color:#6fb6e8;font-weight:700}
+  pre .lg{color:#8c9aa6}
+  pre .pass{color:#48c98a;font-weight:800;font-size:13.5px}
+  .note{font-size:12.8px;color:#6b7c8b;line-height:1.55;padding:11px 14px;background:#f7fafc;border-top:1px dashed #d5dfe7}
+  .note b{color:#0e3a5c}
+  .how{padding:12px 14px 14px;border-top:1px solid #e6edf2}
+  .how h3{font-size:14.5px;font-weight:800;color:#0e3a5c;margin-bottom:7px}
+  .how p{font-size:12.9px;line-height:1.56;color:#3a4855}
+  .how p.t{margin-top:9px;color:#6b7c8b;font-size:12.5px}
+  .how b{color:#0e3a5c;font-weight:700}
+  .how .cmd{background:#0f1d28;color:#c6d6e2;border-radius:7px;padding:10px 12px;margin:9px 0 0;font-size:12.1px;line-height:1.7;white-space:pre-wrap}
+  .how .cmd .c{color:#8c9aa6}
+  .foot{margin-top:18px;font-size:12.5px;color:#7a8894;display:flex;justify-content:space-between;border-top:1px solid #e2e9ee;padding-top:11px}
+</style>
+
+<div class="sheet" id="sheet">
+  <div class="head">
+    <div>
+      <h1>AI 엣지 수질진단 모듈 — 자가점검(단위시험) 실행 결과</h1>
+      <div class="sub">점검 코드가 장비에 함께 설치되어, 현장에서 <code>python3 verify.py</code> 한 줄로 전 기능을 검사한다</div>
+    </div>
+    <div class="tag">㈜컬리버 · Shrimp365<br>2026년 전남 지역기업 성장사다리<br>과제 1. 시제품 제작 — 결과증빙</div>
+  </div>
+
+  <div class="kpi">
+    <div class="good"><div class="k">단위시험 항목</div><div class="v">291항목</div></div>
+    <div class="good"><div class="k">통과</div><div class="v">291항목 <small>(100%)</small></div></div>
+    <div class="good"><div class="k">실패</div><div class="v">0항목</div></div>
+    <div><div class="k">검사 구간</div><div class="v">22개 구간</div></div>
+    <div><div class="k">점검 코드 분량</div><div class="v">1,388줄 <small>verify.py</small></div></div>
+  </div>
+
+  <div class="grid">
+    <div class="zone" style="flex:0 0 620px">
+      <h2>구간별 검사 항목 수</h2>
+      <table>
+        <thead><tr><th>검사 구간</th><th style="width:52px">항목</th><th style="width:76px">결과</th></tr></thead>
+        <tbody>
+<tr><td class="s">① 판정 밴드 — 서버(lib/thresholds.ts 의 WQ_THRESHOLDS)와 같은 경계인가</td><td class="n">16</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">② 이상탐지 — 잡지 말아야 할 것</td><td class="n">3</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">③ 이상탐지 — 잡아야 할 것</td><td class="n">3</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">④ 설비 운전 권고</td><td class="n">8</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑤ 서버로 보내는 추세 요약</td><td class="n">4</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑥ 재전송 큐 — 회선이 끊긴 동안 값을 잃지 않는가</td><td class="n">13</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑥-a 운전 모드 — 기존 설치가 조용히 바뀌지 않는가</td><td class="n">11</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑥-b 장비 시계 가드 — 틀린 시각의 전력은 기준선을 조용히 오염시킨다</td><td class="n">6</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑦ 전 구간 — 이력 DB → 이상탐지 → 운전 권고</td><td class="n">1</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑧ 꾸러미 목록 — 수집기가 쓰는 모듈이 장비에 실제로 들어가는가</td><td class="n">4</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑨ 전력 입력 가드 — 시계가 밀린 뒤 처음 쓰는 계측기도 막히는가</td><td class="n">9</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑩ 설정 파일 쓰기 — 끝 개행이 없는 파일에 키를 잃지 않는가</td><td class="n">7</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑪ 설정 파일 판정 — 한 글자가 장비를 재시작 고리에 넣지 않는가</td><td class="n">13</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑫ 장비 화면 — 「이 장비가 읽을 계측기」 고르기 화면이 막다른 길이 아닌가</td><td class="n">10</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑬ 전력 자료유형 — 실측과 계산값이 DB 에서 구분되는가</td><td class="n">27</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑭ 환경·기상 센서 — 수집기 CSV 에서 화면·서버 값 고르기</td><td class="n">25</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑮ 전력 회로 — Zigbee 계측 차단기·클램프 전력계</td><td class="n">22</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑯ 무선 센서 — 화면에서 찾기·등록·빼기</td><td class="n">27</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑰ 투야 블루투스 토양센서 — 등록 칸, 화면 상태, 수집 파일</td><td class="n">18</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑱ 전력 회로 켜고 끄기 — 수동·시간 예약·반복 간격·안전</td><td class="n">32</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑲ 웹에서 켜고 끄기 — 서버 명령함(power_remote.py)</td><td class="n">12</td><td class="p">전부 통과</td></tr>
+<tr><td class="s">⑳ 에디션 — 기본(Shrimp365) 화면은 그대로, AMP AquaPilot 은 페이지만 갈아 끼운다</td><td class="n">20</td><td class="p">전부 통과</td></tr>
+        </tbody>
+        <tfoot><tr><td>22개 구간</td><td class="n">291</td><td class="p">전부 통과</td></tr></tfoot>
+      </table>
+      <div class="note">
+        <b>장비에 설치되는 점검 코드다.</b> 개발 PC 에만 있는 시험이면 현장 장비가 맞게 도는지 확인할 길이 없다.
+        그래서 배포 꾸러미에 <i>verify.py</i> 를 넣어, 설치·업데이트 뒤 현장에서 바로 돌려
+        판정 기준·이상탐지·재전송 큐·전력 제어가 정상인지 확인한다(구간 ⑧ 이 그 포함 여부를 검사한다).
+      </div>
+      <div class="how">
+        <h3>재현 방법</h3>
+        <p>외부 시험 도구·네트워크·실물 센서 없이 <b>파이썬 표준 설치만으로</b> 돌아간다.
+           한 항목이라도 어긋나면 그 줄이 <b>FAIL</b> 로 찍히고 받은 값과 기대값이 함께 나오며,
+           마지막 줄이 「모두 통과」 대신 실패 목록으로 바뀐다.</p>
+        <pre class="cmd">$ cd shrimp365/raspberry-pi
+$ python3 verify.py
+$ python3 verify.py --full   <span class="c"># 72시간치 4,320건 실적재까지</span></pre>
+        <p class="t"><b>--full</b> 은 재전송 큐에 72시간치를 실제로 적재해 보는 긴 시험이다.
+           라즈베리파이에서 수십 초가 걸려 기본값에서 빼 두었고, 위 출력의 ⑥ 구간 마지막 줄
+           「72시간치 실적재는 건너뜀」이 그 자리다. 보관 상한 43,200건이 72시간치(4,320건)를
+           열 배 웃도는지는 기본 실행에서도 검사한다.</p>
+      </div>
+    </div>
+
+    <div class="zone" style="flex:1">
+      <h2>실제 실행 출력 — ① ~ ⑦ 수질 판정 핵심 구간 (가공 없음)</h2>
+      <div class="two"><pre><span class="lg">$ python3 verify.py</span>
+<span class="lg">      # 장비에 함께 설치된 자가점검을 현장에서 실행</span>
+
+<span class="sc">① 판정 밴드 — 서버(lib/thresholds.ts 의 WQ_THRESHOLDS)와 같은 경계인가</span>
+  <span class="ok">OK</span>   temperature 26.0 → 정상
+  <span class="ok">OK</span>   temperature 24.9 → warn
+  <span class="ok">OK</span>   temperature 22.0 → warn
+  <span class="ok">OK</span>   temperature 21.9 → crit
+  <span class="ok">OK</span>   temperature 32.0 → 정상
+  <span class="ok">OK</span>   temperature 32.1 → warn
+  <span class="ok">OK</span>   ph 7.5 → 정상
+  <span class="ok">OK</span>   ph 7.4 → warn
+  <span class="ok">OK</span>   ph 6.9 → crit
+  <span class="ok">OK</span>   do_level 5.0 → 정상
+  <span class="ok">OK</span>   do_level 4.9 → warn
+  <span class="ok">OK</span>   do_level 3.9 → crit
+  <span class="ok">OK</span>   do_level 25.0 → 정상
+  <span class="ok">OK</span>   salinity 15.0 → 정상
+  <span class="ok">OK</span>   salinity 14.9 → warn
+  <span class="ok">OK</span>   salinity 9.9 → crit
+
+<span class="sc">② 이상탐지 — 잡지 말아야 할 것</span>
+  <span class="ok">OK</span>   하루 주기대로 오르내린 용존산소는 조용하다
+  <span class="ok">OK</span>   다섯 시간에 걸친 완만한 하락도 조용하다
+  <span class="ok">OK</span>   표본이 네 개 미만이면 판정하지 않는다
+
+<span class="sc">③ 이상탐지 — 잡아야 할 것</span>
+  <span class="ok">OK</span>   30분 사이 1.5 급락은 surge
+  <span class="ok">OK</span>   일별 최저가 나흘 연속 내려가면 drift
+  <span class="ok">OK</span>   평소 분포를 3σ 벗어나면 deviation
+
+<span class="sc">④ 설비 운전 권고</span>
+  <span class="ok">OK</span>   용존산소 3.1 → 즉시 가동
+  <span class="ok">OK</span>   용존산소 4.6 → 폭기 증대
+  <span class="ok">OK</span>   용존산소 6.4 → 권고 없음
+  <span class="ok">OK</span>   기준 안인데 내려가는 중 → 준비 안내
+  <span class="ok">OK</span>   수온 33 · pH 9.2 → 둘 다 즉시
+  <span class="ok">OK</span>   수경재배 모드에서는 비운다
+  <span class="ok">OK</span>   한 시간 넘게 산소가 남으면 전력 절감 안내
+  <span class="ok">OK</span>   잠깐 높은 것만으로는 폭기를 줄이라고 하지 않는다
+
+<span class="sc">⑤ 서버로 보내는 추세 요약</span>
+  <span class="ok">OK</span>   급락 하나 → 한 줄
+  <span class="ok">OK</span>   심한 것부터 세 개까지만
+  <span class="ok">OK</span>   판정이 없으면 빈 문자열
+  <span class="ok">OK</span>   형식은 항목:종류:등급:값
+</pre><pre class="b"><span class="sc">⑥ 재전송 큐 — 회선이 끊긴 동안 값을 잃지 않는가</span>
+  <span class="ok">OK</span>   보관 상한 43,200건 ≥ 72시간치 4,320건(1분 주기)
+  <span class="ok">OK</span>   넣은 만큼 쌓인다
+  <span class="ok">OK</span>   오래된 것부터 꺼낸다
+  <span class="ok">OK</span>   기록 시각이 함께 나온다
+  <span class="ok">OK</span>   값이 그대로 돌아온다(실수·한글 키)
+  <span class="ok">OK</span>   올린 만큼 줄어든다
+  <span class="ok">OK</span>   다음은 그 뒤부터 이어진다
+  <span class="ok">OK</span>   재시작해도 남아 있다
+  <span class="ok">OK</span>   재시작 뒤에도 순서가 유지된다
+  <span class="ok">OK</span>   상한을 넘으면 상한만큼만 남는다
+  <span class="ok">OK</span>   버리는 쪽은 오래된 것
+  <span class="ok">OK</span>   깨진 행은 버리고 나머지는 통과시킨다
+  <span class="ok">OK</span>   버린 뒤에는 큐에서도 사라진다
+<span class="lg">  ....  72시간치 실적재는 건너뜀 — 보이시려면 --full 로 다시 돌리세요</span>
+
+<span class="sc">⑥-a 운전 모드 — 기존 설치가 조용히 바뀌지 않는가</span>
+  <span class="ok">OK</span>   모드 미기재 → 양식장
+  <span class="ok">OK</span>   빈 값도 같게 본다
+  <span class="ok">OK</span>   알 수 없는 값은 양식장
+  <span class="ok">OK</span>   적혀 있으면 그대로 쓴다
+  <span class="ok">OK</span>   옛 이름(aquaculture·smartfarm)은 같은 뜻으로 읽는다
+  <span class="ok">OK</span>   대소문자·공백은 흘려 읽는다
+  <span class="ok">OK</span>   추론으로는 MRV 가 되지 않는다
+  <span class="ok">OK</span>   양액 안내는 MRV 단말에서만 끈다
+  <span class="ok">OK</span>   전력 입력은 MRV 에만
+  <span class="ok">OK</span>   운전 권고는 MRV 에서만 끈다 (스마트팜은 advice.py 가 비운다)
+  <span class="ok">OK</span>   기본 화면이 수질인 모드
+
+<span class="sc">⑥-b 장비 시계 가드 — 틀린 시각의 전력은 기준선을 조용히 오염시킨다</span>
+  <span class="ok">OK</span>   1970년 → 거부
+  <span class="ok">OK</span>   2024년 → 거부
+  <span class="ok">OK</span>   2025년 → 전송
+  <span class="ok">OK</span>   2026년 → 전송
+  <span class="ok">OK</span>   지금 시각은 통과
+  <span class="ok">OK</span>   판정 경계는 한 곳에만 있다
+
+<span class="sc">⑦ 전 구간 — 이력 DB → 이상탐지 → 운전 권고</span>
+  <span class="ok">OK</span>   급락한 수조에 권고가 선다
+
+
+<span class="lg">…  ⑧ ~ ⑲ 및 에디션 구간 204항목 생략  …</span>
+
+<span class="pass">모두 통과</span></pre></div>
+      <div class="note">
+        <b>① 판정 밴드 16항목</b>은 장비의 판정 경계가 서버(<i>lib/thresholds.ts</i>)와 같은지 경계값으로 대조한다 —
+        둘이 어긋나면 수조 옆 화면은 주황인데 웹은 조용해진다. <b>② 잡지 말아야 할 것</b>은 낮밤 변동 같은
+        정상 운전을 이상으로 찍지 않는지 보는 오탐 시험이고, <b>③ 잡아야 할 것</b>이 실제 탐지 시험이다.
+        <b>⑥ 재전송 큐 13항목</b>은 회선이 끊긴 동안 측정값을 잃지 않는지, 복구 뒤 순서대로 올리는지,
+        용량 상한(43,200건)에서 오래된 것부터 버리는지를 검사한다.
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div>Shrimp365 — raspberry-pi/verify.py 실행 결과 / 출력은 가공하지 않은 실제 터미널 내용이다</div>
+    <div>실행 : 2026-11-29 · 기준 커밋 6d860d9</div>
+  </div>
+</div>

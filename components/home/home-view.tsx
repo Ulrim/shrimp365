@@ -9,7 +9,11 @@ import { getFarms, getAllTanks, getAlerts } from "@/lib/db"
 import { isTestAccount, MOCK_TANKS, MOCK_ALERTS } from "@/lib/mock-data"
 import { useAutoRefresh } from "@/lib/use-auto-refresh"
 import { AGRI_PREFIX } from "@/lib/agri-route"
-import { ClipboardList, BarChart3, AlertTriangle, CheckCircle2, Activity } from "lucide-react"
+import { ClipboardList, BarChart3, AlertTriangle, CheckCircle2, Activity, CircleDashed, WifiOff } from "lucide-react"
+import { useNow } from "@/lib/use-now"
+import { tankDisplayStatus } from "@/lib/device-offline"
+import { loadTankSignals, signalFreshness, hasNoDevices, NO_SIGNALS, type TankSignals } from "@/lib/tank-signals"
+import { ConnectDeviceCard } from "@/components/sensors/connect-device-card"
 import { AdSlot } from "@/components/ads/ad-slot"
 import { Tank, Alert } from "@/types"
 
@@ -22,6 +26,10 @@ export function HomeView() {
   const [retry, setRetry] = useState(0)
   const [allTanks, setAllTanks] = useState<Tank[]>([])
   const [allAlerts, setAllAlerts] = useState<Alert[]>([])
+  // 수조별 수신 신호(기기·마지막 기록 시각) — "측정 전"·"수신 끊김"을 가리고 기기 연결 안내를 띄운다.
+  const [signals, setSignals] = useState<TankSignals>(NO_SIGNALS)
+  // "N분 전"·끊김 판정의 기준 시각. 1분마다 올라가 데이터가 안 와도 화면이 다시 그려진다.
+  const now = useNow()
 
   // 이 화면은 새우 전용이다(농업 홈은 components/agri/agri-home-view.tsx). 혼합
   // 계정에서 안 거르면 새우 홈이 수경재배 베드의 위험을 세고, 알림 링크가 이
@@ -34,6 +42,16 @@ export function HomeView() {
     () => allAlerts.filter(a => (a.farm_type ?? "shrimp") !== "agriculture"),
     [allAlerts],
   )
+
+  // 수신 신호는 수조 목록이 바뀔 때(첫 로딩·1분 자동갱신)마다 다시 읽는다. 데모 계정은 고정
+  // 데이터라 읽지 않는다(모름 → 예전처럼 그린다). 실패해도 던지지 않는다(loadTankSignals).
+  const isDemo = isTestAccount(user?.email)
+  useEffect(() => {
+    if (isDemo || tanks.length === 0) return
+    let alive = true
+    loadTankSignals(tanks.map(tk => tk.id)).then(sig => { if (alive) setSignals(sig) })
+    return () => { alive = false }
+  }, [tanks, isDemo])
 
   useEffect(() => {
     if (!user) return
@@ -106,9 +124,14 @@ export function HomeView() {
   }
 
   const greeting = t.hub.greeting.replace("{{name}}", user?.name?.split(" ")[0] || "")
-  const dangerTanks = tanks.filter(t => t.status === "danger").length
-  const warningTanks = tanks.filter(t => t.status === "warning").length
-  const activeTanks = tanks.filter(t => t.status === "active").length
+  // 수조를 어느 칸에 셀지 — 측정값이 한 번도 없거나 수신이 끊긴 수조는 "정상"에 세지 않는다
+  // (lib/device-offline.ts). 방금 만든 수조가 초록 "정상"으로 뜨던 문제를 막는다.
+  const shown = tanks.map(tk => tankDisplayStatus(tk.status, signalFreshness(signals, tk.id, now).state))
+  const dangerTanks = shown.filter(s => s === "danger").length
+  const warningTanks = shown.filter(s => s === "warning").length
+  const activeTanks = shown.filter(s => s === "normal").length
+  const pendingTanks = shown.filter(s => s === "pending").length
+  const offlineTanks = shown.filter(s => s === "offline").length
 
   return (
     <div className="flex flex-col items-center min-h-[60vh] py-8 px-4">
@@ -140,6 +163,23 @@ export function HomeView() {
                 <span className="text-[11px] text-muted-foreground">{t.dashboard.normal}</span>
               </div>
             </div>
+            {/* 측정 전·수신 끊김 — 정상도 위험도 아닌 칸. 중립색으로, 있을 때만 한 줄. */}
+            {(pendingTanks > 0 || offlineTanks > 0) && (
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-3" role="status">
+                {offlineTanks > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+                    <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t.freshness.offlineN.replace("{{n}}", String(offlineTanks))}
+                  </span>
+                )}
+                {pendingTanks > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+                    <CircleDashed className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t.freshness.pendingN.replace("{{n}}", String(pendingTanks))}
+                  </span>
+                )}
+              </div>
+            )}
             {alerts.length > 0 && (
               <Link
                 href="/dashboard"
@@ -162,6 +202,11 @@ export function HomeView() {
               {t.dashboard.goToFarms}
             </Link>
           </div>
+        )}
+
+        {/* 기기가 하나도 없는 계정 — 연결 안내. 닫으면 이 브라우저에서 다시 뜨지 않는다. */}
+        {hasNoDevices(signals, tanks.length) && (
+          <ConnectDeviceCard mode="shrimp" href="/farms?pair=1" labels={t.pairGuide} />
         )}
 
         {/* Two big action cards */}

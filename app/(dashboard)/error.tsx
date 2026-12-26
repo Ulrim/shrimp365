@@ -7,10 +7,10 @@ import { useT } from "@/lib/i18n-context"
 
 export default function DashboardError({
   error,
-  reset,
+  unstable_retry,
 }: {
   error: Error & { digest?: string }
-  reset: () => void
+  unstable_retry: () => void
 }) {
   const { t } = useT()
 
@@ -29,12 +29,13 @@ export default function DashboardError({
           {t.error.serverErrorMsg}
         </p>
       </div>
+      {/* "초기화"는 자료를 지우는 말로 읽힌다 — 하는 일은 다시 불러오기다. */}
       <Button
-        onClick={reset}
-        className="bg-ocean-500 hover:bg-ocean-600 text-white gap-2"
+        onClick={() => unstable_retry()}
+        className="bg-ocean-500 hover:bg-ocean-600 text-white gap-2 min-h-[44px]"
       >
         <RefreshCw className="w-4 h-4" />
-        {t.common.reset}
+        {t.common.retry}
       </Button>
     </div>
   )

@@ -1,0 +1,356 @@
+시험명   : 린트 (알려진 기존 실패)
+실행일시 : 2026-12-02 14:47:18 UTC
+저장소   : ulrim/shrimp365  claude/agriculture-ec-device-ui-seovwl @ 1060f6deac78e07013b564212c7cd87dde631897
+           ⚠ 커밋되지 않은 변경 1 건이 있는 상태에서 돌렸다
+실행환경 : node v22.23.5, Python 3.11.18, psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), Linux 6.18.44-fc-v1098
+실행명령 : npm run lint
+────────────────────────────────────────────────────────────────
+
+
+> shrimp365@0.1.0 lint
+> eslint
+
+
+/home/user/shrimp365/app/(dashboard)/help/page.tsx
+   5:10  warning  'ArrowRight' is defined but never used           @typescript-eslint/no-unused-vars
+  31:10  warning  'openFaq' is assigned a value but never used     @typescript-eslint/no-unused-vars
+  31:19  warning  'setOpenFaq' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/home/user/shrimp365/app/(dashboard)/inventory/page.tsx
+    8:10  warning  'Badge' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           @typescript-eslint/no-unused-vars
+   53:7   error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/app/(dashboard)/inventory/page.tsx:53:7
+  51 |   useEffect(() => {
+  52 |     if (open) {
+> 53 |       setCategory(item?.category ?? "feed")
+     |       ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  54 |       setName(item?.name ?? "")
+  55 |       setUnit(item?.unit ?? "")
+  56 |       setCurrentStock(String(item?.current_stock ?? ""))                                                                                              react-hooks/set-state-in-effect
+  159:17  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/app/(dashboard)/inventory/page.tsx:159:17
+  157 |
+  158 |   useEffect(() => {
+> 159 |     if (open) { setTxType("in"); setQuantity(""); setUnitPrice(""); setTankId(""); setSupplier(""); setRecordedAt(format(new Date(), "yyyy-MM-dd")); setNotes("") }
+      |                 ^^^^^^^^^ Avoid calling setState() directly within an effect
+  160 |   }, [open])
+  161 |
+  162 |   if (!open) return null                                                        react-hooks/set-state-in-effect
+  293:21  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/app/(dashboard)/inventory/page.tsx:293:21
+  291 |   }, [mock])
+  292 |
+> 293 |   useEffect(() => { load() }, [load])
+      |                     ^^^^ Avoid calling setState() directly within an effect
+  294 |
+  295 |   // Auto-select first item
+  296 |   useEffect(() => {                                                                                                                                                                                    react-hooks/set-state-in-effect
+  297:44  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/app/(dashboard)/inventory/page.tsx:297:44
+  295 |   // Auto-select first item
+  296 |   useEffect(() => {
+> 297 |     if (!selectedItem && items.length > 0) setSelectedItem(items[0])
+      |                                            ^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  298 |   }, [items, selectedItem])
+  299 |
+  300 |   const filteredItems = catFilter === "all" ? items : items.filter(i => i.category === catFilter)  react-hooks/set-state-in-effect
+
+/home/user/shrimp365/app/(dashboard)/production/page.tsx
+    8:47  warning  'updateProductionCycle' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  @typescript-eslint/no-unused-vars
+    8:70  warning  'deleteProductionCycle' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  @typescript-eslint/no-unused-vars
+   15:29  warning  'CardHeader' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             @typescript-eslint/no-unused-vars
+   15:41  warning  'CardTitle' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-unused-vars
+   25:87  warning  'AreaChart' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-unused-vars
+   25:98  warning  'Area' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   @typescript-eslint/no-unused-vars
+   27:38  warning  'TrendingUp' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             @typescript-eslint/no-unused-vars
+   27:50  warning  'DollarSign' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             @typescript-eslint/no-unused-vars
+   27:76  warning  'CheckCircle2' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           @typescript-eslint/no-unused-vars
+   27:90  warning  'XCircle' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-unused-vars
+   27:99  warning  'Clock' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  @typescript-eslint/no-unused-vars
+   29:10  warning  'ko' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     @typescript-eslint/no-unused-vars
+  315:48  warning  'onUpdate' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               @typescript-eslint/no-unused-vars
+  327:7   error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/app/(dashboard)/production/page.tsx:327:7
+  325 |   useEffect(() => {
+  326 |     if (isMock) {
+> 327 |       setSamples(MOCK_GROWTH_SAMPLES[cycle.id] || [])
+      |       ^^^^^^^^^^ Avoid calling setState() directly within an effect
+  328 |       setCosts(MOCK_CYCLE_COSTS[cycle.id] || [])
+  329 |       setHarvests(MOCK_CYCLE_HARVESTS[cycle.id] || [])
+  330 |     } else {                     react-hooks/set-state-in-effect
+  341:9   warning  'totalFeedKg' is assigned a value but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   @typescript-eslint/no-unused-vars
+  598:21  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/app/(dashboard)/production/page.tsx:598:21
+  596 |   }, [mock])
+  597 |
+> 598 |   useEffect(() => { loadData() }, [loadData])
+      |                     ^^^^^^^^ Avoid calling setState() directly within an effect
+  599 |
+  600 |   const filtered = cycles.filter(c => statusFilter === "all" || c.status === statusFilter)
+  601 |   const activeCycles = cycles.filter(c => c.status === "active")  react-hooks/set-state-in-effect
+
+/home/user/shrimp365/app/(dashboard)/reports/page.tsx
+    8:22  warning  'MOCK_WATER_QUALITY' is defined but never used                                                                                                                 @typescript-eslint/no-unused-vars
+  532:15  error    Do not use an `<a>` element to navigate to `/journal/`. Use `<Link />` from `next/link` instead. See: https://nextjs.org/docs/messages/no-html-link-for-pages  @next/next/no-html-link-for-pages
+  532:15  error    Do not use an `<a>` element to navigate to `/journal/`. Use `<Link />` from `next/link` instead. See: https://nextjs.org/docs/messages/no-html-link-for-pages  @next/next/no-html-link-for-pages
+  532:15  error    Do not use an `<a>` element to navigate to `/journal/`. Use `<Link />` from `next/link` instead. See: https://nextjs.org/docs/messages/no-html-link-for-pages  @next/next/no-html-link-for-pages
+  584:6   warning  React Hook useEffect has a missing dependency: 'loadData'. Either include it or remove the dependency array                                                    react-hooks/exhaustive-deps
+  779:17  error    Do not use an `<a>` element to navigate to `/farms/`. Use `<Link />` from `next/link` instead. See: https://nextjs.org/docs/messages/no-html-link-for-pages    @next/next/no-html-link-for-pages
+  779:17  error    Do not use an `<a>` element to navigate to `/farms/`. Use `<Link />` from `next/link` instead. See: https://nextjs.org/docs/messages/no-html-link-for-pages    @next/next/no-html-link-for-pages
+  779:17  error    Do not use an `<a>` element to navigate to `/farms/`. Use `<Link />` from `next/link` instead. See: https://nextjs.org/docs/messages/no-html-link-for-pages    @next/next/no-html-link-for-pages
+
+/home/user/shrimp365/app/api/ai-advisor/route.ts
+  411:31  warning  'tankCount' is defined but never used  @typescript-eslint/no-unused-vars
+  427:69  warning  'ctx' is defined but never used        @typescript-eslint/no-unused-vars
+
+/home/user/shrimp365/components/catalog/guide-document.tsx
+  275:23  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+  275:31  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+  275:34  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+  275:40  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+  304:57  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+  304:62  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+
+/home/user/shrimp365/components/cookie-consent.tsx
+  16:47  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/components/cookie-consent.tsx:16:47
+  14 |   useEffect(() => {
+  15 |     try {
+> 16 |       if (!localStorage.getItem(CONSENT_KEY)) setVisible(true)
+     |                                               ^^^^^^^^^^ Avoid calling setState() directly within an effect
+  17 |     } catch {}
+  18 |   }, [])
+  19 |  react-hooks/set-state-in-effect
+  55:11  error  Do not use an `<a>` element to navigate to `/privacy/`. Use `<Link />` from `next/link` instead. See: https://nextjs.org/docs/messages/no-html-link-for-pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  @next/next/no-html-link-for-pages
+  55:11  error  Do not use an `<a>` element to navigate to `/privacy/`. Use `<Link />` from `next/link` instead. See: https://nextjs.org/docs/messages/no-html-link-for-pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  @next/next/no-html-link-for-pages
+  55:11  error  Do not use an `<a>` element to navigate to `/privacy/`. Use `<Link />` from `next/link` instead. See: https://nextjs.org/docs/messages/no-html-link-for-pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  @next/next/no-html-link-for-pages
+
+/home/user/shrimp365/components/dashboard/dashboard-view.tsx
+  175:7  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/components/dashboard/dashboard-view.tsx:175:7
+  173 |     const mock = isTestAccount(user?.email)
+  174 |     if (mock) {
+> 175 |       setWqData(MOCK_WATER_QUALITY[selectedTankId] || [])
+      |       ^^^^^^^^^ Avoid calling setState() directly within an effect
+  176 |       setTankDevices(MOCK_SENSOR_DEVICES.filter(d => d.tank_id === selectedTankId))
+  177 |       return
+  178 |     }  react-hooks/set-state-in-effect
+  187:6  warning  React Hook useEffect has missing dependencies: 'loading' and 'user?.email'. Either include them or remove the dependency array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 react-hooks/exhaustive-deps
+
+/home/user/shrimp365/components/farms/farm-map.tsx
+  164:5  warning  React Hook useEffect has a complex expression in the dependency array. Extract it to a separate variable so it can be statically checked  react-hooks/exhaustive-deps
+  165:5  warning  React Hook useEffect has a complex expression in the dependency array. Extract it to a separate variable so it can be statically checked  react-hooks/exhaustive-deps
+
+/home/user/shrimp365/components/farms/farms-view.tsx
+     8:29  warning  'CardHeader' is defined but never used       @typescript-eslint/no-unused-vars
+     8:41  warning  'CardTitle' is defined but never used        @typescript-eslint/no-unused-vars
+     8:52  warning  'CardDescription' is defined but never used  @typescript-eslint/no-unused-vars
+    10:10  warning  'Badge' is defined but never used            @typescript-eslint/no-unused-vars
+  1440:49  warning  'Icon' is defined but never used             @typescript-eslint/no-unused-vars
+
+/home/user/shrimp365/components/home/home-view.tsx
+  42:7  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/components/home/home-view.tsx:42:7
+  40 |     const mock = isTestAccount(user.email)
+  41 |     if (mock) {
+> 42 |       setAllTanks(MOCK_TANKS)
+     |       ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  43 |       setAllAlerts(MOCK_ALERTS.filter(a => !a.resolved))
+  44 |       setChecking(false)
+  45 |       return  react-hooks/set-state-in-effect
+
+/home/user/shrimp365/components/journal/journal-view.tsx
+  426:6   warning  React Hook useCallback has missing dependencies: 'loadDiagnoses', 'loadJournals', and 'mock'. Either include them or remove the dependency array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       react-hooks/exhaustive-deps
+  428:21  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/components/journal/journal-view.tsx:428:21
+  426 |   }, [user?.email])
+  427 |
+> 428 |   useEffect(() => { loadAll() }, [loadAll])
+      |                     ^^^^^^^ Avoid calling setState() directly within an effect
+  429 |
+  430 |   // ── Journal handlers ──
+  431 |  react-hooks/set-state-in-effect
+
+/home/user/shrimp365/components/landing/landing-page.tsx
+  18:7  warning  'LOCALE_FLAGS' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/home/user/shrimp365/components/layout/notifications-panel.tsx
+  73:6  warning  React Hook useEffect has a missing dependency: 'loadAlerts'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/home/user/shrimp365/components/layout/search-panel.tsx
+  85:9  warning  The 'results' array makes the dependencies of useEffect Hook (at line 112) change on every render. To fix this, wrap the initialization of 'results' in its own useMemo() Hook  react-hooks/exhaustive-deps
+
+/home/user/shrimp365/components/layout/settings-panel.tsx
+    9:56  warning  'ExternalLink' is defined but never used   @typescript-eslint/no-unused-vars
+   17:10  warning  'PLAN_LABELS' is defined but never used    @typescript-eslint/no-unused-vars
+   17:23  warning  'PLAN_COLORS' is defined but never used    @typescript-eslint/no-unused-vars
+   17:36  warning  'PLAN_PRICES' is defined but never used    @typescript-eslint/no-unused-vars
+   17:49  warning  'PLAN_LIMITS' is defined but never used    @typescript-eslint/no-unused-vars
+   17:62  warning  'isPaidPlan' is defined but never used     @typescript-eslint/no-unused-vars
+  203:9   warning  'plan' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/home/user/shrimp365/components/record/journal-record-view.tsx
+  60:17  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/components/record/journal-record-view.tsx:60:17
+  58 |
+  59 |   useEffect(() => {
+> 60 |     if (mock) { setAllTanks(MOCK_TANKS); return }
+     |                 ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  61 |     getAllTanks()
+  62 |       .then(result => { setAllTanks(result); setLoadingTanks(false) })
+  63 |       .catch(() => { setTankLoadError(true); setLoadingTanks(false) })  react-hooks/set-state-in-effect
+
+/home/user/shrimp365/components/record/water-quality-record-view.tsx
+  46:17  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/components/record/water-quality-record-view.tsx:46:17
+  44 |
+  45 |   useEffect(() => {
+> 46 |     if (mock) { setAllTanks(MOCK_TANKS); return }
+     |                 ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  47 |     getAllTanks()
+  48 |       .then(result => { setAllTanks(result); setLoadingTanks(false) })
+  49 |       .catch(() => { setTankLoadError(true); setLoadingTanks(false) })  react-hooks/set-state-in-effect
+
+/home/user/shrimp365/docs/result-03-bluestartup/src/build-pdf.mjs
+  18:31  warning  'readdir' is defined but never used  @typescript-eslint/no-unused-vars
+
+/home/user/shrimp365/gen_catalog.js
+    4:79  error    A `require()` style import is forbidden               @typescript-eslint/no-require-imports
+    6:55  warning  'HeadingLevel' is assigned a value but never used     @typescript-eslint/no-unused-vars
+    7:31  warning  'Table' is assigned a value but never used            @typescript-eslint/no-unused-vars
+    7:38  warning  'TableRow' is assigned a value but never used         @typescript-eslint/no-unused-vars
+    7:48  warning  'TableCell' is assigned a value but never used        @typescript-eslint/no-unused-vars
+    7:59  warning  'WidthType' is assigned a value but never used        @typescript-eslint/no-unused-vars
+    8:3   warning  'ShadingType' is assigned a value but never used      @typescript-eslint/no-unused-vars
+    8:26  warning  'PageOrientation' is assigned a value but never used  @typescript-eslint/no-unused-vars
+    9:5   error    A `require()` style import is forbidden               @typescript-eslint/no-require-imports
+   10:30  error    A `require()` style import is forbidden               @typescript-eslint/no-require-imports
+   11:15  error    A `require()` style import is forbidden               @typescript-eslint/no-require-imports
+   12:12  error    A `require()` style import is forbidden               @typescript-eslint/no-require-imports
+   13:14  error    A `require()` style import is forbidden               @typescript-eslint/no-require-imports
+  500:13  warning  'e' is defined but never used                         @typescript-eslint/no-unused-vars
+
+/home/user/shrimp365/lib/i18n-context.tsx
+  76:5  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/home/user/shrimp365/lib/i18n-context.tsx:76:5
+  74 |   useEffect(() => {
+  75 |     if (!urlLocale) return
+> 76 |     setLocaleState(urlLocale)
+     |     ^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  77 |     writeCookie(urlLocale)
+  78 |     try { localStorage.setItem(STORAGE_KEY, urlLocale) } catch {}
+  79 |   }, [urlLocale])  react-hooks/set-state-in-effect
+
+/home/user/shrimp365/lib/plans.ts
+  22:31  warning  '_plan' is defined but never used          @typescript-eslint/no-unused-vars
+  22:44  warning  '_currentCount' is defined but never used  @typescript-eslint/no-unused-vars
+  23:28  warning  '_plan' is defined but never used          @typescript-eslint/no-unused-vars
+  23:41  warning  '_currentCount' is defined but never used  @typescript-eslint/no-unused-vars
+  24:26  warning  '_plan' is defined but never used          @typescript-eslint/no-unused-vars
+  24:39  warning  '_hourCount' is defined but never used     @typescript-eslint/no-unused-vars
+  25:30  warning  '_plan' is defined but never used          @typescript-eslint/no-unused-vars
+  25:43  warning  '_currentCount' is defined but never used  @typescript-eslint/no-unused-vars
+  26:23  warning  '_plan' is defined but never used          @typescript-eslint/no-unused-vars
+  27:28  warning  '_plan' is defined but never used          @typescript-eslint/no-unused-vars
+  28:27  warning  '_plan' is defined but never used          @typescript-eslint/no-unused-vars
+  29:26  warning  '_plan' is defined but never used          @typescript-eslint/no-unused-vars
+
+/home/user/shrimp365/lib/record-actions.ts
+  3:3  warning  'insertWaterQuality' is defined but never used  @typescript-eslint/no-unused-vars
+
+✖ 97 problems (34 errors, 63 warnings)
+
+
+────────────────────────────────────────────────────────────────
+종료 코드: 1

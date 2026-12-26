@@ -81,6 +81,19 @@ export interface AgriRecordDict {
   notes: string
   notesPlaceholder: string
   savedViewJournal: string
+
+  // ── 선택지 표시 라벨 ──
+  // 저장값(journal_entries.feed_type / microbial_type)은 한국어 문자열 그대로 두고 **표시만** 번역한다.
+  // 저장값 → 이 키의 매핑은 lib/record-option-labels.ts 한 곳에 있다.
+  option: {
+    nutrientAb: string
+    nutrientOwn: string
+    nutrientTopdress: string
+    inputMicrobial: string
+    inputCalcium: string
+    inputNatural: string
+    other: string
+  }
 }
 
 export const agriRecord: Record<Locale, AgriRecordDict> = {
@@ -154,6 +167,10 @@ export const agriRecord: Record<Locale, AgriRecordDict> = {
     notes: "메모",
     notesPlaceholder: "특이사항을 적어 주세요. 수확량도 여기에 적습니다.",
     savedViewJournal: "영농 일지 보기",
+    option: {
+      nutrientAb: "A/B 표준 배양액", nutrientOwn: "자가 배양액", nutrientTopdress: "추비(단비)",
+      inputMicrobial: "미생물제", inputCalcium: "칼슘·규산 보충제", inputNatural: "천적", other: "기타",
+    },
   },
   en: {
     chooseTitle: "What would you like to log?",
@@ -225,6 +242,10 @@ export const agriRecord: Record<Locale, AgriRecordDict> = {
     notes: "Notes",
     notesPlaceholder: "Note anything unusual. Record harvest amounts here too.",
     savedViewJournal: "View farm journal",
+    option: {
+      nutrientAb: "Standard A/B solution", nutrientOwn: "Own-mix solution", nutrientTopdress: "Top-dressing (single fertilizer)",
+      inputMicrobial: "Microbial agent", inputCalcium: "Calcium / silicate supplement", inputNatural: "Natural enemies", other: "Other",
+    },
   },
   vi: {
     chooseTitle: "Bạn muốn ghi chép gì?",
@@ -296,6 +317,10 @@ export const agriRecord: Record<Locale, AgriRecordDict> = {
     notes: "Ghi chú",
     notesPlaceholder: "Ghi điều bất thường. Sản lượng thu hoạch cũng ghi ở đây.",
     savedViewJournal: "Xem nhật ký canh tác",
+    option: {
+      nutrientAb: "Dung dịch A/B tiêu chuẩn", nutrientOwn: "Dung dịch tự pha", nutrientTopdress: "Bón thúc (phân đơn)",
+      inputMicrobial: "Chế phẩm vi sinh", inputCalcium: "Bổ sung canxi · silic", inputNatural: "Thiên địch", other: "Khác",
+    },
   },
   id: {
     chooseTitle: "Apa yang ingin dicatat?",
@@ -367,5 +392,9 @@ export const agriRecord: Record<Locale, AgriRecordDict> = {
     notes: "Catatan",
     notesPlaceholder: "Catat hal yang tidak biasa. Hasil panen juga ditulis di sini.",
     savedViewJournal: "Lihat jurnal tani",
+    option: {
+      nutrientAb: "Larutan A/B standar", nutrientOwn: "Larutan racikan sendiri", nutrientTopdress: "Pupuk susulan (pupuk tunggal)",
+      inputMicrobial: "Agen mikroba", inputCalcium: "Suplemen kalsium · silikat", inputNatural: "Musuh alami", other: "Lainnya",
+    },
   },
 }

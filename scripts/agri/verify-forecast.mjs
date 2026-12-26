@@ -466,6 +466,25 @@ try {
     assert.match(a, /다음 주 32단/)
     assert.match(advisor.demandAnswer("운영 양식장: 1개"), /아직 계산된 수요 예측이 없습니다/)
   })
+  check("스마트팜 어드바이저 컨텍스트 — 블록을 맨 뒤에 붙이고, 요약은 블록을 떼고 읽는다", () => {
+    // components/ai-advisor/ai-advisor-view.tsx 의 buildAgriContext 가 만드는 모양(mode=agriculture).
+    const base = ["운영 농장: 1개", "운영 베드: 2개 (위험 0개, 주의 1개)", "활성 알림 0건:",
+      "베드별 최신 측정:", "- A-1: EC 1.20 mS/cm, pH 6.0, 양액 온도 21.0°C", "- A-2: 미측정"].join("\n")
+    const ctx = base + "\n\n" + advisor.forecastContextBlock([item({})])
+    assert.match(advisor.demandAnswer(ctx), /다음 주 32단/)
+    assert.doesNotMatch(advisor.demandAnswer(ctx), /A-1/)          // 베드 줄을 예측으로 옮기지 않는다
+    assert.equal(advisor.withoutForecastBlock(ctx), base)           // 요약이 읽는 부분에 예측 줄이 없다
+    assert.equal(advisor.withoutForecastBlock(base), base)
+    // 라우트의 스마트팜 경로가 수요 질문·프롬프트 규칙을 실제로 갖고 있는가(글자로 확인).
+    const route = readFileSync(join(ROOT, "app/api/ai-advisor/route.ts"), "utf8")
+    const agriPrompt = route.slice(route.indexOf("const AGRI_SYSTEM_PROMPT"), route.indexOf("function buildUserMessage"))
+    assert.match(agriPrompt, /\[수요 예측\] 블록이 있으면 그 줄의 숫자만 인용/)
+    const agriAnswer = route.slice(route.indexOf("function buildAgriAnswer"), route.indexOf("function agriSummary"))
+    assert.match(agriAnswer, /isDemandQuestion\(question\)\) return demandAnswer\(context\)/)
+    const view = readFileSync(join(ROOT, "components/ai-advisor/ai-advisor-view.tsx"), "utf8")
+    const agriCtx = view.slice(view.indexOf("async function buildAgriContext"), view.indexOf("async function buildContext"))
+    assert.match(agriCtx, /forecastBlock\(\)/)
+  })
 } finally {
   rmSync(outDir, { recursive: true, force: true })
 }

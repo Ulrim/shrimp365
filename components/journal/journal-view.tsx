@@ -32,6 +32,7 @@ import {
 import { formatDate, formatDateTime } from "@/lib/utils"
 import { exportToCsv } from "@/lib/export"
 import { useT } from "@/lib/i18n-context"
+import { journalOptionLabel, diagnosisTestLabel, diagnosisResultLabel } from "@/lib/record-option-labels"
 
 /** 이 화면은 새우 전용이다(농업 일지는 components/agri/agri-journal-view.tsx).
  *  혼합 계정의 수경재배 베드·일지는 여기서 걸러 낸다. 값이 없으면 새우로 본다. */
@@ -215,14 +216,14 @@ function JournalCard({ entry, currentUserId, currentUserName, onEdit, onDelete }
           </div>
           <div className="bg-muted rounded-lg p-3 text-center">
             <div className="flex items-center justify-center gap-1 text-purple-500 mb-1"><FlaskConical className="w-3.5 h-3.5" /></div>
-            <p className="text-sm font-bold text-foreground">{entry.microbial_input ? entry.microbial_type || t.journalX.microbialDosed : t.journalX.microbialNone}</p>
+            <p className="text-sm font-bold text-foreground">{entry.microbial_input ? (entry.microbial_type ? journalOptionLabel(entry.microbial_type, t) : t.journalX.microbialDosed) : t.journalX.microbialNone}</p>
             <p className="text-xs text-muted-foreground">{t.journalX.microbial}</p>
           </div>
         </div>
 
         <div className="text-xs text-foreground/80 bg-muted rounded-lg px-3 py-2 flex items-start gap-2">
           <p className="text-xs text-muted-foreground font-medium shrink-0">{t.journalX.feed}:</p>
-          <p>{`${entry.feed_type} · ${entry.feeding_times}${t.common.unit.timesPerDay}`}</p>
+          <p>{`${journalOptionLabel(entry.feed_type, t)} · ${entry.feeding_times}${t.common.unit.timesPerDay}`}</p>
         </div>
         {entry.notes && (
           <div className="mt-2 text-xs text-foreground/80 bg-muted rounded-lg px-3 py-2 flex items-start gap-2">
@@ -660,7 +661,7 @@ export function JournalView() {
         action_taken: dForm.action_taken || undefined, notes: dForm.notes || undefined,
       })
       setDForm(EMPTY_DIAG_FORM); setDDialogOpen(false)
-      showDToast(`${t.journalX.diagCreated} (${tank?.name} · ${dForm.test_type} · ${dForm.result})`)
+      showDToast(`${t.journalX.diagCreated} (${tank?.name} · ${diagnosisTestLabel(dForm.test_type, t)} · ${diagnosisResultLabel(dForm.result, t)})`)
       await loadDiagnoses("", "", 0, true)
     } catch (err) {
       setDSubmitError(err instanceof Error ? err.message : t.journalX.diagSaveFailed)
@@ -828,7 +829,7 @@ export function JournalView() {
                         <SelectTrigger className="bg-background border-border text-foreground"><SelectValue placeholder={t.journalX.selectTestType} /></SelectTrigger>
                         <SelectContent className="bg-card border-border">
                           {(["AHPND", "총비브리오", "EHP", "WSSV", "기타"] as TestType[]).map(tt => (
-                            <SelectItem key={tt} value={tt} className="text-foreground focus:bg-accent">{tt}</SelectItem>
+                            <SelectItem key={tt} value={tt} className="text-foreground focus:bg-accent">{diagnosisTestLabel(tt, t)}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
@@ -1015,8 +1016,8 @@ export function JournalView() {
                               return (
                                 <tr key={d.id} className="hover:bg-accent transition-colors group">
                                   <td className="py-4 text-foreground font-medium">{d.tank_name}</td>
-                                  <td className="py-4 text-foreground/80">{d.test_type}</td>
-                                  <td className="py-4"><Badge variant={rm.badgeVariant} className="flex items-center gap-1 w-fit">{rm.icon}{d.result}</Badge></td>
+                                  <td className="py-4 text-foreground/80">{diagnosisTestLabel(d.test_type, t)}</td>
+                                  <td className="py-4"><Badge variant={rm.badgeVariant} className="flex items-center gap-1 w-fit">{rm.icon}{diagnosisResultLabel(d.result, t)}</Badge></td>
                                   <td className="py-4 text-right text-foreground/80 tabular-nums">{d.vibrio_count > 0 ? `${d.vibrio_count.toLocaleString()} CFU/mL` : "—"}</td>
                                   <td className="py-4 text-right text-foreground/80 tabular-nums">{d.pathogenic_ratio > 0 ? `${d.pathogenic_ratio}%` : "—"}</td>
                                   <td className="py-4 text-right"><Badge variant={rk.badgeVariant} className="w-fit ml-auto">{riskLabels[d.risk_level as RiskLevel]}</Badge></td>
@@ -1045,10 +1046,10 @@ export function JournalView() {
                               <div className="flex items-center justify-between">
                                 <div>
                                   <p className="text-foreground font-semibold">{d.tank_name}</p>
-                                  <p className="text-xs text-muted-foreground mt-0.5">{d.test_type}</p>
+                                  <p className="text-xs text-muted-foreground mt-0.5">{diagnosisTestLabel(d.test_type, t)}</p>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  <Badge variant={rm.badgeVariant} className="flex items-center gap-1">{rm.icon}{d.result}</Badge>
+                                  <Badge variant={rm.badgeVariant} className="flex items-center gap-1">{rm.icon}{diagnosisResultLabel(d.result, t)}</Badge>
                                   <Badge variant={rk.badgeVariant}>{riskLabels[d.risk_level as RiskLevel]}</Badge>
                                 </div>
                               </div>
@@ -1118,7 +1119,7 @@ export function JournalView() {
                 <Select value={jEditForm.feed_type || ""} onValueChange={v => setJEditForm(p => ({ ...p, feed_type: v }))}>
                   <SelectTrigger className="bg-background border-border text-foreground"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-card border-border">
-                    {FEED_TYPES.map(f => <SelectItem key={f} value={f} className="text-foreground hover:bg-accent">{f}</SelectItem>)}
+                    {FEED_TYPES.map(f => <SelectItem key={f} value={f} className="text-foreground hover:bg-accent">{journalOptionLabel(f, t)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -1218,7 +1219,7 @@ export function JournalView() {
                   <Select value={jForm.feed_type} onValueChange={v => jUpdate("feed_type", v)}>
                     <SelectTrigger className="bg-background border-border text-foreground"><SelectValue /></SelectTrigger>
                     <SelectContent className="bg-card border-border">
-                      {FEED_TYPES.map(f => <SelectItem key={f} value={f} className="text-foreground hover:bg-accent">{f}</SelectItem>)}
+                      {FEED_TYPES.map(f => <SelectItem key={f} value={f} className="text-foreground hover:bg-accent">{journalOptionLabel(f, t)}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
@@ -1300,7 +1301,7 @@ export function JournalView() {
                       <Select value={jForm.microbial_type} onValueChange={v => jUpdate("microbial_type", v)}>
                         <SelectTrigger className="bg-background border-border text-foreground"><SelectValue /></SelectTrigger>
                         <SelectContent className="bg-card border-border">
-                          {MICROBIAL_TYPES.map(m => <SelectItem key={m} value={m} className="text-foreground hover:bg-accent">{m}</SelectItem>)}
+                          {MICROBIAL_TYPES.map(m => <SelectItem key={m} value={m} className="text-foreground hover:bg-accent">{journalOptionLabel(m, t)}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </div>
@@ -1366,7 +1367,7 @@ export function JournalView() {
                 <Select value={dEditForm.test_type} onValueChange={v => setDEditForm(p => ({ ...p, test_type: v as TestType }))}>
                   <SelectTrigger className="bg-background border-border text-foreground"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-card border-border">
-                    {(["AHPND", "총비브리오", "EHP", "WSSV", "기타"] as TestType[]).map(tt => <SelectItem key={tt} value={tt} className="text-foreground focus:bg-accent">{tt}</SelectItem>)}
+                    {(["AHPND", "총비브리오", "EHP", "WSSV", "기타"] as TestType[]).map(tt => <SelectItem key={tt} value={tt} className="text-foreground focus:bg-accent">{diagnosisTestLabel(tt, t)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

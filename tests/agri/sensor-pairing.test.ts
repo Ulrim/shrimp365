@@ -221,7 +221,7 @@ describe("이미 승인한 코드를 다시 넣었을 때", () => {
     const { POST } = await import("@/app/api/sensors/pair/claim/route")
     const res = await POST(new NextRequest(`${BASE}/claim`, { method: "POST", body: JSON.stringify({ code, tank_id: "t2" }) }))
     expect(res.status).toBe(404)
-    expect((await res.json()).code).toBeUndefined()
+    expect((await res.json()).code).toBe("code_not_found")   // already_linked 가 아니다
     vi.setSystemTime(NOW + 25 * 60 * MIN)
     expect((await claim(code)).status).toBe(404)
   })

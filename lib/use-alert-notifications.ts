@@ -261,6 +261,10 @@ export interface AlertNotifyTexts {
   more: string
   /** 수조 이름이 없을 때 쓸 이름. */
   tankFallback: string
+  /** 알림 본문을 현재 언어로 바꾼다(lib/alert-i18n.ts). 넘기지 않으면 저장된 message 그대로.
+   *  이건 탭이 열려 있을 때 브라우저가 띄우는 알림이다 — 서버 푸시(앱을 닫아도 오는 것)는
+   *  서버가 한국어로 보낸다(구독에 언어 정보가 없다). */
+  message?: (alert: Alert) => string
 }
 
 /**
@@ -390,14 +394,14 @@ export function useAlertNotifications(alerts: Alert[], texts: AlertNotifyTexts) 
     // 위험을 먼저 띄운다 — 상한에 걸려 잘리더라도 급한 것이 남게.
     const ordered = [...fresh].sort((a, b) => (a.type === b.type ? 0 : a.type === "danger" ? -1 : 1))
     const shown = ordered.slice(0, MAX_POPUPS)
-    const { more, tankFallback } = latestTexts.current
+    const { more, tankFallback, message } = latestTexts.current
 
     // 띄운 것만 "본 것"으로 남긴다. 상한에 걸려 못 띄운 건은 기록하지 않아야
     // 다음 주기에 다시 후보가 된다(초판은 전부 기록해 영영 안 뜨게 만들었다).
     shown.forEach(a => {
       const shownOk = showNotification(
         `${a.type === "danger" ? "🔴" : "🟡"} ${a.tank_name || tankFallback}`,
-        a.message,
+        message ? message(a) : a.message,
         `shrimp365-alert-${a.id}`,
       )
       if (shownOk) {

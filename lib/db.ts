@@ -1,12 +1,13 @@
 import { ENV_KEYS, type EnvParamKey, type EnvEach } from "@/lib/env-params"
 import { supabase, DbFarm, DbTank, DbWaterQuality, DbJournalEntry, DbSensorDevice, DbProductionCycle, DbGrowthSample, DbCycleCost, DbCycleHarvest, DbInventoryItem, DbInventoryTransaction } from "@/lib/supabase"
-import { Farm, Tank, WaterQualityReading, PowerReading, JournalEntry, DiagnosisResult, Alert, SensorDevice, ProductionCycle, GrowthSample, CycleCost, CycleHarvest, InventoryItem, InventoryTransaction, FieldRiskJudgement } from "@/types"
-import { checkThresholds, checkRecipe, hasRecipe, resolvableParameters, planMissingInputAlerts, MISSING_INPUT_PARAMETER, type TankRecipe, type FarmProfile } from "@/lib/thresholds"
+import { Farm, Tank, WaterQualityReading, PowerReading, JournalEntry, DiagnosisResult, Alert, SensorDevice, ProductionCycle, GrowthSample, CycleCost, CycleHarvest, InventoryItem, InventoryTransaction, FieldRiskJudgement, FieldMonthlyReport } from "@/types"
+import { checkThresholds, checkRecipe, hasRecipe, resolvableParameters, checkAgriStops, resolvableAgriStops, planMissingInputAlerts, MISSING_INPUT_PARAMETER, type TankRecipe, type FarmProfile } from "@/lib/thresholds"
 import { PLAN_LIMITS, type Plan } from "@/lib/plans"
 import { isTestAccount } from "@/lib/mock-data"
 import { isMissingColumnError } from "@/lib/wq-source"
 import type { ControlStateRow } from "@/lib/power-remote"
 import type { IrrigationReading } from "@/lib/irrigation"
+import { readEnvRows, type EnvPageResult, type EnvReadResult } from "@/lib/env-csv"
 
 // ─────────────────────────────────────────────
 // 타입 변환 헬퍼
@@ -382,6 +383,44 @@ export async function getEnvSensorSeries(tankId: string, hours = 24): Promise<{ 
     .reverse()
 }
 
+/** 베드의 환경·기상 **원자료 행**을 기간으로 읽는다 — 환경·기상 카드의 CSV 내려받기.
+ *
+ *  화면 추세(getWaterQuality)와 달리 wq_series 를 쓰지 않는다 — 구간 평균이 아니라 장비가 올린
+ *  줄 그대로다. 환경 값이 하나라도 있는 줄만, `[fromIso, toIso]`, 측정시각 오름차순.
+ *  API 가 한 번에 1,000행까지만 주므로 (측정시각, id) 다음부터 쪽을 넘기며 빈 쪽이 올 때까지 읽고, 상한(50만 행)을 넘으면
+ *  행 없이 `too_many` 를 돌려준다(조용히 자르지 않는다 — lib/env-csv.ts readEnvRows).
+ *  canopy_temp·env_sensors 칸이 아직 없는 DB 에서는 그 칸만 빼고 읽는다.
+ *  RLS 적용 — 로그인한 사용자가 볼 수 있는 줄만 온다(소유자·열람자). */
+export async function getEnvRawRange(
+  tankId: string, fromIso: string, toIso: string,
+  onProgress?: (read: number, total: number | null) => void,
+): Promise<EnvReadResult> {
+  // or= 안의 값은 따옴표로 싼다 — 시각의 `:` `.` `+`, id 의 `-` 가 PostgREST 구분자와 섞이지 않게.
+  const q = (v: string) => `"${v.replace(/["\\]/g, "\\$&")}"`
+  return readEnvRows(async (cols, after, limit) => {
+    const envCols = cols.filter(c => (ENV_KEYS as readonly string[]).includes(c))
+    let query = supabase
+      .from("water_quality_readings")
+      // 전체 행 수는 첫 쪽에서만 센다 — 상한을 넘으면 읽기 전에 그만두고, 진행 표시의 분모로 쓴다.
+      .select(["id", "device_id", "recorded_at", ...cols].join(","), after === null ? { count: "exact" } : undefined)
+      .eq("tank_id", tankId)
+      .gte("recorded_at", fromIso)
+      .lte("recorded_at", toIso)
+      // 수질 값만 있는 줄은 서버에서 거른다 — 수질을 자주 올리는 베드에서 상한을 헛되이 채우지 않게.
+      .or(envCols.map(c => `${c}.not.is.null`).join(","))
+    // 마지막으로 읽은 줄 다음부터 — 자리(offset)로 넘기면 읽는 사이 끼어든 줄만큼 끝이 빠진다.
+    if (after) {
+      const at = q(after.recorded_at), id = q(after.id)
+      query = query.or(`recorded_at.gt.${at},and(recorded_at.eq.${at},id.gt.${id})`)
+    }
+    const res = await query
+      .order("recorded_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(limit)
+    return res as unknown as EnvPageResult
+  }, { onProgress })
+}
+
 export async function getLatestWaterQuality(tankId: string, deviceId?: string | null): Promise<WaterQualityReading | null> {
   // 수질 칸이 하나라도 있는 줄만 — 수질 센서 없이 환경·기상만 올리는 장비(노지)의 줄이
   // 마지막이면 최신 EC·pH 가 0·미측정으로 깜빡인다(같은 베드에 양액 장비가 함께 있을 때).
@@ -400,6 +439,57 @@ export async function getLatestWaterQuality(tankId: string, deviceId?: string | 
 
   if (error || !data) return null
   return toWaterQuality(data)
+}
+
+/** 한 번의 조회에 넣는 수조 id 수(URL 길이). */
+const TANK_ID_CHUNK = 100
+/** 묶음 조회가 실패했을 때만 쓰는 수조별 조회의 상한(수조마다 조회 1회 — 폭주 방지). */
+const MAX_LAST_READING_FALLBACK = 24
+
+/**
+ * 수조별 **마지막 기록 시각**만 가볍게 읽는다 — 홈·대시보드·농장 화면이 "측정 전"과 "N분 전"을
+ * 가릴 때 쓴다(lib/device-offline.ts 의 tankFreshness).
+ *
+ * 돌려주는 값: 시각 문자열 = 기록 있음, `null` = 조회했지만 기록 없음(측정 전),
+ * **키 없음** = 조회하지 못함(모름 — 화면은 예전처럼 그린다). 모름을 null 로 뭉개면
+ * 조회가 한 번 실패했다고 멀쩡한 수조가 "측정 전"으로 바뀐다.
+ *
+ * 수조가 몇 개든 **묶음당 조회 1회**다: 수조에 측정 기록을 끼워 읽되(water_quality_readings.tank_id
+ * 외래키) 끼운 쪽을 최신순 1줄로 자른다. PostgREST 는 끼운 표의 order·limit 을 수조마다 따로
+ * 적용한다(idx_wqr_tank_recorded 를 탄다). 예전에는 수조마다 한 번씩 조회하고 24개에서 끊어서,
+ * 그 뒤 수조는 측정값이 없어도 "정상"으로 남았다.
+ */
+export async function getLastReadingTimes(tankIds: string[]): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {}
+  const failed: string[] = []
+  for (let i = 0; i < tankIds.length; i += TANK_ID_CHUNK) {
+    const ids = tankIds.slice(i, i + TANK_ID_CHUNK)
+    const { data, error } = await supabase
+      .from("tanks")
+      .select("id, water_quality_readings(recorded_at)")
+      .in("id", ids)
+      .order("recorded_at", { referencedTable: "water_quality_readings", ascending: false })
+      .limit(1, { referencedTable: "water_quality_readings" })
+    if (error) { failed.push(...ids); continue }
+    for (const row of (data ?? []) as { id: string; water_quality_readings: unknown }[]) {
+      // 끼운 쪽이 배열이 아니면(예상 밖 모양) "기록 없음"으로 단정하지 않고 모름으로 둔다.
+      if (!Array.isArray(row.water_quality_readings)) continue
+      const first = row.water_quality_readings[0] as { recorded_at?: string } | undefined
+      out[row.id] = first?.recorded_at ?? null
+    }
+  }
+  // 묶음 조회가 실패한 수조만 예전 방식(수조마다 1회)으로 읽는다. 상한을 넘는 몫은 모름으로 남는다.
+  await Promise.all(failed.slice(0, MAX_LAST_READING_FALLBACK).map(async id => {
+    const { data, error } = await supabase
+      .from("water_quality_readings")
+      .select("recorded_at")
+      .eq("tank_id", id)
+      .order("recorded_at", { ascending: false })
+      .limit(1)
+    if (error) return
+    out[id] = (data?.[0]?.recorded_at as string | undefined) ?? null
+  }))
+  return out
 }
 
 export async function insertWaterQuality(
@@ -476,9 +566,14 @@ export async function insertWaterQuality(
   if (hasRecipe(recipe)) delete (globalValues as { salinity?: number }).salinity
   if (recipe?.target_ph != null) delete (globalValues as { ph?: number }).ph
 
+  // "정지" 사실(유량 0 = 펌프 정지)도 센서 경로와 **같이** 판정한다. 한쪽만 고치면
+  // 손으로 "유량 0" 을 적은 농가에는 알림이 안 생기는 새 비대칭이 생긴다.
+  // 농업 폼은 빈 칸을 null 로, "0" 은 0 으로 저장한다(agriNumOrNull) — 그 구별이
+  // 여기까지 와야 뜻이 있다. 새우 프로필에서는 언제나 빈 배열이다.
   const thresholdAlerts = [
     ...checkThresholds(globalValues, profile),
     ...checkRecipe({ conductivity: values.conductivity ?? undefined, ph: values.ph }, recipe),
+    ...checkAgriStops({ flow_rate: values.flow_rate ?? null }, profile),
   ]
   // 같은 항목이 아직 열려 있으면 새 줄을 만들지 않고 그 줄을 갱신한다.
   // 센서 경로(app/api/sensors/data/route.ts)와 **같은 규칙**이다.
@@ -539,6 +634,9 @@ export async function insertWaterQuality(
   if (recipe?.target_ph != null && values.ph !== 0 && !stillBad.has("pH")) {
     recovered.push("pH")
   }
+  // 펌프가 다시 돌면(유량 > 0) "정지" 알림을 닫는다 — 판정과 같은 조건.
+  recovered.push(...resolvableAgriStops({ flow_rate: values.flow_rate ?? null }, profile)
+    .filter(p => !stillBad.has(p)))
   // 기록이 다시 들어왔으니 이 수조의 입력 누락 알림도 닫는다. 주기 판정
   // (syncMissingInputAlerts)이 돌 때까지 기다리지 않는다 — 방금 입력한 사람의
   // 화면에 "기록이 없습니다" 가 그대로 남아 있으면 안 된다. 아래 한 번의
@@ -989,6 +1087,9 @@ function toSensorDevice(d: DbSensorDevice): SensorDevice {
     update_status: d.update_status ?? null,
     update_message: d.update_message ?? null,
     update_status_at: d.update_status_at ?? null,
+    latitude: d.latitude ?? null,
+    longitude: d.longitude ?? null,
+    located_at: d.located_at ?? null,
     created_at: d.created_at,
   }
 }
@@ -1051,6 +1152,27 @@ export async function getSensorDevicesForTanks(tankIds: string[]): Promise<Senso
   return (data || []).map(toSensorDevice)
 }
 
+/** 수신 판정에 필요한 기기 칸만(lib/device-offline.ts 의 OfflineDevice 와 같은 모양). */
+export type DeviceSignal = Pick<SensorDevice, "id" | "tank_id" | "name" | "active" | "last_seen_at">
+
+/**
+ * 여러 수조의 기기를 **수신 판정에 필요한 칸만** 읽는다 — 홈·대시보드가 1분마다 다시 읽는 몫이다.
+ * getSensorDevicesForTanks 는 `*` 라 api_key(장비 비밀값)와 last_payload(원본 측정값)까지
+ * 내려받는다. "끊겼는가"를 가리는 데는 둘 다 필요 없다.
+ */
+export async function getDeviceSignalsForTanks(tankIds: string[]): Promise<DeviceSignal[]> {
+  const out: DeviceSignal[] = []
+  for (let i = 0; i < tankIds.length; i += TANK_ID_CHUNK) {
+    const { data, error } = await supabase
+      .from("sensor_devices")
+      .select("id, tank_id, name, active, last_seen_at")
+      .in("tank_id", tankIds.slice(i, i + TANK_ID_CHUNK))
+    if (error) throw error
+    out.push(...((data ?? []) as DeviceSignal[]))
+  }
+  return out
+}
+
 export async function createSensorDevice(values: {
   tank_id: string
   name: string
@@ -1081,6 +1203,49 @@ export async function toggleSensorDevice(id: string, active: boolean): Promise<S
 
   if (error) throw error
   return toSensorDevice(data)
+}
+
+/** 장비 위치를 못 저장한 사유 — 화면 문구(사전 geo.save*)와 1:1 이다. */
+export type DeviceLocationFailure =
+  /** 위치 칸이 없는 DB(supabase/migrations/sensor_device_location.sql 실행 전). */
+  | "no_columns"
+  /** 고친 행이 없다 — 내 농장의 기기가 아니거나(RLS) 이미 지워진 기기. */
+  | "forbidden"
+  | "failed"
+
+/**
+ * 이미 연결된 기기의 위치를 기록한다(기기 카드의 [위치 기록]).
+ *
+ * 연결할 때 위치를 못 받은 기기(권한 거부·실내)와, 위치 기록이 생기기 전에 연결한 기기를
+ * 위한 길이다. toggleSensorDevice 와 같은 클라이언트 업데이트라 RLS(devices_all_own — 수조가
+ * 내 농장 것일 때만)가 그대로 걸린다. 바꾸는 칸은 좌표 둘과 기록 시각뿐이다.
+ *
+ * 실패 사유를 가려 돌려준다(던지지 않는다) — 사유마다 사람이 할 일이 달라서다.
+ */
+export async function setSensorDeviceLocation(
+  id: string, latitude: number, longitude: number,
+): Promise<{ ok: true; device: SensorDevice } | { ok: false; reason: DeviceLocationFailure }> {
+  // 범위를 벗어난 값은 DB 제약(sensor_devices_lat_range)에 걸리기 전에 여기서 막는다.
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+      || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return { ok: false, reason: "failed" }
+  }
+  const { data, error } = await supabase
+    .from("sensor_devices")
+    .update({ latitude, longitude, located_at: new Date().toISOString() })
+    .eq("id", id)
+    .select()
+    .maybeSingle()
+
+  if (error) {
+    // PGRST204 = 스키마 캐시에 그 칸이 없다, 42703 = 없는 칸. 문구로도 한 번 더 본다.
+    const missing = error.code === "PGRST204" || error.code === "42703"
+      || /latitude|longitude|located_at|schema cache/i.test(error.message || "")
+    return { ok: false, reason: missing ? "no_columns" : "failed" }
+  }
+  // 오류 없이 0행 — RLS 가 걸러 냈다(남의 기기·열람 전용 계정).
+  if (!data) return { ok: false, reason: "forbidden" }
+  return { ok: true, device: toSensorDevice(data) }
 }
 
 // ─────────────────────────────────────────────
@@ -1405,4 +1570,103 @@ export async function getFieldRiskLatest(tankId: string): Promise<FieldRiskJudge
     out.push(toFieldRisk(row))
   }
   return out
+}
+
+/** field_risk_judgements 가 아직 없는가(field_risk.sql 미실행) — getFieldRiskLatest 와 같은 판정. */
+function isFieldRiskTableMissing(error: { code?: string; message?: string }): boolean {
+  return error.code === "42P01" || error.code === "PGRST205"
+    || (/field_risk_judgements/.test(error.message ?? "") && /(does not exist|not find|schema cache)/i.test(error.message ?? ""))
+}
+
+/** 한 번에 읽는 행 수(API 상한)와 최대 쪽 수 — 위험 사례 조회용. */
+const FIELD_RANGE_PAGE = 1000
+const FIELD_RANGE_MAX_PAGES = 20
+
+/** 이 베드의 **위험 판단(주의 이상)** 을 기간으로 읽는다 — 위험 사례 조회(/farm365/field/cases).
+ *
+ *  `ts` 오름차순, `[fromIso, toIso]`. API 가 한 번에 1,000행까지만 주므로 쪽을 넘기며 읽는다.
+ *  20쪽(2만 행)을 넘으면 거기서 멈추고 `truncated: true` — **조용히 자르지 않는다**(화면이
+ *  "기간을 줄여 주세요"를 띄운다). 테이블이 아직 없으면 빈 결과. RLS 적용(소유자·열람자). */
+export async function getFieldRiskRange(
+  tankId: string, fromIso: string, toIso: string,
+): Promise<{ rows: FieldRiskJudgement[]; truncated: boolean }> {
+  const rows: FieldRiskJudgement[] = []
+  for (let page = 0; page < FIELD_RANGE_MAX_PAGES; page++) {
+    const { data, error } = await supabase
+      .from("field_risk_judgements")
+      .select("id, tank_id, device_id, ts, risk, horizon_h, level, level_name, confidence, model_version, expected_onset, evidence, actions, environment, created_at")
+      .eq("tank_id", tankId)
+      .gte("level", 1)
+      .gte("ts", fromIso)
+      .lte("ts", toIso)
+      // id 를 두 번째 정렬로 — 같은 ts 의 행이 쪽 경계에서 빠지거나 두 번 오지 않게.
+      .order("ts", { ascending: true })
+      .order("id", { ascending: true })
+      .range(page * FIELD_RANGE_PAGE, (page + 1) * FIELD_RANGE_PAGE - 1)
+    if (error) {
+      if (isFieldRiskTableMissing(error)) return { rows: [], truncated: false }
+      throw error
+    }
+    const batch = (data ?? []) as Record<string, unknown>[]
+    for (const r of batch) rows.push(toFieldRisk(r))
+    if (batch.length < FIELD_RANGE_PAGE) return { rows, truncated: false }
+  }
+  return { rows, truncated: true }
+}
+
+/** 이 베드에 판단이 한 건이라도 수신됐는가(등급 무관). "위험 사례 없음"과 "판단 자체가 없음"을
+ *  가르는 데 쓴다. 테이블이 없으면 false. */
+export async function hasFieldRiskJudgements(tankId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("field_risk_judgements")
+    .select("id")
+    .eq("tank_id", tankId)
+    .limit(1)
+  if (error) {
+    if (isFieldRiskTableMissing(error)) return false
+    throw error
+  }
+  return (data ?? []).length > 0
+}
+
+/** 이 베드의 한 달 집계 — DB 함수 field_monthly_report. `month` 는 `YYYY-MM`(KST 달).
+ *
+ *  함수가 아직 없으면(field_report.sql 미실행) **null** — 화면이 깨지지 않고 "이 SQL 을
+ *  실행하라"는 안내를 띄운다. 판단이 0건인 달은 null 이 아니라 `cycles: 0` 인 집계다.
+ *  RLS 적용(SECURITY INVOKER) — 소유자·열람자가 아니면 0건으로 나온다. */
+export async function getFieldMonthlyReport(tankId: string, month: string): Promise<FieldMonthlyReport | null> {
+  const { data, error } = await supabase.rpc("field_monthly_report", { p_tank_id: tankId, p_month: `${month}-01` })
+  if (error) {
+    // PGRST202: 스키마 캐시에 함수 없음 · 42883: 함수 없음 · 42P01/PGRST205: 판단 테이블부터 없음.
+    const missing = error.code === "PGRST202" || error.code === "42883" || isFieldRiskTableMissing(error)
+      || (/field_monthly_report/.test(error.message ?? "") && /(does not exist|not find|schema cache)/i.test(error.message ?? ""))
+    if (missing) return null
+    throw error
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null
+  const j = data as Record<string, unknown>
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0)
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null)
+  const counts: Record<string, number> = {}
+  if (j.risk_counts && typeof j.risk_counts === "object" && !Array.isArray(j.risk_counts)) {
+    for (const [k, v] of Object.entries(j.risk_counts as Record<string, unknown>)) counts[k] = num(v)
+  }
+  const basis = j.advisory_basis
+  return {
+    month: str(j.month) ?? month,
+    period_start: str(j.period_start) ?? "",
+    period_end: str(j.period_end) ?? "",
+    in_progress: j.in_progress === true,
+    cycles: num(j.cycles),
+    first_ts: str(j.first_ts),
+    last_ts: str(j.last_ts),
+    hours_with_data: num(j.hours_with_data),
+    hours_total: num(j.hours_total),
+    risk_counts: counts,
+    executed: num(j.executed),
+    rejected: num(j.rejected),
+    advisory_cycles: num(j.advisory_cycles),
+    advisory_basis: basis === "mode" || basis === "derived" || basis === "mixed" ? basis : null,
+    devices: num(j.devices),
+  }
 }

@@ -84,6 +84,14 @@ export function forecastContextBlock(items: ForecastSummaryItem[], maxChars = 90
   return lines.length > 1 ? lines.join("\n") : ""
 }
 
+/** 컨텍스트에서 '[수요 예측]' 블록 앞부분만 돌려준다. 블록이 없으면 그대로.
+ *  스마트팜 어드바이저의 규칙 기반 요약이 "베드별 최신 측정:" 뒤를 통째로 옮기므로,
+ *  블록을 떼지 않으면 예측 줄이 베드 측정값처럼 섞여 나온다. */
+export function withoutForecastBlock(context: string): string {
+  const start = context.indexOf(FORECAST_BLOCK_TITLE)
+  return start < 0 ? context : context.slice(0, start).trimEnd()
+}
+
 /** 수요·발주·준비 물량을 묻는 질문인가. */
 export function isDemandQuestion(question: string): boolean {
   return /(수요|발주|주문량|얼마나\s*(준비|만들|심|생산)|준비해야|생산량|재고|파종|정식\s*물량|키트\s*몇|몇\s*개)/.test(question)

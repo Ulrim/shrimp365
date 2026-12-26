@@ -18,12 +18,18 @@ import {
   Building2, Layers, AlertTriangle, ThermometerSun,
   Droplets, Wind, FlaskConical, ArrowRight,
   CheckCircle2, AlertCircle, XCircle, Activity,
-  BookOpen, Bot, Package
+  BookOpen, Bot, Package, WifiOff
 } from "lucide-react"
 import { formatDateTime } from "@/lib/utils"
 import { useT } from "@/lib/i18n-context"
+import { useAlertText } from "@/lib/use-alert-text"
 import { useAutoRefresh, sinceLabel } from "@/lib/use-auto-refresh"
 import { WeatherCard } from "@/components/weather/weather-card"
+import { useNow } from "@/lib/use-now"
+import { tankDisplayStatus, tankFreshness, isOfflineAlert, type Freshness } from "@/lib/device-offline"
+import { loadTankSignals, signalFreshness, hasNoDevices, NO_SIGNALS, type TankSignals } from "@/lib/tank-signals"
+import { FreshnessBadge } from "@/components/sensors/freshness-badge"
+import { ConnectDeviceCard } from "@/components/sensors/connect-device-card"
 
 /** 이 대시보드는 새우 전용이다(농업은 components/agri/agri-dashboard-view.tsx).
  *  혼합 계정의 수경재배 농장·베드·알림은 여기서 걸러 낸다. 값이 없으면 새우로 본다. */
@@ -55,6 +61,7 @@ export function DashboardView() {
   const { user } = useAuth()
   const router = useRouter()
   const { t, locale } = useT()
+  const { alertText } = useAlertText()
   // 계정의 전체 농장·수조. 화면에 쓰는 것은 아래에서 새우 몫만 걸러 낸다.
   const [allFarms, setAllFarms] = useState<Farm[]>([])
   const [allTanks, setAllTanks] = useState<Tank[]>([])
@@ -68,6 +75,11 @@ export function DashboardView() {
   const [tankDevices, setTankDevices] = useState<SensorDevice[]>([])
   const [lowStockItems, setLowStockItems]   = useState<InventoryItem[]>([])
   const [loading, setLoading]       = useState(true)
+  // 수조별 수신 신호(기기·마지막 기록 시각) — "측정 전"·"수신 끊김"을 가리고 기기 연결 안내를 띄운다.
+  const [signals, setSignals] = useState<TankSignals>(NO_SIGNALS)
+  // "N분 전"·끊김 판정의 기준 시각. 1분마다 올라가 데이터가 안 와도 화면이 다시 그려진다.
+  const now = useNow()
+  const isDemo = isTestAccount(user?.email)
 
   // 혼합 계정(양식장+수경재배)에서 안 거르면 새우 대시보드에서 수경재배 베드를
   // 골라 새우 기준으로 판정하게 되고(염도 0·22 ℃ 로 통째로 빨개진다), 농장 수·
@@ -93,6 +105,15 @@ export function DashboardView() {
   // 수조가 있으면 값이 그대로 지나가므로 기존 동작은 바뀌지 않는다.
   const visibleWq = selectedTankId ? wqData : []
   const visibleDevices = selectedTankId ? tankDevices : []
+
+  // 수신 신호는 수조 목록이 바뀔 때(첫 로딩·1분 자동갱신)마다 다시 읽는다. 데모 계정은 고정
+  // 데이터라 읽지 않는다(모름 → 예전처럼 그린다). 실패해도 던지지 않는다(loadTankSignals).
+  useEffect(() => {
+    if (isDemo || tanks.length === 0) return
+    let alive = true
+    loadTankSignals(tanks.map(tk => tk.id)).then(sig => { if (alive) setSignals(sig) })
+    return () => { alive = false }
+  }, [tanks, isDemo])
 
   const TANK_STATUS_META = {
     active:   { label: t.dashboard.normal,  color: "text-emerald-500", bg: "bg-emerald-500/10 border-emerald-500/20", dot: "bg-emerald-400" },
@@ -158,6 +179,9 @@ export function DashboardView() {
           setPickedTankId(firstTank.id)
           const wq = await getWaterQuality(firstTank.id, 24)
           setWqData(wq)
+          // 첫 수조의 기기도 여기서 읽는다. 아래 수조 변경 효과는 로딩 중에는 건너뛰고 수조가
+          // 바뀔 때만 다시 돌아, 첫 화면에서는 1분 뒤 자동갱신 전까지 센서별 현재값이 비어 있었다.
+          try { setTankDevices(await getSensorDevices(firstTank.id)) } catch { }
         }
 
         if (!f.length) router.replace("/onboarding")
@@ -186,10 +210,14 @@ export function DashboardView() {
     reloadWq()
   }, [selectedTankId])
 
+  // 수조를 어느 칸에 셀지 — 측정값이 한 번도 없거나 수신이 끊긴 수조는 "정상"에 세지 않는다
+  // (lib/device-offline.ts). 방금 만든 수조가 초록 "정상"으로 뜨던 문제를 막는다.
+  const shownStatus = new Map(tanks.map(tk => [tk.id, tankDisplayStatus(tk.status, signalFreshness(signals, tk.id, now).state)]))
+  const countShown = (s: string) => tanks.filter(tk => shownStatus.get(tk.id) === s).length
   const statusCounts = {
-    active:  tanks.filter(tk => tk.status === "active").length,
-    warning: tanks.filter(tk => tk.status === "warning").length,
-    danger:  tanks.filter(tk => tk.status === "danger").length,
+    active:  countShown("normal"),
+    warning: countShown("warning"),
+    danger:  countShown("danger"),
   }
 
   const localeStr = locale === "ko" ? "ko-KR" : locale === "vi" ? "vi-VN" : locale === "id" ? "id-ID" : "en-US"
@@ -205,6 +233,23 @@ export function DashboardView() {
     }))
 
   const latestWq = visibleWq[visibleWq.length - 1]
+  // 선택한 수조의 값이 "지금 값"인가. 그래프는 24시간 창이라 그 안에 기록이 없으면 latestWq 가
+  // 비므로, 그때는 수조별 마지막 기록 시각(signals)으로 "측정 전"과 "마지막 기록 N일 전"을 가린다.
+  const UNKNOWN: Freshness = { state: "unknown", minutes: null, at: null }
+  // 기기는 수조 목록과 같은 묶음(signals)에서 읽는다 — 오른쪽 수조 목록의 표시와 어긋나지 않게.
+  // 아직 못 읽었으면(null) 판정하지 않는다: 기기를 모르는 채 "마지막 기록 N분 전"이라고 적으면
+  // 끊긴 수조가 수기 기록 수조처럼 보인다.
+  const selectedFreshness: Freshness = !selectedTankId || isDemo || !signals.devices ? UNKNOWN
+    : tankFreshness(
+        latestWq?.recorded_at ?? signals.lastReadingAt[selectedTankId],
+        signals.devices.filter(d => d.tank_id === selectedTankId),
+        now,
+      )
+  const stale = selectedFreshness.state === "offline"
+
+  // 최상단 배너 — 끊김 알림만 있는가, 그렇다면 어느 수조들인가(같은 수조의 알림이 여럿이어도 한 번).
+  const onlyOfflineAlerts = alerts.length > 0 && alerts.every(a => isOfflineAlert(a.parameter))
+  const offlineTankNames = Array.from(new Set(alerts.filter(a => isOfflineAlert(a.parameter)).map(a => a.tank_name).filter(Boolean)))
 
   if (loading) {
     return (
@@ -216,8 +261,26 @@ export function DashboardView() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Alert Banner */}
-      {alerts.length > 0 && (
+      {/* Alert Banner — 끊김 알림만 있으면 빨간 "즉시 대응" 배너가 아니라 중립 배너다. 장비가 꺼진 것은
+          수질이 나빠진 것이 아니다. 수질 알림이 하나라도 섞여 있으면 예전 그대로 빨간 배너. */}
+      {alerts.length > 0 && onlyOfflineAlerts && (
+        <div className="bg-muted border border-border rounded-xl p-4 flex items-start gap-3" role="status">
+          <WifiOff className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-foreground">{t.freshness.bannerTitle.replace("{{n}}", String(offlineTankNames.length))}</p>
+            <p className="text-xs text-muted-foreground mt-0.5 break-words">
+              {offlineTankNames.join(", ")} — {t.freshness.bannerHint}
+            </p>
+          </div>
+          {/* [전체 보기](/water-quality) 대신 기기가 있는 곳으로 — 실계정의 수질 화면 알림 이력은 비어 있다. */}
+          <Link href="/farms" className="shrink-0">
+            <Button size="sm" variant="outline" className="border-border text-foreground hover:bg-accent text-xs h-8 min-h-[44px]">
+              {t.freshness.bannerCta}
+            </Button>
+          </Link>
+        </div>
+      )}
+      {alerts.length > 0 && !onlyOfflineAlerts && (
         <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 flex items-start gap-3" role="alert" aria-label={`${t.a11y.unresolvedAlerts} ${alerts.length}${t.a11y.unitCase}`}>
           <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="flex-1">
@@ -251,6 +314,11 @@ export function DashboardView() {
             </Button>
           </Link>
         </div>
+      )}
+
+      {/* 기기가 하나도 없는 계정 — 연결 안내. 닫으면 이 브라우저에서 다시 뜨지 않는다. */}
+      {hasNoDevices(signals, tanks.length) && (
+        <ConnectDeviceCard mode="shrimp" href="/farms?pair=1" labels={t.pairGuide} />
       )}
 
       {/* Quick Actions */}
@@ -287,7 +355,7 @@ export function DashboardView() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <StatCard icon={<Building2 className="w-5 h-5 text-ocean-500" />} label={t.dashboard.activeFarms} value={farms.length} sub={`${t.common.total} ${tanks.length}`} color="text-ocean-500" iconBg="bg-ocean-500/20" />
         <StatCard icon={<Layers className="w-5 h-5 text-teal-500" />} label={t.dashboard.activeTanks} value={statusCounts.active} sub={`${t.dashboard.warning} ${statusCounts.warning} / ${t.dashboard.danger} ${statusCounts.danger}`} color="text-teal-500" iconBg="bg-teal-500/20" />
-        <StatCard icon={<AlertTriangle className="w-5 h-5 text-amber-500" />} label={t.dashboard.alertsToday} value={alerts.length} sub={t.dashboard.alertsNone} color="text-amber-500" iconBg="bg-amber-500/20" />
+        <StatCard icon={<AlertTriangle className="w-5 h-5 text-amber-500" />} label={t.dashboard.alertsToday} value={alerts.length} sub={onlyOfflineAlerts ? t.freshness.offline : t.dashboard.alertsNone} color="text-amber-500" iconBg="bg-amber-500/20" />
         <StatCard icon={<FlaskConical className="w-5 h-5 text-purple-400" />} label={t.dashboard.positiveTests} value={diagnoses[0]?.test_type || "—"} sub={diagnoses[0] ? `${diagnoses[0].tank_name} · ${diagnoses[0].result}` : t.dashboard.noJournal} color="text-purple-400" iconBg="bg-purple-500/20" />
       </div>
 
@@ -333,24 +401,39 @@ export function DashboardView() {
                 <div className="h-[220px] flex flex-col items-center justify-center gap-2 text-muted-foreground text-sm" role="status" aria-label={t.waterQuality.noData}>
                   <Droplets className="w-8 h-8 text-muted-foreground/30" aria-hidden="true" />
                   {t.dashboard.noFarmsMsg}
+                  {/* 최근 24시간에 값이 없는 이유 — 측정 전인지, 끊겼는지, 마지막 기록이 언제인지. */}
+                  <FreshnessBadge freshness={selectedFreshness} />
                 </div>
               )}
 
               {latestWq && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+                <div className="mt-4">
+                  {/* 이 값이 언제 값인가 — 측정 시각 없이 초록으로 남으면 몇 시간 전 값을 지금 값으로 읽는다. */}
+                  <div className="flex justify-end mb-2 min-h-[20px]">
+                    <FreshnessBadge freshness={selectedFreshness} />
+                  </div>
+                  <div className={`grid grid-cols-1 sm:grid-cols-3 gap-3 ${stale ? "opacity-70" : ""}`}>
                   {[
                     { label: t.waterQuality.temperature, value: latestWq.temperature.toFixed(1), unit: "°C", icon: <ThermometerSun className="w-4 h-4" />, ok: latestWq.temperature >= 25 && latestWq.temperature <= 32 },
                     { label: t.waterQuality.do_,         value: latestWq.do_level.toFixed(1),    unit: "mg/L", icon: <Wind className="w-4 h-4" />,           ok: latestWq.do_level >= 5 },
                     { label: t.waterQuality.ph,          value: latestWq.ph.toFixed(2),          unit: "",     icon: <Droplets className="w-4 h-4" />,         ok: latestWq.ph >= 7.5 && latestWq.ph <= 8.5 },
-                  ].map(item => (
-                    <div key={item.label} className={`flex items-center gap-2 p-3 rounded-xl border ${item.ok ? "bg-emerald-500/5 border-emerald-500/20" : "bg-red-500/5 border-red-500/20"}`}>
-                      <span className={item.ok ? "text-emerald-500" : "text-red-500"}>{item.icon}</span>
+                  ].map(item => {
+                    // 수신이 끊긴 값은 초록(정상)으로 그리지 않는다 — 회색. 범위를 벗어났던 값은 빨강을 남긴다
+                    // (끊기기 직전의 위험 신호를 지우면 안 된다).
+                    const tone = !item.ok ? "bad" : stale ? "stale" : "ok"
+                    const box = tone === "bad" ? "bg-red-500/5 border-red-500/20" : tone === "stale" ? "bg-muted/50 border-border" : "bg-emerald-500/5 border-emerald-500/20"
+                    const text = tone === "bad" ? "text-red-500" : tone === "stale" ? "text-muted-foreground" : "text-emerald-500"
+                    return (
+                    <div key={item.label} className={`flex items-center gap-2 p-3 rounded-xl border ${box}`}>
+                      <span className={text}>{item.icon}</span>
                       <div>
                         <p className="text-xs text-muted-foreground">{item.label}</p>
-                        <p className={`text-sm font-bold ${item.ok ? "text-emerald-500" : "text-red-500"}`}>{item.value}{item.unit}</p>
+                        <p className={`text-sm font-bold ${text}`}>{item.value}{item.unit}</p>
                       </div>
                     </div>
-                  ))}
+                    )
+                  })}
+                  </div>
                 </div>
               )}
             </CardContent>
@@ -370,11 +453,16 @@ export function DashboardView() {
               {tanks.length === 0 ? (
                 <p className="text-xs text-muted-foreground text-center py-4">{t.dashboard.noFarmsTitle}</p>
               ) : tanks.slice(0, 6).map(tank => {
-                const meta = TANK_STATUS_META[tank.status] || TANK_STATUS_META.inactive
+                // 측정 전·수신 끊김은 "정상"이 아니다 — 중립색, 깜빡이지 않는다.
+                const shown = shownStatus.get(tank.id)
+                const neutral = shown === "pending" || shown === "offline"
+                const meta = neutral
+                  ? { ...TANK_STATUS_META.inactive, label: shown === "pending" ? t.freshness.pending : t.freshness.offline }
+                  : TANK_STATUS_META[tank.status] || TANK_STATUS_META.inactive
                 return (
                   <div key={tank.id} className={`flex items-center justify-between p-3 rounded-xl border ${meta.bg}`}>
                     <div className="flex items-center gap-2">
-                      <span className={`w-2 h-2 rounded-full ${meta.dot} ${tank.status !== "active" ? "animate-pulse" : ""}`} />
+                      <span className={`w-2 h-2 rounded-full ${meta.dot} ${tank.status !== "active" && !neutral ? "animate-pulse" : ""}`} />
                       <div>
                         <p className="text-sm font-medium text-foreground">{tank.name}</p>
                         <p className="text-xs text-muted-foreground">{tank.cycle_day}</p>
@@ -404,12 +492,16 @@ export function DashboardView() {
                 <p className="text-xs text-muted-foreground text-center py-4">{t.dashboard.noAlerts}</p>
               ) : alerts.slice(0, 3).map(alert => (
                 <div key={alert.id} className={`flex items-start gap-2.5 p-3 rounded-xl border ${
-                  alert.type === "danger" ? "bg-red-500/5 border-red-500/20" : "bg-amber-500/5 border-amber-500/20"
+                  // 수신 끊김은 수질 경보가 아니다 — 회색으로 구별한다.
+                  isOfflineAlert(alert.parameter) ? "bg-muted/50 border-border"
+                    : alert.type === "danger" ? "bg-red-500/5 border-red-500/20" : "bg-amber-500/5 border-amber-500/20"
                 }`}>
-                  {ALERT_ICONS[alert.type]}
+                  {isOfflineAlert(alert.parameter)
+                    ? <WifiOff className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                    : ALERT_ICONS[alert.type]}
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground font-medium truncate">{alert.tank_name}</p>
-                    <p className="text-xs text-muted-foreground truncate">{alert.message}</p>
+                    <p className="text-xs text-muted-foreground truncate">{alertText(alert)}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{formatDateTime(alert.created_at)}</p>
                   </div>
                 </div>

@@ -5,8 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { useAuth } from "@/lib/auth-context"
 import { useT } from "@/lib/i18n-context"
+import { authErrorText } from "@/lib/auth-errors"
 import { Eye, EyeOff, AlertCircle, ShieldCheck, CheckCircle2 } from "lucide-react"
 import { SocialLogin } from "@/components/auth/social-login"
+import { LanguageSwitcher } from "@/components/ui/language-switcher"
 import { OPS_CSS } from "@/components/landing/ops-theme"
 import { useBrand } from "@/lib/brand-context"
 
@@ -45,7 +47,8 @@ function LoginPageInner() {
     const result = await login(email, password)
     setLoading(false)
     if (result.success) router.replace(brand.home)
-    else setError(result.error || t.auth.loginFailed)
+    // 문구는 코드로 고른다(lib/auth-errors.ts) — auth-context 의 error 는 한국어 고정이다.
+    else setError(authErrorText(t, result.code, t.auth.loginFailed))
   }
 
   const fillTestAccount = (type: "admin" | "operator" | "monitor") => {
@@ -80,6 +83,10 @@ function LoginPageInner() {
         {/* Right — form */}
         <main className="s365-auth-main">
           <div className="s365-auth-card">
+            {/* 언어 — 로그인 전에는 사이드바가 없으므로 여기가 유일한 자리다. */}
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+              <LanguageSwitcher variant="compact" className="border-[color:var(--s-border)] bg-[var(--s-panel)] text-[color:var(--s-ink)]" />
+            </div>
             <div className="s365-authbox">
               <div className="top">
                 <span className="s365-mark"><DropMark size={13} /></span>

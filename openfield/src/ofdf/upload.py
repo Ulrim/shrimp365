@@ -169,6 +169,8 @@ def actions_from(decision) -> list[dict[str, Any]]:
             "command": action.command,
             "layer": int(action.layer),
             "reason": action.reason,
+            # 어느 위험 때문에 나온 조치인가. L0·L1 조치는 위험유형이 없어 null 이다.
+            "risk_type": getattr(action, "risk_type", "") or None,
             "executed": rejected is None and not advisory,
             "rejected_by": rejected,
             "advisory": advisory,
@@ -213,6 +215,10 @@ def build_judgements(
         return []
     env = environment_from(environment)
     actions = actions_from(decision)
+    # 그 주기의 운영 모드("자동" · "권고(농가 승인 필요)" · …). 월간 리포트의 권고모드
+    # 비율이 이 값으로 센다. 구버전 서버는 모르는 키를 버린다.
+    mode = getattr(decision, "mode", None) if decision is not None else None
+    mode = mode if isinstance(mode, str) and mode else None
     out: list[dict[str, Any]] = []
     for horizon in sorted(by_horizon):
         if int(horizon) not in HORIZONS:
@@ -235,6 +241,7 @@ def build_judgements(
                 "evidence": _evidence(evidence.get(risk, [])),
                 "actions": actions,
                 "environment": env,
+                "mode": mode,
             })
     return out
 

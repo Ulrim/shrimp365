@@ -16,6 +16,7 @@ import { getAllTanks } from "@/lib/db"
 import { isTestAccount } from "@/lib/mock-data"
 import { loadJournalDefaults, saveJournalDefaults, submitJournal, type JournalFormValues } from "@/lib/record-actions"
 import { AGRI_NUTRIENT_TYPES, AGRI_INPUT_TYPES } from "@/components/agri/agri-journal-constants"
+import { agriJournalOptionLabel } from "@/lib/record-option-labels"
 import { StepWizard, type WizardStep } from "@/components/wizard/step-wizard"
 import { AgriEmptyState } from "@/components/agri/agri-empty-state"
 import { AgriSpinner, AgriLoadError } from "@/components/agri/agri-load-state"
@@ -122,6 +123,8 @@ export function AgriJournalRecordView() {
 
   // 설비 점검 순서는 양액이 도는 순서(펌프 → 필터·UV → 칠러)를 따라간다 — 현장
   // 점검 동선과 같다. 선택지 배열은 StepWizard 가 string[] 을 받으므로 복사해 넘긴다.
+  // 선택지는 저장값(한국어 문자열) 그대로 두고 보이는 글자만 사전으로 바꾼다.
+  const optionLabel = (v: string) => agriJournalOptionLabel(v, r)
   const steps: WizardStep[] = [
     {
       title: r.jStepBedDate,
@@ -133,7 +136,7 @@ export function AgriJournalRecordView() {
     {
       title: r.jStepNutrient,
       fields: [
-        { key: "feed_type", label: r.nutrientType, type: "select", options: [...AGRI_NUTRIENT_TYPES] },
+        { key: "feed_type", label: r.nutrientType, type: "select", options: [...AGRI_NUTRIENT_TYPES], optionLabel },
         { key: "feeding_amount", label: r.nutrientRefill, type: "number", placeholder: r.nutrientRefillPlaceholder, unit: r.nutrientRefillUnit, optional: true, hint: r.nutrientRefillHint },
         { key: "feeding_times", label: r.refillTimes, type: "number", placeholder: r.refillTimesPlaceholder, unit: r.refillTimesUnit, optional: true },
         { key: "water_exchange_rate", label: r.exchangeRate, type: "number", placeholder: r.exchangeRatePlaceholder, unit: "%", optional: true, hint: r.exchangeRateHint },
@@ -145,7 +148,7 @@ export function AgriJournalRecordView() {
         { key: "disinfection", label: r.pestControl, type: "switch" },
         { key: "disinfection_type", label: r.pestAgent, type: "text", placeholder: r.pestAgentPlaceholder, optional: true, dependsOn: { key: "disinfection", value: true } },
         { key: "microbial_input", label: r.inputApplied, type: "switch" },
-        { key: "microbial_type", label: r.inputType, type: "select", options: [...AGRI_INPUT_TYPES], dependsOn: { key: "microbial_input", value: true }, optional: true },
+        { key: "microbial_type", label: r.inputType, type: "select", options: [...AGRI_INPUT_TYPES], optionLabel, dependsOn: { key: "microbial_input", value: true }, optional: true },
         { key: "microbial_amount", label: r.inputAmount, type: "number", placeholder: r.inputAmountPlaceholder, unit: r.inputAmountUnit, dependsOn: { key: "microbial_input", value: true }, optional: true, hint: r.inputAmountHint },
       ],
     },

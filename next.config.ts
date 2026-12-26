@@ -47,7 +47,12 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-XSS-Protection", value: "1; mode=block" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // 위치(geolocation)는 **자기 출처에만** 연다 — 기기 연결 때 휴대폰 위치를 장비 위치로 기록하는 것
+  // (components/sensors/pair-device-dialog.tsx · device-location-button.tsx)과 농장 좌표의
+  // "현재 위치로"(components/farms/coordinate-field.tsx)가 여기에 기댄다. `()` 로 막아 두면
+  // 브라우저가 권한을 묻지도 않고 거부해 두 기능이 조용히 실패한다. iframe·제3자 출처는 여전히
+  // 못 쓴다(self 만). 카메라·마이크는 브라우저에서 쓰는 코드가 없어 계속 막는다.
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
   {
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",

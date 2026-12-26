@@ -1269,7 +1269,7 @@ _replies.append((200, {"commands": [{"id": "d1", "circuit": "AIR-01", "action": 
 _RP.once()
 check("웹에서 산소공급기를 꺼도 산소가 낮으면 장비가 다시 켠다", _W.desired("AIR-01", _now["t"]), True)
 
-print("\n⑭ 에디션 — 기본(Shrimp365) 화면은 그대로, AMP AquaPilot 은 페이지만 갈아 끼운다")
+print("\n⑳ 에디션 — 기본(Shrimp365) 화면은 그대로, AMP AquaPilot 은 페이지만 갈아 끼운다")
 import ast as _ast                     # noqa: E402
 import configparser as _cp             # noqa: E402
 import re as _re                       # noqa: E402
@@ -1298,6 +1298,18 @@ check("[brand] 키는 앞뒤 공백을 걷고, 비어 있으면 빈 값(화면�
       (_brand("[brand]\nedition = amp\nsupport_phone =  1588-0000 \n")["support_phone"],
        _brand("[brand]\nedition = amp\n")["app_name"]), ("1588-0000", ""))
 check("값에 % 가 있어도 설정 읽기가 죽지 않는다", _brand("[brand]\nedition = amp\napp_name = 100%\n")["app_name"], "100%")
+# 납품 전 점검 — AMP판인데 셋이 모두 비면 [기기 연결] 에 접속할 곳이 없고 문의처도 없다.
+# 화면은 빈 줄을 숨길 뿐이라 수집기가 시작 로그(--once --dry-run 에도 뜬다)에 경고를 남긴다.
+check("AMP판인데 고객센터·앱 이름·포털 주소가 모두 비면 경고 대상(공백만 있어도 빈 것, 하나라도 있으면 아님, 기본판은 아님)",
+      (webui_amp.brand_unfilled(_brand("[brand]\nedition = amp\n")),
+       webui_amp.brand_unfilled(_brand("[brand]\nedition = amp\nsupport_phone =   \napp_name =\n")),
+       webui_amp.brand_unfilled(_brand("[brand]\nedition = amp\npair_url = www.example.com\n")),
+       webui_amp.brand_unfilled(_brand("[brand]\nsupport_phone =\n")), webui_amp.brand_unfilled({})),
+      (True, True, False, False, False))
+check("수집기가 시작할 때 그 판정으로 경고를 남긴다",
+      "webui_amp.brand_unfilled(brand)" in (_SRC / "shrimp365_sensor.py").read_text(encoding="utf-8"), True)
+check("기본판도 [brand] support_phone 을 읽는다(에디션과 무관하게 같은 키)",
+      _brand("[brand]\nsupport_phone = 1588-0000\n")["support_phone"], "1588-0000")
 check("문자 LCD 첫 줄 — 기본은 예전 그대로, AMP판은 제품명",
       (display.compose({}, 16, 2, 0), display.compose({}, 16, 2, 0, brand=webui_amp.PRODUCT_NAME)[0].strip()),
       (["Shrimp365".center(16), "No sensor data"], webui_amp.PRODUCT_NAME))
@@ -1378,6 +1390,191 @@ check("양식장 고정 — 모드·양액·무선 센서·전력 켜고 끄기 
 check("막힌 콜백은 한 번도 불리지 않았다", [c for c in _called if c != "pair"], [])
 _srv.shutdown()
 _srv.server_close()
+
+
+print("\n㉑ 화면 문구·글꼴 — 조용히 덮이거나 버려지는 선언이 없는가")
+# 둘 다 **오류 없이 틀리는** 자리라 사람 눈으로는 늦게 잡힌다.
+#   · 자바스크립트 객체는 같은 키를 두 번 적어도 오류가 아니다 — 뒤엣것이 이긴다.
+#     pw_title·pw_none·pw_pick 이 I18N 에 두 번 있어, ⚡ 차단기 패널 제목이 「전력 수기
+#     입력」으로 뜨고 값이 없을 때 「웹 설정에서 전력 계측기를 먼저 등록하세요」 라는
+#     틀린 안내가 나갔다(1.11.1 까지). MRV 쪽 문구는 그 뒤 mpw_* 로 떼었다.
+#   · CSS `font:800 25px/1 inherit` 는 **무효 선언**이다(단축 속성의 글꼴 자리에는
+#     inherit 를 쓸 수 없다). 브라우저는 그 줄을 통째로 버리고, 버튼은 기본 13px 로 뜬다.
+
+
+def js_dup_keys(src: str, name: str):
+    """`var <name> = { … };` 객체 리터럴을 읽어 **같은 객체 안에서 두 번 적힌 키**를 돌려준다.
+
+    줄 모양에 기대지 않고 글자를 따라간다 — 문자열(따옴표·역따옴표, \\ 이스케이프)과
+    주석(// · /* */)을 건너뛰고, 중괄호마다 그 객체의 키 집합을 따로 든다. 그래서 한 줄에
+    키가 여럿이어도, 안쪽 객체({ko:…,ko:…})의 중복도 잡는다. 돌려주는 것은 "바깥키.안쪽키"
+    꼴의 경로 목록이고, 객체를 찾지 못하면 None 이다(검사가 조용히 통과하면 안 된다).
+    """
+    m = re.search(r"\bvar\s+" + re.escape(name) + r"\s*=\s*\{", src)
+    if not m:
+        return None
+    i, n = m.end() - 1, len(src)
+    dups: list[str] = []
+    stack: list[dict] = []       # 열린 괄호마다 {"obj": 객체인가, "keys": 본 키, "name": 이 객체를 값으로 가진 키}
+    want_key = False             # 지금 자리가 키가 올 자리인가(객체의 `{` 나 `,` 바로 뒤)
+    last_key = ""
+    while i < n:
+        ch = src[i]
+        if ch in " \t\r\n":
+            i += 1
+            continue
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            i = n if j < 0 else j + 1
+            continue
+        if src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        token = None
+        if ch in "\"'`":
+            j = i + 1
+            while j < n and src[j] != ch:
+                j += 2 if src[j] == "\\" else 1
+            token, i = src[i + 1:j], j + 1
+        elif ch.isalpha() or ch in "_$":
+            j = i + 1
+            while j < n and (src[j].isalnum() or src[j] in "_$"):
+                j += 1
+            token, i = src[i:j], j
+        if token is not None:
+            if want_key and stack and stack[-1]["obj"]:
+                k = i
+                while k < n and src[k] in " \t\r\n":
+                    k += 1
+                if k < n and src[k] == ":":
+                    frame = stack[-1]
+                    if token in frame["keys"]:
+                        path = [f["name"] for f in stack if f["name"]] + [token]
+                        dups.append(".".join(path))
+                    frame["keys"].add(token)
+                    last_key = token
+                    i = k + 1
+            want_key = False
+            continue
+        if ch == "{":
+            stack.append({"obj": True, "keys": set(), "name": last_key if stack else ""})
+            last_key, want_key = "", True
+        elif ch in "[(":
+            stack.append({"obj": False, "keys": set(), "name": ""})
+            want_key = False
+        elif ch in "}])":
+            stack.pop()
+            want_key = False
+            if not stack:
+                return dups
+        elif ch == ",":
+            want_key = bool(stack) and stack[-1]["obj"]
+        else:
+            want_key = False
+        i += 1
+    return None                  # 닫는 괄호를 못 찾았다 — 읽지 못한 것이다
+
+
+check("중복 키 탐지가 실제로 잡는다(바깥·안쪽·한 줄에 여럿, 문자열·주석 속 글자는 무시)",
+      (js_dup_keys('var T = {a:{ko:"x, a:1"}, b:{ko:"1",en:"2"}, /* a: */ a:{ko:"y"}, // b:\n c:{ko:"1",ko:"2"}, d:[{a:1}], "b":1};', "T"),
+       js_dup_keys('var T = {a:{ko:"1"},\n  b:{ko:"2"}\n};', "T"), js_dup_keys("var X = 1;", "T")),
+      (["a", "c.ko", "b"], [], None))
+check("webui.py 의 I18N 에 같은 키가 두 번 없다(뒤엣것이 앞엣것을 조용히 덮는다)",
+      js_dup_keys(webui.PAGE, "I18N"), [])
+check("webui.py 의 I18N_AGRI 에 같은 키가 두 번 없다", js_dup_keys(webui.PAGE, "I18N_AGRI"), [])
+check("webui_amp.py 의 I18N 에 같은 키가 두 번 없다", js_dup_keys(webui_amp.PAGE, "I18N"), [])
+# 차단기 패널(⚡)과 MRV 수기 입력은 **다른 화면**이다. 문구 이름을 나눠 둔 것이 다시 합쳐지면
+# 위 검사가 잡지만, 한쪽이 다른 쪽 이름을 불러 쓰는 것은 잡지 못하므로 자리도 함께 본다.
+check("차단기 패널은 pw_title·pw_none, MRV 수기 입력은 mpw_title·mpw_none·mpw_pick 을 쓴다",
+      ("'<div class=\"overlay\"><h1>' + t(\"pw_title\")" in webui.PAGE,
+       't("pw_check") : t("mpw_title")' in webui.PAGE,
+       't("wifi_loading") : t("mpw_none")' in webui.PAGE,
+       "'<div class=\"pnote\">' + t(\"mpw_pick\")" in webui.PAGE),
+      (True, True, True, True))
+check("나눈 문구가 4언어로 있다",
+      [k for k in ("pw_title", "pw_none", "pw_pick", "mpw_title", "mpw_none", "mpw_pick")
+       if sorted(_i18n_langs(k)) != ["en", "id", "ko", "vi"]], [])
+
+# `font:inherit` 한 단어는 유효하다(전역 키워드). 다른 값과 **섞어 쓴** 것만 무효다.
+_BAD_FONT = re.compile(r"\bfont\s*:\s*(?!inherit\s*(?:!important\s*)?[;}\"'])[^;{}\"']*\binherit\b[^;{}\"']*")
+check("무효 선언 탐지가 실제로 잡는다(font:inherit 단독과 font-family:inherit 는 통과)",
+      [m.group(0) for m in _BAD_FONT.finditer(
+          ".a{font:800 25px/1 inherit;color:red}.b{font:inherit}.c{font-family:inherit;font-size:13px}"
+          ".d{font : 700 14px/1.25 inherit}.e{font:inherit !important}")],
+      ["font:800 25px/1 inherit", "font : 700 14px/1.25 inherit"])
+_FONT_SRC = {"webui.py": webui.PAGE, "webui_amp.py": webui_amp.PAGE}
+_preview = _SRC / "make-preview.py"
+if _preview.exists():   # 개발 PC 에만 있다(장비 꾸러미에는 없음)
+    _FONT_SRC["make-preview.py"] = _preview.read_text(encoding="utf-8")
+check("font 단축 속성에 inherit 를 섞어 쓴 무효 선언이 없다(통째로 버려져 글자가 기본 13px 로 뜬다)",
+      [f"{name}: {m.group(0)}" for name, text in _FONT_SRC.items() for m in _BAD_FONT.finditer(text)], [])
+
+
+
+print("\n㉒ 기기 정보·연결 안내 — 전화 지원 때 기기를 특정할 수 있는가, 안내가 실제 메뉴 이름인가")
+# 기본판에는 일련번호를 볼 화면이 없었다(1.11.1 까지) — 전화로 "어느 기기냐" 를 물을 수 없었다.
+# [연결 정보] 창과 [설정] → [기기 정보] 가 같은 기기 표를 그린다. 미연결 장비에서도 보여야 한다.
+check("State 에 고객센터 칸이 있고 기본값은 빈 값(빈 값이면 화면이 그 줄을 숨긴다)",
+      webui.State().snapshot().get("support_phone"), "")
+check("기기 표 문구가 4언어로 있다",
+      [k for k in ("dev_title", "dev_serial", "dev_net", "dev_no_wifi", "dev_support", "menu_info", "menu_info_sub")
+       if sorted(_i18n_langs(k)) != ["en", "id", "ko", "vi"]], [])
+check("기기 표를 연결된 창·미연결 창 **둘 다** 그린다(일련번호·버전은 연결 여부와 무관)",
+      (_PAGE.count("      infoDevice(d) +"), 't(d.linked ? "acct_title" : "dev_title")' in _PAGE,
+       'fn:"openDeviceInfo()"' in _PAGE), (2, True, True))
+check("고객센터 줄은 값이 있을 때만(가짜 번호를 띄우지 않는다)",
+      'if (d.support_phone) rows.push([t("dev_support"), esc(d.support_phone)' in _PAGE, True)
+
+
+def _amp_text(key: str, lang: str) -> str:
+    """AMP판 I18N 의 그 키·그 언어 문구(없으면 빈 값). 줄바꿈 없는 공백(\\u00A0)은 보통 공백으로 읽는다
+    — 화면에서 메뉴 이름이 줄 끝에서 쪼개지지 않게 넣은 것이고, 이름 자체는 같다."""
+    m = re.search(r"^  " + re.escape(key) + r":\{.*?\b" + lang + r':"((?:[^"\\]|\\.)*)"', webui_amp.PAGE, re.MULTILINE)
+    return re.sub(r"\\u00a0", " ", m.group(1), flags=re.IGNORECASE) if m else ""
+
+
+# AMP [기기 연결] 2·3단계는 웹의 실제 메뉴 이름을 적는다. 시안 문구("양식장 › 수조 선택",
+# "기기 추가 › 코드로 연결")가 그대로 나가, 화면이 시키는 메뉴가 웹에 없던 적이 있다(1.11.1 까지).
+# 웹 쪽 이름(lib/i18n)이 바뀌면 여기서 걸린다 — 저장소가 통째로 있는 개발 PC 에서만 본다.
+#
+# 웹의 연결 기능 이름은 「기기 연결」 하나다(1.11.3). 수조 카드의 구역 이름(farmsX.deviceSection)과
+# 누르는 버튼(pairDevice.trigger)이 같은 말이어야 하고, 장비 화면은 그 말을 그대로 적는다.
+# 기본판도 같이 본다 — 기본판 3단계는 웹에 없는 이름("센서 기기")을 적고 있었다(1.11.2 까지).
+def _base_step3(lang: str) -> list:
+    """기본판 I18N·I18N_AGRI 의 pair_step3 — 그 언어 문구들(새우·스마트팜 두 줄). 강조 태그는 뗀다."""
+    return [re.sub(r"</?b>", "", m) for m in re.findall(
+        r"^  pair_step3:\{.*?\b" + lang + r':"((?:[^"\\]|\\.)*)"', webui.PAGE, re.MULTILINE)]
+
+
+_WEB_I18N = _SRC.parent / "lib" / "i18n"
+if not (_WEB_I18N / "ko.ts").exists():
+    print("  건너뜀  lib/i18n 이 없는 설치본입니다(장비에서는 정상)")
+else:
+    _off = []
+    for _lang in ("ko", "en", "vi", "id"):
+        _ts = (_WEB_I18N / f"{_lang}.ts").read_text(encoding="utf-8")
+        _nav = re.search(r'^  nav: \{.*?^    farms: "([^"]+)"', _ts, re.MULTILINE | re.DOTALL)
+        _sec = re.search(r'^    deviceSection: "([^"]+)"', _ts, re.MULTILINE)
+        _trg = re.search(r'^  pairDevice: \{.*?^    trigger: "([^"]+)"', _ts, re.MULTILINE | re.DOTALL)
+        if not (_nav and _sec and _trg):
+            _off.append(f"{_lang}: lib/i18n/{_lang}.ts 에서 nav.farms·farmsX.deviceSection·pairDevice.trigger 를 찾지 못함")
+            continue
+        if _nav.group(1) not in _amp_text("pair_s2", _lang):
+            _off.append(f"{_lang}: pair_s2 에 웹 메뉴 이름 「{_nav.group(1)}」 가 없음")
+        for _name in (_sec.group(1), _trg.group(1)):
+            if _name not in _amp_text("pair_s3", _lang):
+                _off.append(f"{_lang}: pair_s3 에 웹 이름 「{_name}」 가 없음")
+        if _sec.group(1) != _trg.group(1):
+            _off.append(f"{_lang}: 웹의 구역 이름 「{_sec.group(1)}」 과 버튼 이름 「{_trg.group(1)}」 이 다름 — 이름은 하나여야 한다")
+        _steps = _base_step3(_lang)
+        if len(_steps) != 2:
+            _off.append(f"{_lang}: 기본판 pair_step3 를 두 줄(새우·스마트팜) 찾지 못함 — {len(_steps)}줄")
+        for _step in _steps:
+            if _trg.group(1) not in _step:
+                _off.append(f"{_lang}: 기본판 pair_step3 「{_step}」 에 웹 버튼 이름 「{_trg.group(1)}」 가 없음")
+    check("[기기 연결] 안내가 웹의 실제 메뉴 이름을 적는다(AMP 2·3단계 + 기본판 3단계, 4언어)", _off, [])
+
 
 print()
 if fails:

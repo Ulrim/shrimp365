@@ -35,6 +35,7 @@ export const AGRI_ROUTES = [
   "/record/orders",
   "/integration",
   "/support",
+  "/ai-advisor",
 ] as const
 
 const AGRI_ROUTE_SET: ReadonlySet<string> = new Set(AGRI_ROUTES)

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
-import { useAgriT } from "@/lib/i18n-context"
+import { useAgriT, useT } from "@/lib/i18n-context"
 import { getFarms, getAllTanks, getAlerts } from "@/lib/db"
 import { isTestAccount } from "@/lib/mock-data"
 import { useAutoRefresh } from "@/lib/use-auto-refresh"
@@ -18,7 +18,11 @@ import { AdSlot } from "@/components/ads/ad-slot"
 import { AgriEmptyState } from "@/components/agri/agri-empty-state"
 import { AgriSpinner, AgriLoadError } from "@/components/agri/agri-load-state"
 import { AgriForecastHomeCard } from "@/components/agri/forecast/agri-forecast-home-card"
-import { Building2, ClipboardList, BarChart3, AlertTriangle, CheckCircle2, Activity } from "lucide-react"
+import { Building2, ClipboardList, BarChart3, AlertTriangle, CheckCircle2, Activity, CircleDashed, WifiOff } from "lucide-react"
+import { useNow } from "@/lib/use-now"
+import { tankDisplayStatus } from "@/lib/device-offline"
+import { loadTankSignals, signalFreshness, hasNoDevices, NO_SIGNALS, type TankSignals } from "@/lib/tank-signals"
+import { ConnectDeviceCard } from "@/components/sensors/connect-device-card"
 import type { Tank, Alert } from "@/types"
 
 const isAgri = (x: { farm_type?: string }) => x.farm_type === "agriculture"
@@ -29,9 +33,11 @@ interface HomeData {
   agriFarmCount: number
   tanks: Tank[]
   alerts: Alert[]
+  /** 베드별 수신 신호(기기·마지막 기록 시각) — "측정 전"·"수신 끊김"과 기기 연결 안내에 쓴다. */
+  signals: TankSignals
 }
 
-const EMPTY: HomeData = { hasAnyFarm: true, agriFarmCount: 0, tanks: [], alerts: [] }
+const EMPTY: HomeData = { hasAnyFarm: true, agriFarmCount: 0, tanks: [], alerts: [], signals: NO_SIGNALS }
 
 // 테스트 계정은 목데이터가 전부 새우라 농업 화면에서는 빈 상태가 정상이다 —
 // 농업 목데이터를 만들지 않는다. 농업 농장이 없으면 베드·알림 조회도 건너뛴다.
@@ -42,18 +48,24 @@ async function loadHome(mock: boolean): Promise<HomeData> {
   const agriFarmCount = farms.filter(isAgri).length
   if (agriFarmCount === 0) return EMPTY
   const [tanks, alerts] = await Promise.all([getAllTanks(), getAlerts(true)])
+  const beds = tanks.filter(isAgri)
   return {
     hasAnyFarm: true,
     agriFarmCount,
-    tanks: tanks.filter(isAgri),
+    tanks: beds,
     alerts: alerts.filter(a => isAgri(a) && !a.resolved),
+    // 실패해도 던지지 않는다 — 못 읽으면 "모름"이고 화면은 예전처럼 그린다.
+    signals: await loadTankSignals(beds.map(tk => tk.id)),
   }
 }
 
 export function AgriHomeView() {
   const { user } = useAuth()
-  const { common, home } = useAgriT()
+  const { common, home, pairGuide } = useAgriT()
+  const { t } = useT()
   const router = useRouter()
+  // "N분 전"·끊김 판정의 기준 시각. 1분마다 올라가 데이터가 안 와도 화면이 다시 그려진다.
+  const now = useNow()
   const userEmail = user?.email
   const ready = !!user
   const mock = isTestAccount(userEmail)
@@ -95,10 +107,15 @@ export function AgriHomeView() {
   }
 
   const greeting = home.greeting.replace("{{name}}", user?.name?.split(" ")[0] || "")
-  const { tanks, alerts } = data
-  const dangerCount = tanks.filter(tk => tk.status === "danger").length
-  const warningCount = tanks.filter(tk => tk.status === "warning").length
-  const normalCount = tanks.filter(tk => tk.status === "active").length
+  const { tanks, alerts, signals } = data
+  // 베드를 어느 칸에 셀지 — 측정값이 한 번도 없거나 수신이 끊긴 베드는 "정상"에 세지 않는다
+  // (lib/device-offline.ts). 방금 만든 베드가 초록 "정상"으로 뜨던 문제를 막는다.
+  const shown = tanks.map(tk => tankDisplayStatus(tk.status, signalFreshness(signals, tk.id, now).state))
+  const dangerCount = shown.filter(s => s === "danger").length
+  const warningCount = shown.filter(s => s === "warning").length
+  const normalCount = shown.filter(s => s === "normal").length
+  const pendingCount = shown.filter(s => s === "pending").length
+  const offlineCount = shown.filter(s => s === "offline").length
 
   return (
     <div className="flex flex-col items-center min-h-[60vh] py-8 px-4">
@@ -146,6 +163,23 @@ export function AgriHomeView() {
                 <span className="text-[11px] text-muted-foreground">{common.status.normal}</span>
               </div>
             </div>
+            {/* 측정 전·수신 끊김 — 정상도 위험도 아닌 칸. 중립색으로, 있을 때만 한 줄. */}
+            {(pendingCount > 0 || offlineCount > 0) && (
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-3" role="status">
+                {offlineCount > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+                    <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t.freshness.offlineN.replace("{{n}}", String(offlineCount))}
+                  </span>
+                )}
+                {pendingCount > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+                    <CircleDashed className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t.freshness.pendingN.replace("{{n}}", String(pendingCount))}
+                  </span>
+                )}
+              </div>
+            )}
             {alerts.length > 0 && (
               <Link
                 href="/farm365/dashboard"
@@ -163,6 +197,11 @@ export function AgriHomeView() {
 
         {/* 다음 주 예상 수요 — 홈이 다 그려진 뒤 따로 불러온다(느리거나 실패해도 홈은 그대로). */}
         {data.agriFarmCount > 0 && !mock && <AgriForecastHomeCard />}
+
+        {/* 기기가 하나도 없는 계정 — 연결 안내. 닫으면 이 브라우저에서 다시 뜨지 않는다. */}
+        {hasNoDevices(signals, tanks.length) && (
+          <ConnectDeviceCard mode="agriculture" href="/farm365/farms?pair=1" labels={pairGuide} />
+        )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Link

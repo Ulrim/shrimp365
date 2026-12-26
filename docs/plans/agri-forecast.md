@@ -23,7 +23,7 @@
 | 서버 | `lib/agri-forecast-server.ts`(자료 읽기·실행·저장), `lib/agri-forecast-collect.ts`(수집기), `lib/agri-orders.ts`(발주·CSV 검사) |
 | API | `app/api/agri/{products, orders, orders/import, indicators/import, forecast, forecast/run, jobs/collect-external, jobs/run-forecast}` |
 | 화면 | `/farm365/forecast`, `/farm365/record/orders`, `/farm365/home` 의 "다음 주 예상 수요" 카드, 메뉴(사이드바·하단·검색·헤더) |
-| AI 어드바이저 | 컨텍스트에 `[수요 예측]` 블록, 수요 질문의 규칙 기반 답(`lib/agri-forecast/advisor.ts`) |
+| AI 어드바이저 | 컨텍스트에 `[수요 예측]` 블록, 수요 질문의 규칙 기반 답(`lib/agri-forecast/advisor.ts`). 새우 화면 `/ai-advisor` 와 스마트팜 화면 `/farm365/ai-advisor`(mode=agriculture) 둘 다 붙인다 |
 | 검증 | `npm run agri:verify-forecast`(엔진·입력 검사·수집기 해석·어드바이저), `npm run agri:verify-rls`(임시 Postgres 로 권한) |
 
 ### 테이블

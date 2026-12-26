@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input"
 import { AddressSearch } from "@/components/ui/address-search"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Building2, Layers, CheckCircle2, Plus, Trash2, ChevronRight, ChevronLeft, AlertCircle, Waves, Sprout, FlaskConical } from "lucide-react"
+import { Building2, Layers, CheckCircle2, Plus, Trash2, ChevronRight, ChevronLeft, AlertCircle, Waves, Sprout, FlaskConical, Link2 } from "lucide-react"
 import { useT, useAgriT } from "@/lib/i18n-context"
 import { useBrand } from "@/lib/brand-context"
 
@@ -82,8 +82,12 @@ export default function OnboardingPage() {
         addMoreTank: t.onboarding.addMoreTank,
         removeTank: t.onboarding.removeTank,
       }
+  // 등록 완료 화면의 기기 연결 안내 — 유형에 따라 새우 사전/농업 사전에서 읽는다.
+  const pairGuide = agriChosen ? agri.pairGuide : t.pairGuide
   const [checking, setChecking] = useState(true)
   const [saving, setSaving] = useState(false)
+  // 완료 화면의 두 버튼 중 하나를 누른 뒤(모드 저장 + 이동 중) — 두 번 누르지 않게.
+  const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState("")
 
   // Step 1 — farm info
@@ -101,7 +105,7 @@ export default function OnboardingPage() {
 
   // Step 3 — completion
   const [createdFarmName, setCreatedFarmName] = useState("")
-  const [createdTankCount, setCreatedTankCount] = useState(0)
+  const [, setCreatedTankCount] = useState(0)
 
   const STEP_LABELS = [ob.step1Title, ob.step2Title, t.onboarding.step3Title]
 
@@ -245,6 +249,18 @@ export default function OnboardingPage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  // 완료 화면에서 나간다. 수경재배로 등록했으면 계정 기본 모드를 스마트팜으로 저장한 뒤 농업
+  // 화면(/farm365)으로 착지한다(설계서 mode-split.md 2-2). 저장 실패(마이그레이션 전 DB)는
+  // updateUiMode 가 삼키므로 이동은 언제나 된다.
+  //  · pair=true  — 농장 화면의 기기 연결창으로(`?pair=1`: 수조가 하나면 바로, 여럿이면 고르기).
+  //  · pair=false — "나중에 하기": 예전 [시작하기] 와 같은 길(홈).
+  const finish = async (pair: boolean) => {
+    setLeaving(true)
+    if (agriChosen) await updateUiMode("agriculture").catch(() => {})
+    const base = agriChosen ? AGRI_PREFIX : ""
+    router.replace(pair ? `${base}/farms?pair=1` : `${base}/home`)
   }
 
   return (
@@ -707,21 +723,29 @@ export default function OnboardingPage() {
                   <p className="text-muted-foreground text-sm">
                     <span className="text-foreground font-semibold">&ldquo;{createdFarmName}&rdquo;</span>{" "}
                     {ob.step3Subtitle}
-                    {" "}<span className="text-foreground font-semibold">{createdTankCount}</span>
                   </p>
                 </div>
-                <Button
-                  className="w-full bg-ocean-600 hover:bg-ocean-700 text-white font-semibold min-h-[44px] text-base gap-2"
-                  // 수경재배로 등록했으면 계정 기본 모드를 스마트팜으로 저장한 뒤 농업
-                  // 화면(/farm365)으로 착지한다(설계서 mode-split.md 2-2). 저장 실패
-                  // (마이그레이션 전 DB)는 updateUiMode 가 삼키므로 이동은 언제나 된다.
-                  onClick={async () => {
-                    if (agriChosen) await updateUiMode("agriculture").catch(() => {})
-                    router.replace(agriChosen ? `${AGRI_PREFIX}/home` : "/home")
-                  }}
-                >
-                  {t.onboarding.complete} <ChevronRight className="w-5 h-5" aria-hidden="true" />
-                </Button>
+                {/* 기기 연결 안내 — 가입 직후 여기서 한 번에 연결창까지 간다. 예전에는 [시작하기] 하나뿐이라
+                    장비를 손에 든 사람이 연결 메뉴(더보기 → 양식장·수조 → 수조 카드 아래 줄)를 찾지 못했다. */}
+                <div className="space-y-3">
+                  <p className="text-sm text-foreground font-medium">{pairGuide.doneLead}</p>
+                  <Button
+                    className="w-full bg-ocean-600 hover:bg-ocean-700 text-white font-semibold min-h-[52px] h-auto py-3 text-base gap-2 whitespace-normal"
+                    disabled={leaving}
+                    onClick={() => finish(true)}
+                  >
+                    <Link2 className="w-5 h-5 shrink-0" aria-hidden="true" /> {pairGuide.button}
+                  </Button>
+                  <p className="text-xs text-muted-foreground leading-relaxed">{pairGuide.codeHint}</p>
+                  <Button
+                    variant="outline"
+                    className="w-full min-h-[44px] gap-2"
+                    disabled={leaving}
+                    onClick={() => finish(false)}
+                  >
+                    {pairGuide.later} <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           )}

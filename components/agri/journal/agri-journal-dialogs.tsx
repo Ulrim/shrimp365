@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AGRI_NUTRIENT_TYPES, AGRI_INPUT_TYPES } from "@/components/agri/agri-journal-constants"
 import { updateJournalEntry, deleteJournalEntry } from "@/lib/db"
 import { useAgriT, useT } from "@/lib/i18n-context"
+import { agriJournalOptionLabel } from "@/lib/record-option-labels"
 import type { JournalEntry } from "@/types"
 import { journalDateLabel } from "./agri-journal-card"
 
@@ -80,7 +81,8 @@ export function AgriJournalEditDialog({ entry, onClose, onSaved }: EditDialogPro
 }
 
 function EditBody({ entry, onClose, onSaved }: { entry: JournalEntry; onClose: () => void; onSaved: (u: JournalEntry) => void }) {
-  const { journal: j } = useAgriT()
+  // record 사전은 선택지 저장값의 표시 라벨에만 쓴다 — Select 의 value(저장값)는 그대로다.
+  const { journal: j, record: r } = useAgriT()
   const { t, locale } = useT()
   const [form, setForm] = useState<EditForm>(() => formFromEntry(entry))
   const [saving, setSaving] = useState(false)
@@ -132,7 +134,7 @@ function EditBody({ entry, onClose, onSaved }: { entry: JournalEntry; onClose: (
             <Select value={form.feed_type} onValueChange={v => set("feed_type", v)}>
               <SelectTrigger id={id("feed_type")} className={inputCls}><SelectValue /></SelectTrigger>
               <SelectContent className="bg-popover border-border">
-                {AGRI_NUTRIENT_TYPES.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+                {AGRI_NUTRIENT_TYPES.map(o => <SelectItem key={o} value={o}>{agriJournalOptionLabel(o, r)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -177,7 +179,7 @@ function EditBody({ entry, onClose, onSaved }: { entry: JournalEntry; onClose: (
                 <Select value={form.microbial_type} onValueChange={v => set("microbial_type", v)}>
                   <SelectTrigger id={id("microbial_type")} className={inputCls}><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-popover border-border">
-                    {AGRI_INPUT_TYPES.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+                    {AGRI_INPUT_TYPES.map(o => <SelectItem key={o} value={o}>{agriJournalOptionLabel(o, r)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

@@ -72,6 +72,18 @@ def read_brand(cfg) -> dict:
     }
 
 
+def brand_unfilled(brand: dict) -> bool:
+    """AMP판인데 고객센터·앱 이름·포털 주소가 **하나도** 채워지지 않았는가.
+
+    셋이 모두 비면 [기기 연결] 에 접속할 곳을 알리는 줄이 없고 [기기 정보] 에 문의처도
+    없다 — 화면은 빈 줄을 조용히 숨기므로, 수집기가 시작 로그에 경고를 남길 때 이 판정을 쓴다.
+    기본 에디션에서는 늘 False 다(그 화면은 이 값 없이도 안내가 완결된다).
+    """
+    if (brand or {}).get("edition") != "amp":
+        return False
+    return not any(str((brand or {}).get(k) or "").strip() for k in ("support_phone", "app_name", "pair_url"))
+
+
 def _base_i18n() -> str:
     """webui.py 의 I18N 객체 글자를 그대로 꺼낸다(하단줄·권고·센서 진단 문구 재사용)."""
     m = re.search(r"\nvar I18N = (\{.*?\n\});", webui.PAGE, re.S)
@@ -462,7 +474,7 @@ button.strip{width:calc(100% - 24px)}
 /* 기기 연결 */
 .pair{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:center;padding:0 8px}
 .steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
-.steps li{display:grid;grid-template-columns:36px 1fr;gap:12px;align-items:center;font-size:17px}
+.steps li{display:grid;grid-template-columns:36px 1fr;gap:12px;align-items:center;font-size:17px;word-break:keep-all}
 .steps .n{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--brand-soft);color:var(--brand-text)}
 .pnote{display:flex;gap:8px;align-items:flex-start;margin-top:16px!important;font-size:13px;color:var(--text-2)}
 .pcode{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
@@ -751,13 +763,22 @@ var I18N = {
   col_kwh:{ko:"오늘 kWh",en:"Today kWh",vi:"Hôm nay kWh",id:"Hari ini kWh"},
   col_tc:{ko:"단자 ℃",en:"Terminal °C",vi:"Đầu cực °C",id:"Terminal °C"},
   pw_none_amp:{ko:"연결된 계측기 없음",en:"No power meter connected",vi:"Chưa kết nối đồng hồ điện",id:"Tidak ada meter daya terhubung"},
+  // 계측은 켜져 있는데 값이 아직 없을 때. 기본판 pw_none 은 수집기 이름(zigbee_bridge)을
+  // 그대로 말해 고객 화면 문구로는 거칠어, AMP판은 자기 문구를 쓴다.
+  pw_none_wait:{ko:"전력 값이 아직 들어오지 않습니다 — 계측기 전원과 연결을 확인하세요",en:"No power readings yet — check the meter's power and connection",vi:"Chưa có dữ liệu điện — hãy kiểm tra nguồn và kết nối của đồng hồ",id:"Belum ada data daya — periksa daya dan sambungan meter"},
   pw_none_hint:{ko:"전력 계측 차단기·전력계를 달면 여기에 회로별 전력이 나옵니다",en:"Fit metering breakers or power meters to see each circuit here",vi:"Lắp aptomat/đồng hồ đo điện để xem từng mạch tại đây",id:"Pasang pemutus/meter daya untuk melihat tiap sirkuit di sini"},
   rs_title:{ko:"장비를 다시 시작할까요?",en:"Restart the device?",vi:"Khởi động lại thiết bị?",id:"Mulai ulang perangkat?"},
   pair_title:{ko:"기기 연결",en:"Link this device",vi:"Liên kết thiết bị",id:"Hubungkan perangkat"},
   pair_s1_app:{ko:"휴대폰에서 {app} 앱을 열고 로그인",en:"Open the {app} app on your phone and sign in",vi:"Mở ứng dụng {app} trên điện thoại và đăng nhập",id:"Buka aplikasi {app} di ponsel dan masuk"},
   pair_s1_url:{ko:"{url} 에 접속해 로그인",en:"Go to {url} and sign in",vi:"Truy cập {url} và đăng nhập",id:"Buka {url} lalu masuk"},
-  pair_s2:{ko:"양식장 › 수조 선택",en:"Choose farm › tank",vi:"Chọn trại › ao",id:"Pilih tambak › kolam"},
-  pair_s3:{ko:"기기 추가 › 코드로 연결",en:"Add device › Link with code",vi:"Thêm thiết bị › Liên kết bằng mã",id:"Tambah perangkat › Hubungkan dengan kode"},
+  // 2·3단계는 **웹의 실제 메뉴 이름**이다 — lib/i18n/{ko,en,vi,id}.ts 의 nav.farms ·
+  // pairDevice.trigger 와 글자까지 같아야 사용자가 화면에서 찾는다. 웹의 연결 기능 이름은
+  // 「기기 연결」 하나다(1.11.3 — 예전에는 「기기 연동」 을 펼쳐 「코드로 기기 연결」 을 눌렀다).
+  // 웹 쪽 이름이 바뀌면 여기도 함께 고친다(기본판 webui.py 의 pair_step2·3 도 같은 경로).
+  // 한국어의 \u00A0 는 줄바꿈 없는 공백이다 — 메뉴 이름이 줄 끝에서 「기기 / 연결」 로
+  // 쪼개지지 않게 이름째로 다음 줄에 넘긴다(.steps li 의 word-break:keep-all 과 한 쌍).
+  pair_s2:{ko:"메뉴에서 「양식장·수조」 열기",en:"Open “Farms & Tanks” in the menu",vi:"Mở “Trại & Bể” trong menu",id:"Buka “Tambak & Kolam” di menu"},
+  pair_s3:{ko:"수조 카드의 「기기\u00A0연결」 누르기",en:"On the tank card, tap “Connect device”",vi:"Trên thẻ bể, nhấn “Kết nối thiết bị”",id:"Di kartu kolam, ketuk “Hubungkan perangkat”"},
   pair_s4:{ko:"오른쪽 6자리 코드 입력",en:"Enter the 6-digit code shown here",vi:"Nhập mã 6 số bên cạnh",id:"Masukkan kode 6 digit di samping"},
   pair_web:{ko:"웹: {url}",en:"Web: {url}",vi:"Web: {url}",id:"Web: {url}"},
   pair_code:{ko:"연결 코드",en:"Link code",vi:"Mã liên kết",id:"Kode tautan"},
@@ -1449,7 +1470,7 @@ function vLang(){
 function vPower(){
   var p = S.d && S.d.power, body;
   if (!p || !p.circuits || !p.circuits.length){
-    body = '<div class="empty">' + ic("zap", "l dim") + '<b>' + t("pw_none_amp") + '</b><small>' + (p ? t("pw_none") : t("pw_none_hint")) + '</small></div>';
+    body = '<div class="empty">' + ic("zap", "l dim") + '<b>' + t("pw_none_amp") + '</b><small>' + (p ? t("pw_none_wait") : t("pw_none_hint")) + '</small></div>';
   } else {
     var cs = p.circuits.slice().sort(function(a, b){ return (a.type === "main" ? 0 : 1) - (b.type === "main" ? 0 : 1); });
     var n = function(v, dg, cls){ return v === null || v === undefined ? '<td class="dim">\u2014</td>' : '<td' + (cls ? ' class="' + cls + '"' : "") + '>' + fmt(v, dg) + '</td>'; };

@@ -84,6 +84,41 @@ def test_storage_rate_counts_missing_cycles(tmp_path):
     assert got.rate == pytest.approx(0.75)
 
 
+def test_storage_rate_reads_the_real_journal_format(tmp_path):
+    """저널이 **실제로 쓰는 형식**(DecisionRecord, 칸 이름 ``timestamp``)으로 센다.
+
+    위 테스트는 ``{"time": …}`` 을 손으로 적는다. 저널은 ``timestamp`` 로 쓰므로,
+    ``time`` 만 읽던 때에는 실제 저널을 넣으면 전 줄이 버려져 저장률이 0 으로 나왔다.
+    """
+    from ofdf.action.journal import DecisionRecord, Journal
+
+    path = tmp_path / "logs" / "journal.jsonl"
+    journal = Journal(path)
+    base = dt.datetime(2026, 10, 1, 0, 0)
+    kept = [0, 1, 2, 3, 4, 5, 6, 7, 11]       # 12회 중 9회
+    for i in kept:
+        journal.append(DecisionRecord(
+            timestamp=(base + dt.timedelta(minutes=5 * i)).isoformat(),
+            station="시험", model_version="ofdf-weather-test",
+        ))
+
+    got = storage_rate(path, period_seconds=300)
+    assert got.expected == 12
+    assert got.observed == 9
+    assert got.rate == pytest.approx(0.75)
+    assert got.by_variable["읽히지 않은 줄"] == 0.0
+
+
+def test_unreadable_journal_reports_how_many_lines_were_lost(tmp_path):
+    """시각 칸이 없어 한 줄도 못 읽었으면, 못 읽은 줄 수가 남아야 한다(빈 파일과 구분)."""
+    path = tmp_path / "journal.jsonl"
+    path.write_text("\n".join(json.dumps({"when": "2026-10-01T00:00:00"}) for _ in range(3)),
+                    encoding="utf-8")
+    got = storage_rate(path)
+    assert got.rate == 0.0 and got.observed == 0
+    assert got.by_variable["읽히지 않은 줄"] == 3.0
+
+
 def test_broken_lines_are_counted_not_crashed(tmp_path):
     """한 줄이 깨져도 나머지를 읽는다 — JSON Lines 를 쓴 이유다."""
     path = tmp_path / "journal.jsonl"

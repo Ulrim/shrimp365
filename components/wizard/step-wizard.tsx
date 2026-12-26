@@ -19,6 +19,9 @@ export type StepField = {
   optional?: boolean
   unit?: string
   options?: string[]
+  /** 선택지의 **표시 라벨**. 넘기지 않으면 값을 그대로 보여 준다.
+   *  Select 의 value(= DB 저장값)는 바뀌지 않는다 — 글자만 바꾼다(lib/record-option-labels.ts). */
+  optionLabel?: (value: string) => string
   dependsOn?: { key: string; value: unknown }
   hint?: string
 }
@@ -33,12 +36,12 @@ export type WizardStep = {
 export type WizardLabels = {
   /** 수조(베드) 선택 Select 의 placeholder. 기본 `t.wizard.selectTank`. */
   selectTank: string
-  /** 선택 입력 표시. 기본 "(선택)". */
+  /** 선택 입력 표시. 기본 `t.recordX.wizOptional`("(선택)"). */
   optional: string
-  /** 스위치 켬/끔 텍스트. 기본 "예" / "아니오". */
+  /** 스위치 켬/끔 텍스트. 기본 `t.recordX.wizYes` / `wizNo`("예" / "아니오"). */
   yes: string
   no: string
-  /** 진행바 aria-label. `{{n}}` = 현재 단계, `{{total}}` = 전체. 기본 "{{n}}단계 / {{total}}단계". */
+  /** 진행바 aria-label. `{{n}}` = 현재 단계, `{{total}}` = 전체. 기본 `t.recordX.wizStepAria`. */
   stepAria: string
 }
 
@@ -77,13 +80,14 @@ export function StepWizard({
   const total = steps.length
   const current = steps[step]
 
-  // 기본값은 이 파일에 원래 박혀 있던 문구 그대로 — 새우 폼 회귀 0.
+  // 기본값은 사전에서 읽는다. 한국어 값은 이 파일에 원래 박혀 있던 문구 그대로다
+  // ("(선택)" · "예" · "아니오" · "{{n}}단계 / {{total}}단계") — 한국어 새우 폼 회귀 0.
   const L: WizardLabels = {
     selectTank: t.wizard.selectTank,
-    optional: "(선택)",
-    yes: "예",
-    no: "아니오",
-    stepAria: "{{n}}단계 / {{total}}단계",
+    optional: t.recordX.wizOptional,
+    yes: t.recordX.wizYes,
+    no: t.recordX.wizNo,
+    stepAria: t.recordX.wizStepAria,
     ...labels,
   }
 
@@ -240,7 +244,7 @@ export function StepWizard({
                   </SelectTrigger>
                   <SelectContent>
                     {field.options.map(opt => (
-                      <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+                      <SelectItem key={opt} value={opt}>{field.optionLabel ? field.optionLabel(opt) : opt}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

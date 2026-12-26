@@ -69,8 +69,37 @@ def test_gap_longer_than_rule_starts_new_case():
     """서리는 12시간 넘게 풀려 있어야 다음 발생을 새 사례로 센다(학습·평가와 같은 기준)."""
     records = night(3, 2, 2, {"frost": 1}) + night(3, 13, 2, {"frost": 1})    # 11시간 뒤
     assert len(cases.risk_cases(records)) == 1
-    records = night(3, 2, 2, {"frost": 1}) + night(3, 15, 2, {"frost": 1})    # 13시간 뒤
+    # 02시와 15시 — 그 사이 조용한 시간 칸(03~14시)이 12개. 12개 **초과**가 아니라 한 사례다.
+    records = night(3, 2, 2, {"frost": 1}) + night(3, 15, 2, {"frost": 1})
+    assert len(cases.risk_cases(records)) == 1
+    records = night(3, 2, 2, {"frost": 1}) + night(3, 16, 2, {"frost": 1})    # 조용한 칸 13개
     assert len(cases.risk_cases(records)) == 2
+
+
+@pytest.mark.parametrize("risk", ["frost", "heat_dry", "disease", "rain_wet"])
+@pytest.mark.parametrize("extra", [-1, 0, 1, 2])
+def test_case_split_matches_evaluation_event_rule(risk, extra):
+    """화면의 사례 수 = 성능평가의 독립 이벤트 수(labels.risk.event_ids) = Farm365 웹의 사례 수.
+
+    같은 판단을 세 곳이 다르게 세면 숫자를 맞춰 볼 수 없다. 기준 앞뒤(±1시간)를
+    전부 견준다. 웹(field-cases.ts)은 시각 차 > (gap + 1)시간에서 가른다.
+    """
+    import pandas as pd
+
+    from ofdf.labels.risk import EVENT_GAP_HOURS, event_ids
+
+    gap = EVENT_GAP_HOURS[risk]
+    later = gap + extra                                   # 두 번째 위험이 시작하는 시(00시 기준)
+    start = datetime.datetime(2026, 11, 3, 0)
+    records = [make(start + datetime.timedelta(minutes=m), {risk: 1}) for m in (0, 5)]
+    records += [make(start + datetime.timedelta(hours=later, minutes=m), {risk: 1}) for m in (0, 55)]
+
+    hourly = pd.Series(0, index=pd.date_range(start, periods=later + 1, freq="h"))
+    hourly.iloc[0] = hourly.iloc[-1] = 1
+    expected = int(event_ids(hourly, gap).max()) + 1
+    web = 2 if later > gap + 1 else 1                     # field-cases.ts 의 식
+
+    assert len(cases.risk_cases(records, risk=risk)) == expected == web
 
 
 def test_case_filter_and_other_risks_actions_stay_out(month):
