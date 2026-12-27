@@ -1530,6 +1530,7 @@ export const ko: Dict = {
     connecting: "연결 중…",
     connect: "연결",
     connectFailed: "연결 실패",
+    alreadyLinked: "이미 연결된 코드입니다. 기기 목록에서 연결된 기기를 확인하세요.",
   },
   // 휴대폰 위치(연결 결과의 위치 기록 여부 · 기기 카드의 [위치 기록] · 농장 좌표의 "현재 위치로").
   geo: {

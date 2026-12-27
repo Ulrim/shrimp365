@@ -435,6 +435,39 @@ def test_once_rejects_out_of_range_settings(field_dir, models, tmp_path, monkeyp
     assert not (journal.parent / "remote_settings.json").exists()
 
 
+def test_once_reports_the_threshold_it_actually_runs_on(field_dir, models, tmp_path, monkeypatch):
+    """현장 설정 0.85 · Farm365 0.75 — 엣지는 0.85 로 돌고, 적용 보고도 0.85 여야 한다.
+
+    보고가 Farm365 에서 받은 0.75 그대로면 웹 화면이 '장비가 0.75 를 쓴다'고 보이는데
+    실제 판단은 0.85 다(병합 뒤 리뷰 지적).
+    """
+    from ofdf import site as site_mod
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "remote_settings.json").write_text(
+        '{"version": 3, "confidence_threshold": 0.75, "advisory_only": false}', encoding="utf-8")
+    base = cli.EdgeConfig.site_settings
+    monkeypatch.setattr(cli.EdgeConfig, "site_settings", lambda self: site_mod.SiteSettings(
+        confidence_threshold=0.85, field_rules=base(self).field_rules,
+        installed_devices=base(self).installed_devices))
+
+    bodies = []
+
+    class Response:
+        status_code = 200
+        text = '{"version": 3, "confidence_threshold": 0.75, "advisory_only": false}'
+
+    def post(url, **kwargs):
+        bodies.append(kwargs["json"])
+        return Response()
+
+    seen, _ = _run_with_settings(field_dir, models, tmp_path, monkeypatch, post)
+    assert seen["confidence_threshold"] == 0.85
+    assert bodies[0]["applied_version"] == 3
+    assert bodies[0]["effective"]["confidence_threshold"] == 0.85
+
+
 def test_upload_carries_mode_and_action_risk_type():
     """판단마다 그 주기의 운영 모드를, 조치마다 위험유형을 싣는다(월간 리포트·사례 조회용)."""
     from ofdf import upload

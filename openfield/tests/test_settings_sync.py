@@ -351,3 +351,32 @@ def test_lowered_threshold_is_accepted_and_applied(tmp_path):
     below = make(tmp_path, answering({"version": 7, "confidence_threshold": 0.69, "advisory_only": False}))
     kept = below.sync()
     assert kept.version == 6 and kept.confidence_threshold == 0.70 and below.last_error == "범위 밖 값"
+
+
+# ---------------------------------------------------------------------------
+# 적용 보고 — 현장 설정이 더 높으면 실제로 쓰는 값을 보고한다
+# ---------------------------------------------------------------------------
+
+def test_effective_threshold_takes_the_higher_value():
+    remote = RemoteSettings(version=1, confidence_threshold=0.75, advisory_only=False)
+    assert settings_sync.effective_threshold(0.85, remote) == (0.85, settings_sync.SOURCE_SITE)
+    assert settings_sync.effective_threshold(0.60, remote) == (0.75, settings_sync.SOURCE_REMOTE)
+    assert settings_sync.effective_threshold(0.75, remote) == (0.75, settings_sync.SOURCE_SITE)
+    assert settings_sync.effective_threshold(None, remote) == (0.75, settings_sync.SOURCE_REMOTE)
+
+
+def test_report_carries_the_threshold_actually_in_use(tmp_path):
+    """현장 0.85 · Farm365 0.75 면 엣지는 0.85 로 돈다 — 보고도 0.85 여야 한다."""
+    calls = []
+    answer = {"version": 3, "confidence_threshold": 0.75, "advisory_only": True}
+    sync = make(tmp_path, answering(answer, calls))
+    assert sync.sync(None, 0.85).confidence_threshold == 0.75      # 돌려주는 값은 Farm365 값 그대로
+    sync.sync(None, 0.85)
+    assert calls[1][1]["applied_version"] == 3
+    assert calls[1][1]["effective"] == {"confidence_threshold": 0.85, "advisory_only": True,
+                                        "installed_devices": None}
+    # 현장 설정이 더 낮으면 Farm365 값을 보고한다
+    sync.sync(None, 0.60)
+    assert calls[2][1]["effective"]["confidence_threshold"] == 0.75
+    # 저장 파일에는 Farm365 값만 남는다 — 현장 값이 섞이지 않는다
+    assert json.loads(sync.store_path.read_text(encoding="utf-8"))["confidence_threshold"] == 0.75

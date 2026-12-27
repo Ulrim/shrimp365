@@ -30,19 +30,33 @@ import numpy as np
 import pandas as pd
 
 from ofdf import __version__
-from ofdf.action.journal import Journal, RiskJudgement, record_from_decision
-from ofdf.action.recommend import SensorState, decide
+from ofdf.action.journal import Journal, RiskJudgement, record_from_decision, record_time
+from ofdf.action.recommend import (
+    CONFIDENCE_THRESHOLD,
+    DEFAULT_FIELD_RULES,
+    FieldRules,
+    SensorState,
+    apply_user_responses,
+    decide,
+)
 from ofdf.data import field as field_data
 from ofdf.features.derived import add_derived
 from ofdf.features.weather import build_features
 from ofdf.models import weather_risk
 from ofdf.labels.risk import RISK_LABELS_KO, compose_compound, compound_reasons
 from ofdf import settings_sync as settings_mod
+from ofdf import site as site_mod
 from ofdf import upload as upload_mod
 
 LOG = logging.getLogger("ofdf.edge")
 
 BASE_RISKS = ["heat_dry", "rain_wet", "disease", "frost"]
+#: 2등급 유형 전용학습 모델을 모델 묶음에 실을 때 쓰는 열쇠 꼬리
+BINARY_SUFFIX = "__binary"
+#: 복합위험 점수용 위험 확률 앙상블(3등급 유형)을 실을 때 쓰는 열쇠 꼬리
+RISKCV_SUFFIX = "__riskcv"
+#: 복합위험 점수 경계를 모델 묶음에 실을 때 쓰는 열쇠
+COMPOUND_THRESHOLD_KEY = "compound__threshold"
 LEVEL_NAMES = {0: "정상", 1: "주의", 2: "경계"}
 
 #: 추론 주기(초). 사업계획서의 'AI 선행판단 L2 5분 주기'.
@@ -71,7 +85,31 @@ DEFAULTS = {
     "devices_path": "configs/devices.yaml",
     "zone": "treatment",
     "station": "실증포장",
+    "state_dir": "state",
 }
+
+#: 적용·비교구간 비교 그래프(화면 M1)에 올리는 항목 (키, 이름, 단위, 소수점).
+#: 구간 안에서 직접 재는 값만 넣는다 — 일사·강우·풍속은 두 구간이 같은
+#: 마스트 값을 쓰므로 비교하면 언제나 같은 선 두 개가 나온다.
+COMPARE_FIELDS = (
+    ("canopy_temp", "초관부 온도", "℃", 1),
+    ("t_air", "기온", "℃", 1),
+    ("rh", "상대습도", "%", 0),
+    ("soil_moisture", "토양수분", "%", 1),
+    ("soil_temp", "지온", "℃", 1),
+    ("leaf_wetness", "엽면습윤", "", 2),
+)
+#: 화면 환경 칸의 단위. 전에는 변수 이름(t_air)을 그대로, 단위 없이 내보냈다.
+ENVIRONMENT_UNITS = {
+    "t_air": "℃", "canopy_temp": "℃", "rh": "%", "solar_w": "W/m²",
+    "rain": "mm", "soil_moisture": "%", "wind_speed": "m/s",
+}
+#: 비교 대상 구간. 적용구간이 판단 구간(config.zone)이 아니어도 비교는 이 둘이다.
+COMPARE_ZONES = (field_data.ZONE_TREATMENT, field_data.ZONE_CONTROL)
+#: 화면 그래프에 보내는 과거 시간
+SERIES_HOURS = 24
+#: 화면 제어 이력(M3)에 보내는 최근 판단 건수
+HISTORY_RECORDS = 36
 
 
 @dataclass
@@ -99,6 +137,32 @@ class EdgeConfig:
     kma_service_key: str | None = None
     #: Zigbee 장치 설치 정보. 화면의 '센서 상태' 칸이 쓴다.
     devices_path: Path | None = None
+    #: 화면 서버가 쓰는 상태 디렉터리 — 화면에서 바꾼 설정(M6)과 농가의
+    #: 승인·거부(M2). ``None`` 이면 읽지 않는다(설정 파일 값만 쓴다).
+    state_dir: Path | None = None
+    #: 권고모드 신뢰도 기준 (``configs/fusion.yaml`` control.confidence_threshold)
+    confidence_threshold: float = CONFIDENCE_THRESHOLD
+    #: 현장 즉응규칙(L1) 기준 (``configs/fusion.yaml`` control.field_rules)
+    field_rules: FieldRules = DEFAULT_FIELD_RULES
+    #: 설정 화면이 읽기 전용으로 보여 주는 위험 판정 기준값(weather.yaml thresholds)
+    thresholds: dict | None = None
+
+    def site_settings(self) -> "site_mod.SiteSettings":
+        """이번 주기에 쓸 현장 설정 — 설정 파일 + 화면에서 바꾼 값."""
+        base = site_mod.SiteSettings(
+            confidence_threshold=self.confidence_threshold,
+            field_rules=self.field_rules,
+            installed_devices=self.installed_devices,
+        )
+        return site_mod.effective_settings(base, self.state_dir)
+
+    def base_settings(self) -> "site_mod.SiteSettings":
+        """설정 파일만 본 값(화면에서 '기본값으로' 를 눌렀을 때 돌아갈 곳)."""
+        return site_mod.SiteSettings(
+            confidence_threshold=self.confidence_threshold,
+            field_rules=self.field_rules,
+            installed_devices=self.installed_devices,
+        )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -109,7 +173,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # 쥔다. argparse 에 기본값을 두면 '명시하지 않았다'와 '기본값을 적었다'가
     # 구별되지 않아 설정 YAML(data.field_dir 등)이 언제나 덮였다 — 설정 파일에
     # 수집 경로를 적어도 엣지는 data/field 만 읽었다.
-    for name, help_text in (("edge", "5분 주기로 상주 실행"), ("once", "한 번만 실행")):
+    for name, help_text in (
+        ("edge", "5분 주기로 상주 실행"), ("once", "한 번만 실행"),
+        ("serve", "현장 화면 서버 — 화면 + 승인·조회·설정·리포트"),
+    ):
         s = sub.add_parser(name, help=help_text)
         s.add_argument("--config", default=None, help="설정 YAML (없으면 아래 인자를 쓴다)")
         s.add_argument("--field", default=None,
@@ -131,7 +198,37 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         s.add_argument("--installed-devices", default=None,
                        help="구동부가 달린 장치를 쉼표로. 생략하면 설정파일, "
                             "그것도 없으면 전부 달린 것으로 본다")
+        s.add_argument("--state", default=None,
+                       help=f"화면 상태 디렉터리 — 설정 변경·농가 승인 "
+                            f"(기본 {DEFAULTS['state_dir']}, YAML edge.state_dir)")
+        s.add_argument("--fusion-config", default=None,
+                       help="조치 설정 YAML (기본: --config 와 같은 폴더의 fusion.yaml)")
         s.add_argument("--verbose", action="store_true")
+        if name == "serve":
+            s.add_argument("--port", type=int, default=8080)
+            # 0.0.0.0 으로 열어야 농가 휴대폰이 같은 공유기에서 들어온다.
+            # 포장 내부망 전용이다. 공인 IP 로 포트를 열지 않는다.
+            s.add_argument("--bind", default="0.0.0.0")
+            s.add_argument("--dashboard-dir", default=None,
+                           help="화면 파일 폴더 (기본: 화면 데이터 파일이 있는 폴더)")
+
+    # 시연 — 과거 실제 관측 사례를 다시 흘려 넣어 상황별 판단·조치를 보여 준다.
+    # 현장 기록(판단 이력·업로드·data.json)에는 아무것도 쓰지 않는다(ofdf.demo).
+    dm = sub.add_parser("demo", help="상황별 시연 — 특정 상황에서 무엇을 판단하고 어떤 조치를 내는지")
+    dm.add_argument("--list", action="store_true", help="시연 사례 목록만 보인다")
+    dm.add_argument("--case", default="all",
+                    help="보여 줄 사례 id (쉼표로 여럿, 기본 all). 목록은 --list")
+    dm.add_argument("--config", default=None, help="설정 YAML (모델 위치·설치 장치를 읽는다)")
+    dm.add_argument("--models", default=None,
+                    help=f"모델 디렉터리 (기본 {DEFAULTS['model_dir']}, YAML edge.model_dir)")
+    dm.add_argument("--installed-devices", default=None,
+                    help="구동부가 달린 장치를 쉼표로. 생략하면 설정파일, "
+                         "그것도 없으면 전부 달린 것으로 본다")
+    dm.add_argument("--export", default="dashboard/demo.json",
+                    help="시연 화면(dashboard/demo.html)이 읽을 파일. 빈 문자열이면 쓰지 않는다")
+    dm.add_argument("--pause", type=float, default=0.0,
+                    help="시점 사이에 쉬는 시간(초). 사람 앞에서 한 줄씩 보여 줄 때 쓴다")
+    dm.add_argument("--verbose", action="store_true")
 
     # 모델 없이도 돌아야 한다. 센서를 달고 처음 확인하는 명령이기 때문이다.
     chk = sub.add_parser("sensors", help="수집 범위 점검 — 어느 변수가 어느 경로로 들어오는지")
@@ -173,6 +270,21 @@ def load_config(args: argparse.Namespace) -> EdgeConfig:
     data = settings.get("data") or {}
     edge = settings.get("edge") or {}
 
+    # 조치 설정(fusion.yaml) — 신뢰도 기준과 현장 즉응규칙. 전에는 이 파일을
+    # 아무도 읽지 않아, 고쳐도 제어기는 코드에 박힌 0.70 과 7·9·14m/s 로 돌았다.
+    fusion: dict = {}
+    fusion_path = getattr(args, "fusion_config", None)
+    if fusion_path is None and args.config:
+        fusion_path = Path(args.config).with_name("fusion.yaml")
+    if fusion_path and Path(fusion_path).exists():
+        try:
+            import yaml
+            fusion = yaml.safe_load(Path(fusion_path).read_text(encoding="utf-8")) or {}
+        except ImportError:
+            LOG.warning("pyyaml 이 없어 조치 설정 파일을 건너뛴다")
+    base = site_mod.base_settings(None, fusion)
+    state = _pick(getattr(args, "state", None), edge.get("state_dir"), DEFAULTS["state_dir"])
+
     dashboard = _pick(args.dashboard, edge.get("dashboard_path"), DEFAULTS["dashboard_path"])
     devices = _pick(args.devices, edge.get("devices_path"), DEFAULTS["devices_path"])
     return EdgeConfig(
@@ -189,6 +301,10 @@ def load_config(args: argparse.Namespace) -> EdgeConfig:
             or edge.get("kma_service_key")
         ),
         devices_path=Path(devices) if devices else None,
+        state_dir=Path(state) if state else None,
+        confidence_threshold=base.confidence_threshold,
+        field_rules=base.field_rules,
+        thresholds=settings.get("thresholds"),
     )
 
 
@@ -227,9 +343,30 @@ def load_models(model_dir: Path, horizons: tuple[int, ...] = HORIZONS) -> dict:
                     lgb.Booster(model_file=str(path)),
                     weather_risk.load_decision_weight(path),
                 )
+                # 2등급 유형의 전용학습 모델(교차검증 접힘 앙상블) — 있으면 위험
+                # 여부를 이것으로 판정한다(weather_risk.combine_binary). 성능평가서의
+                # 목표 판정이 이 앙상블로 잰 값이므로 현장도 같은 모델을 써야 한다.
+                stem = f"model_{risk}_h{horizon}_binary"
+                members = weather_risk.ensemble_paths(model_dir, stem)
+                if members:
+                    bucket[f"{risk}{BINARY_SUFFIX}"] = (
+                        [lgb.Booster(model_file=str(m)) for m in members],
+                        None,
+                        weather_risk.load_risk_threshold(model_dir / f"{stem}.txt"),
+                    )
+                # 복합위험 점수용 위험 확률 앙상블(병해)
+                members = weather_risk.ensemble_paths(model_dir, f"model_{risk}_h{horizon}_risk")
+                if members:
+                    bucket[f"{risk}{RISKCV_SUFFIX}"] = [
+                        lgb.Booster(model_file=str(m)) for m in members
+                    ]
             else:
                 LOG.warning("모델 없음: %s", path)
         if bucket:
+            # 복합위험 점수 경계 — 학습 때 교차검증에서 고른 값(train_weather)
+            threshold = weather_risk.load_compound_threshold(model_dir, horizon)
+            if threshold is not None:
+                bucket[COMPOUND_THRESHOLD_KEY] = threshold
             models[horizon] = bucket
     return models
 
@@ -331,12 +468,20 @@ def read_field_long(field_dir: Path) -> pd.DataFrame | None:
     return pd.concat(parts, ignore_index=True)
 
 
-def read_window(config: EdgeConfig) -> pd.DataFrame | None:
-    """현장 수집에서 최근 관측창을 만든다."""
+def read_hourly(config: EdgeConfig) -> pd.DataFrame | None:
+    """현장 수집을 시간 단위로 집계해 읽는다(전 구간)."""
     try:
-        hourly = field_data.load(config.field_dir, freq="h")
+        return field_data.load(config.field_dir, freq="h")
     except FileNotFoundError:
         LOG.error("수집 파일이 없다: %s", config.field_dir)
+        return None
+
+
+def read_window(config: EdgeConfig, hourly: pd.DataFrame | None = None) -> pd.DataFrame | None:
+    """현장 수집에서 최근 관측창을 만든다."""
+    if hourly is None:
+        hourly = read_hourly(config)
+    if hourly is None:
         return None
 
     zone = field_data.zone_frame(hourly, config.zone)
@@ -374,21 +519,52 @@ def earliest_onset(
     return None
 
 
+def _mean_risk(boosters, row: pd.DataFrame) -> float:
+    """접힘 모델들의 P(주의 이상) 평균(weather_risk.ensemble_risk_probability 와 같은 값)."""
+    if not isinstance(boosters, (list, tuple)):
+        boosters = [boosters]
+    return float(np.mean([
+        weather_risk.risk_probability(b.predict(row.reindex(columns=b.feature_name())))[0]
+        for b in boosters
+    ]))
+
+
 def judge(models: dict, features: pd.DataFrame) -> tuple[dict, dict, dict]:
     """위험등급·신뢰도·판단근거를 낸다."""
     row = features.iloc[[-1]]
     levels, confidences, evidence = {}, {}, {}
+    risk_proba: dict[str, float] = {}
 
     for risk, entry in models.items():
+        if risk.endswith((BINARY_SUFFIX, RISKCV_SUFFIX)) or risk == COMPOUND_THRESHOLD_KEY:
+            continue
         model, weight = entry if isinstance(entry, tuple) else (entry, None)
         columns = model.feature_name()
         proba = model.predict(row.reindex(columns=columns))[0]
         level = int(weather_risk.decide_levels(proba.reshape(1, -1), weight)[0])
+        risk_proba[risk] = float(weather_risk.risk_probability(proba.reshape(1, -1))[0])
+        binary_entry = models.get(f"{risk}{BINARY_SUFFIX}")
+        if binary_entry is not None:
+            b_models, _, b_threshold = (tuple(binary_entry) + (None,))[:3]
+            p_risk = _mean_risk(b_models, row)
+            if b_threshold is None:
+                b_threshold = 0.5
+            level = int(weather_risk.combine_binary([int(p_risk >= b_threshold)], [level])[0])
+            risk_proba[risk] = p_risk
+        elif f"{risk}{RISKCV_SUFFIX}" in models:
+            risk_proba[risk] = _mean_risk(models[f"{risk}{RISKCV_SUFFIX}"], row)
         levels[risk] = level
         # 신뢰도는 가중치를 적용하지 않은 원래 확률로 적는다 — 농가와
         # 운영자가 보는 값은 모델이 그 등급을 얼마나 확신하는가이지,
         # 판정 규칙이 얼마나 보수적인가가 아니다.
-        confidences[risk] = float(proba[level])
+        if binary_entry is not None:
+            # 위험 여부를 정한 모델은 전용학습 모델이다. 신뢰도도 그 모델의
+            # 확률로 적어야 판정과 신뢰도가 같은 모델에서 나온다. 2등급 유형은
+            # 주의와 경계가 같은 조치이므로 '위험일 확률'이 곧 조치의 확신이다.
+            p_risk = risk_proba[risk]
+            confidences[risk] = p_risk if level > 0 else 1.0 - p_risk
+        else:
+            confidences[risk] = float(proba[level])
 
         if level > 0:
             contrib = model.predict(row.reindex(columns=columns), pred_contrib=True)[0]
@@ -404,13 +580,41 @@ def judge(models: dict, features: pd.DataFrame) -> tuple[dict, dict, dict]:
                 for i in order
             ]
 
-    levels["compound"] = int(compose_compound(
-        [levels.get("rain_wet", 0)], [levels.get("disease", 0)], [levels.get("frost", 0)]
-    )[0])
+    threshold = models.get(COMPOUND_THRESHOLD_KEY)
+    if threshold is not None and not (
+        all(f"{r}{BINARY_SUFFIX}" in models for r in ("rain_wet", "frost"))
+        and f"disease{RISKCV_SUFFIX}" in models
+    ):
+        # 경계는 전용학습 확률로 고른 값이다. 전용학습 모델이 빠진 부분 배포에서
+        # 3등급 확률과 비교하면 시험한 규칙이 아니므로 등급 조합으로 물러난다.
+        LOG.warning("복합위험 경계가 있으나 전용학습 모델이 없어 등급 조합으로 판정한다")
+        threshold = None
+    if threshold is not None and {"rain_wet", "disease", "frost"} <= risk_proba.keys():
+        # 학습 평가(train_weather)와 같은 규칙 — 구성 위험 확률로 점수를 내고
+        # 교차검증에서 고른 경계와 비교한다.
+        score = weather_risk.compound_score(
+            [risk_proba["rain_wet"]], [risk_proba["disease"]], [risk_proba["frost"]]
+        )
+        levels["compound"] = int(weather_risk.compound_level(
+            score, threshold,
+            [levels.get("rain_wet", 0)], [levels.get("disease", 0)], [levels.get("frost", 0)],
+        )[0])
+        # 점수는 신뢰도(자동 실행 0.70 기준)에 넣지 않는다 — 뜻이 다르다.
+        # 판단근거로만 남긴다.
+        evidence["compound"] = [
+            {"feature": "compound_score", "value": float(score[0]), "contribution": float(threshold)}
+        ]
+    else:
+        levels["compound"] = int(compose_compound(
+            [levels.get("rain_wet", 0)], [levels.get("disease", 0)], [levels.get("frost", 0)]
+        )[0])
     return levels, confidences, evidence
 
 
-def sensors_from(features: pd.DataFrame, now: pd.Timestamp) -> SensorState:
+def sensors_from(
+    features: pd.DataFrame, now: pd.Timestamp,
+    soil_upper_limit: float = DEFAULT_FIELD_RULES.soil_upper_limit,
+) -> SensorState:
     """현장 즉응규칙(L1)이 보는 실측값을 모은다."""
     last = features.iloc[-1]
 
@@ -433,11 +637,117 @@ def sensors_from(features: pd.DataFrame, now: pd.Timestamp) -> SensorState:
         gust_3s=None if gust is None or pd.isna(gust) else float(gust),
         gust_source=gust_source,
         rain_detected=value("rain") > 0 or value("rain_detect") > 0.5,
-        soil_above_limit=value("soil_moisture", -1) >= 0 and value("soil_moisture") >= 90,
+        soil_above_limit=value("soil_moisture", -1) >= 0 and value("soil_moisture") >= soil_upper_limit,
         hour=int(now.hour),
         shade_deployed_minutes=value("shade_deployed_minutes"),
         shade_open=value("shade_position") > 0.5,
     )
+
+
+def _round_list(values, digits: int) -> list:
+    return [None if pd.isna(v) else round(float(v), digits) for v in values]
+
+
+def screen_series(observations: pd.DataFrame, hours: int = SERIES_HOURS) -> dict:
+    """24시간 추이 그래프(화면 M1)용 — 판단 구간의 기온과 초관부 온도."""
+    recent = observations.tail(hours + 1)
+    out = {"time": [pd.Timestamp(t).isoformat() for t in recent.index]}
+    for key in ("t_air", "canopy_temp"):
+        out[key] = (_round_list(recent[key], 1) if key in recent.columns
+                    else [None] * len(recent))
+    return out
+
+
+def compare_series(hourly: pd.DataFrame | None, hours: int = SERIES_HOURS) -> dict | None:
+    """적용구간과 비교구간의 환경값을 나란히 놓는다(화면 M1 비교 그래프).
+
+    시제품을 단 적용구간과 달지 않은 일반 노지 비교구간이 얼마나 다른지가
+    실증의 결과다. 두 구간은 대칭 위치에 같은 센서를 달았으므로, 같은 시각의
+    같은 항목을 나란히 그리면 조치의 효과가 그대로 보인다.
+
+    **구간 안에서 직접 잰 값만 쓴다.** ``field.zone_frame`` 은 구간에 없는
+    항목을 마스트 값으로 채우는데, 그것을 비교하면 같은 값 두 줄이 겹쳐
+    '차이 없음'으로 읽힌다. 센서가 없으면 그 항목은 빼고, 비교구간 자료가
+    아예 없으면 ``None`` 을 돌려 화면이 그래프를 숨기게 한다.
+    """
+    if hourly is None or hourly.empty:
+        return None
+    recent = hourly.tail(hours + 1)
+    variables = []
+    for key, name, unit, digits in COMPARE_FIELDS:
+        columns = [f"{zone}.{key}" for zone in COMPARE_ZONES]
+        if any(c not in recent.columns or recent[c].notna().sum() == 0 for c in columns):
+            continue
+        treatment, control = (recent[c] for c in columns)
+        gap = (treatment - control).dropna()
+        variables.append({
+            "key": key, "name": name, "unit": unit,
+            "treatment": _round_list(treatment, digits),
+            "control": _round_list(control, digits),
+            # 적용구간 − 비교구간. 양수면 적용구간이 높다.
+            "meanDiff": round(float(gap.mean()), 2) if len(gap) else None,
+            "lastDiff": round(float(gap.iloc[-1]), 2) if len(gap) else None,
+        })
+    if not variables:
+        return None
+    return {
+        "time": [pd.Timestamp(t).isoformat() for t in recent.index],
+        "variables": variables,
+    }
+
+
+def screen_judgements(
+    by_horizon: dict, levels: dict, confidences: dict, evidence: dict, now: pd.Timestamp,
+) -> list[dict]:
+    """AI 판단 상세(화면 M2)용 — 주의 이상인 위험의 근거·신뢰도·예상시점.
+
+    위험이 높은 것부터 놓는다. 화면은 첫 번째 것을 크게 보여 준다.
+    """
+    out = []
+    for risk, level in sorted(levels.items(), key=lambda kv: -kv[1]):
+        if level <= 0:
+            continue
+        out.append({
+            "risk": risk, "name": RISK_LABELS_KO[risk],
+            "level": level, "levelName": LEVEL_NAMES[level],
+            "confidence": round(confidences.get(risk, 1.0), 3),
+            "modelVersion": f"ofdf-weather-{__version__}",
+            "expectedOnset": earliest_onset(by_horizon, risk, now),
+            "evidence": [
+                {"feature": e["feature"], "label": upload_mod.feature_label(e["feature"]),
+                 "value": None if pd.isna(e["value"]) else round(e["value"], 2),
+                 "contribution": round(e["contribution"], 3)}
+                # 복합위험의 근거는 변수 기여도가 아니라 점수와 경계다. 막대로
+                # 그리면 뜻이 달라지므로 화면의 기여도 목록에는 넣지 않는다.
+                for e in evidence.get(risk, []) if e["feature"] != "compound_score"
+            ],
+        })
+    return out
+
+
+def screen_history(journal: Journal, count: int = HISTORY_RECORDS) -> list[dict]:
+    """제어 이력(화면 M3)용 — 최근 판단들의 조치를 시간순으로 편다."""
+    history = []
+    for record in journal.tail(count):
+        blocked = {(a.get("device"), a.get("command")): a.get("rejected_by", "")
+                   for a in record.get("rejected", [])}
+        for action in record.get("recommended", []):
+            key = (action.get("device"), action.get("command"))
+            history.append({
+                "time": record_time(record), "layer": action.get("layer"),
+                "device": action.get("device"), "command": action.get("command"),
+                "reason": action.get("reason", ""), "riskType": action.get("risk_type", ""),
+                "executed": key not in blocked and not action.get("advisory"),
+                "rejectedBy": blocked.get(key, ""),
+                "advisory": bool(action.get("advisory")),
+                "userResponse": action.get("user_response"),
+            })
+    return history
+
+
+def wall_clock() -> datetime.datetime:
+    """판단을 내린 벽시계 시각(초 단위). 시험이 갈아 끼울 수 있게 함수로 둔다."""
+    return datetime.datetime.now().replace(microsecond=0)
 
 
 def write_dashboard(path: Path, payload: dict) -> None:
@@ -480,6 +790,81 @@ def upload_judgements(
         return f"업로드 오류 · {exc.__class__.__name__}"
 
 
+def applied_control(
+    site: "site_mod.SiteSettings", remote: "settings_mod.RemoteSettings | None",
+) -> tuple[float, bool, str]:
+    """이번 주기에 실제로 쓸 ``(신뢰도 기준, 권고 고정, 기준의 출처)``.
+
+    신뢰도 기준이 오는 길은 둘이다.
+
+    - **현장 설정** ``site`` — ``configs/fusion.yaml`` 값 위에 현장 화면(``ofdf serve``)
+      에서 바꾼 값을 덮은 것. 범위 0.60 ~ 0.95.
+    - **Farm365 화면 설정** ``remote`` — 엣지가 가져온 값(``ofdf.settings_sync``).
+      범위 0.70 ~ 0.95. 동기화가 꺼져 있으면 ``None``.
+
+    우선순위: 동기화가 꺼져 있으면 현장 설정만 쓴다. 켜져 있으면 **둘 중 더 높은
+    (더 조심스러운) 값**을 쓴다. 어느 쪽 화면에서든 기준을 올리면 곧바로 먹고,
+    한쪽에서 내린 값이 다른 쪽이 정한 기준 아래로 자동 실행 범위를 넓히지 못한다.
+    권고 고정은 Farm365 화면 설정에만 있는 값이다.
+    """
+    if remote is None:
+        return site.confidence_threshold, False, settings_mod.SOURCE_SITE
+    # 규칙은 settings_sync.effective_threshold 한 곳에 있다 — 적용 보고도 같은 함수를 쓴다.
+    threshold, source = settings_mod.effective_threshold(site.confidence_threshold, remote)
+    return threshold, remote.advisory_only, source
+
+
+def assess(
+    models: dict, observations: pd.DataFrame, features: pd.DataFrame,
+    now: pd.Timestamp, installed_devices: frozenset[str] | None = None,
+    adjust_sensors=None, site: "site_mod.SiteSettings | None" = None,
+    confidence_threshold: float | None = None, force_advisory: bool = False,
+):
+    """관측창 하나를 판단하고 조치를 정한다.
+
+    돌려주는 값은 ``(시계별 판단, 대표 등급, 신뢰도, 판단근거, 조치결정)``.
+    상주 실행(:func:`run_once`)과 시연(:mod:`ofdf.demo`)이 **같은 함수**를 쓴다 —
+    시연이 따로 판단 로직을 가지면 보여주는 것과 실제 동작이 어긋난다.
+
+    ``adjust_sensors`` 는 시연 전용이다. 현장 즉응규칙(L0·L1)이 보는 실측값을
+    바꿔 넣어 강풍·통신두절 같은 상황을 모사한다. 상주 실행은 넘기지 않는다.
+
+    ``site`` 는 현장 설정(신뢰도 기준·즉응규칙 기준, 화면 M6 에서 바꾼 값 포함)이다.
+    없으면 사업계획서 초기 기준으로 판단한다(시연이 그렇다).
+
+    ``confidence_threshold`` 를 주면 ``site`` 의 신뢰도 기준 대신 그 값을 쓴다.
+    상주 실행이 현장 설정과 Farm365 화면 설정을 합친 값(:func:`applied_control`)을
+    넘기는 자리다. ``force_advisory`` 는 권고 고정 — AI(L2) 조치를 전부 농가 승인
+    대기로 둔다. 둘 다 생략하면 기존 동작이다.
+    """
+    rules = site.field_rules if site is not None else DEFAULT_FIELD_RULES
+    threshold = site.confidence_threshold if site is not None else CONFIDENCE_THRESHOLD
+    if confidence_threshold is not None:
+        threshold = confidence_threshold
+    by_horizon = judge_all(models, features)
+    # 조치는 대표 시계(가장 먼 것)로 정한다. 더 멀리 보는 쪽이 선행시간을
+    # 확보하고, 짧은 시계는 예상시점을 좁히는 데 쓴다.
+    levels, confidences, evidence = by_horizon[max(by_horizon)]
+    reasons = compound_reasons(
+        levels.get("rain_wet", 0), levels.get("disease", 0), levels.get("frost", 0)
+    )
+    if levels.get("compound", 0) > 0 and not reasons:
+        # 점수 판정은 구성 위험이 각각 주의 경계를 넘기 전에도 복합을 부를 수
+        # 있다. 그때도 근거 없이 알리지 않도록 확률 조합을 근거로 적는다.
+        reasons = [
+            f"강우·과습과 병해 유리환경·저온·서리 위험이 함께 높아지는 중"
+            f" (복합 점수 {evidence.get('compound', [{}])[0].get('value', 0):.2f})"
+        ]
+    sensors = sensors_from(observations, now, rules.soil_upper_limit)
+    if adjust_sensors is not None:
+        sensors = adjust_sensors(sensors)
+    decision = decide(levels, sensors, confidence=confidences, compound_reasons=reasons,
+                      confidence_threshold=threshold, installed_devices=installed_devices,
+                      field_rules=rules, force_advisory=force_advisory)
+
+    return by_horizon, levels, confidences, evidence, decision
+
+
 def run_once(
     config: EdgeConfig, models: dict, journal: Journal,
     forecast_gate: "ForecastGateway | None" = None,
@@ -491,13 +876,22 @@ def run_once(
     ``uploader`` 가 있으면 끝에서 판단을 Farm365 서버로 올린다(``ofdf.upload``).
     없으면(환경변수 미설정) 원본과 똑같이 로컬 기록만 한다.
 
-    ``settings`` 가 있으면 판단 전에 화면 설정(신뢰도 기준·권고 고정)을 가져온다
-    (``ofdf.settings_sync``). 가져오기에 실패하면 직전 값으로 돈다. 없으면
-    코드 기본값(0.70 · 자동) — 기존 동작이다.
+    ``settings`` 가 있으면 판단 전에 Farm365 화면 설정(신뢰도 기준·권고 고정)을
+    가져온다(``ofdf.settings_sync``). 가져오기에 실패하면 직전 값으로 돈다. 없으면
+    현장 설정(``fusion.yaml`` + 현장 화면에서 바꾼 값)만으로 돈다. 둘이 함께 있을 때의
+    우선순위는 :func:`applied_control` 에 있다.
     """
-    observations = read_window(config)
+    hourly = read_hourly(config)
+    observations = read_window(config, hourly)
     if observations is None or observations.empty:
         return False
+    # 화면에서 바꾼 설정은 매 주기 다시 읽는다 — 재시작 없이 다음 판단부터 반영.
+    # 상태 파일이 어떻게 깨져 있어도 판단은 돈다. 못 읽으면 설정 파일 값으로 간다.
+    try:
+        site = config.site_settings()
+    except Exception:                                      # noqa: BLE001
+        LOG.exception("화면 설정을 읽지 못했다 — 설정 파일 값으로 판단한다")
+        site = config.base_settings()
 
     features = build_features(observations)
     now = pd.Timestamp(features.index[-1])
@@ -512,24 +906,26 @@ def run_once(
         if forecast_gate.last_error:
             LOG.warning("예보 실패: %s (%s)", forecast_gate.last_error, forecast_status)
 
-    by_horizon = judge_all(models, features)
-    # 조치는 대표 시계(가장 먼 것)로 정한다. 더 멀리 보는 쪽이 선행시간을
-    # 확보하고, 짧은 시계는 예상시점을 좁히는 데 쓴다.
-    levels, confidences, evidence = by_horizon[max(by_horizon)]
-    reasons = compound_reasons(
-        levels.get("rain_wet", 0), levels.get("disease", 0), levels.get("frost", 0)
+    # Farm365 화면 설정 — 판단 직전에 가져온다. 실패·범위 밖이면 sync 가 직전 값을
+    # 돌려준다(예외를 내지 않는다). 적용 보고에는 실제로 쓰는 구동부 목록(현장 화면에서
+    # 바꾼 것 포함)과, 현장 설정과 견줘 실제로 쓰는 신뢰도 기준을 싣는다.
+    remote = (settings.sync(site.installed_devices, site.confidence_threshold)
+              if settings is not None else None)
+    threshold, advisory_only, threshold_source = applied_control(site, remote)
+
+    by_horizon, levels, confidences, evidence, decision = assess(
+        models, observations, features, now, site.installed_devices, site=site,
+        confidence_threshold=threshold, force_advisory=advisory_only,
     )
-    sensors = sensors_from(observations, now)
-    # 화면 설정 — 판단 직전에 가져온다. 실패·범위 밖이면 sync 가 직전 값을 돌려준다.
-    remote = settings_mod.DEFAULTS
-    if settings is not None:
-        remote = settings.sync(config.installed_devices)
-    # 신뢰도 기준을 **명시해서** 넘긴다. 예전에는 넘기지 않아 엔진의 기본 인자(코드 상수)만
-    # 쓰였고, 값을 바꿀 길이 없었다.
-    decision = decide(levels, sensors, confidence=confidences, compound_reasons=reasons,
-                      confidence_threshold=remote.confidence_threshold,
-                      force_advisory=remote.advisory_only,
-                      installed_devices=config.installed_devices)
+    # 농가가 화면에서 누른 승인·거부(L3). 유효시간은 벽시계로 잰다 — 자료의
+    # 마지막 시각(now)은 수집이 밀리면 과거에 머문다.
+    try:
+        responses = site_mod.active_responses(config.state_dir)
+    except Exception:                                      # noqa: BLE001
+        LOG.exception("농가 응답을 읽지 못했다 — 응답 없이 판단한다")
+        responses = {}
+    applied = apply_user_responses(
+        decision, {key: item["response"] for key, item in responses.items()})
 
     judgements = [
         RiskJudgement(
@@ -545,7 +941,7 @@ def run_once(
         {k: float(observations.iloc[-1][k])
          for k in ("t_air", "rh", "canopy_temp", "soil_moisture", "soil_index")
          if k in observations.columns and pd.notna(observations.iloc[-1][k])},
-        judgements, decision,
+        judgements, decision, user_responses=applied, recorded_at=wall_clock(),
     ))
 
     active = [f"{RISK_LABELS_KO[r]} {LEVEL_NAMES[l]}" for r, l in levels.items() if l > 0]
@@ -573,7 +969,8 @@ def run_once(
             "uploadStatus": upload_status,
             "sensors": sensor_status(config),
             "environment": [
-                {"key": k, "name": k, "unit": "",
+                {"key": k, "name": upload_mod.feature_label(k),
+                 "unit": ENVIRONMENT_UNITS.get(k, ""),
                  "value": round(float(observations.iloc[-1][k]), 2)}
                 # soil_moisture 는 센서 실측, soil_index 는 물수지 대리지표다.
                 # 둘 다 보내고 화면이 실측을 먼저 쓴다 — 센서를 달아 놓고
@@ -595,14 +992,32 @@ def run_once(
                  }}
                 for r, l in levels.items()
             ],
-            "judgements": [], "actions": [
-                {"device": a.device, "command": a.command, "layer": int(a.layer),
+            "judgements": screen_judgements(by_horizon, levels, confidences, evidence, now),
+            "actions": [
+                {"id": a.action_id,
+                 "device": a.device, "command": a.command, "layer": int(a.layer),
                  "reason": a.reason, "riskType": a.risk_type,
                  "executed": not a.rejected_by and not a.advisory,
-                 "rejectedBy": a.rejected_by, "advisory": a.advisory}
+                 "rejectedBy": a.rejected_by, "advisory": a.advisory,
+                 # 농가가 승인하면 기계가 실행할 수 있는 권고에만 단추가 붙는다
+                 "needsApproval": a.needs_approval,
+                 "userResponse": a.user_response or None,
+                 "respondedAt": (responses.get(a.action_id) or {}).get("at")
+                                if a.user_response else None}
                 for a in decision.actions
             ],
-            "history": [], "series": {"time": [], "t_air": [], "canopy_temp": []},
+            "history": screen_history(journal),
+            "series": screen_series(observations),
+            "compare": compare_series(hourly),
+            "settings": site.values(),
+            # 이번 판단에 실제로 쓴 값. 현장 설정과 Farm365 화면 설정을 합친 결과라
+            # 위 settings(현장 화면이 고치는 값)와 다를 수 있다.
+            "applied": {
+                "confidenceThreshold": threshold,
+                "advisoryOnly": advisory_only,
+                "thresholdSource": threshold_source,
+                "remoteSync": settings is not None,
+            },
         })
     return True
 
@@ -685,6 +1100,56 @@ def run_sensors(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_demo(args: argparse.Namespace) -> int:
+    """상황별 시연을 돌린다. 현장 기록에는 아무것도 쓰지 않는다."""
+    from ofdf import demo
+
+    cases = demo.load_cases()
+    if args.list:
+        for case in cases:
+            print(f"{case.id:14s} {case.title}  [{case.kind}]")
+        return 0
+
+    if args.case != "all":
+        try:
+            cases = [demo.find_case(cases, name.strip())
+                     for name in args.case.split(",") if name.strip()]
+        except KeyError as exc:
+            LOG.error("%s", exc.args[0])
+            return 2
+
+    # 모델 위치와 설치 장치는 상주 실행과 같은 순서(명령행 → 설정 YAML → 기본값)로
+    # 정한다. 현장 설정을 그대로 물려야 '이 현장이면 이렇게 한다'가 된다.
+    for name in ("field", "journal", "dashboard", "zone", "period", "station", "devices"):
+        setattr(args, name, None)
+    config = load_config(args)
+    models = load_models(config.model_dir)
+    if not models:
+        LOG.error("모델이 하나도 없다: %s", config.model_dir)
+        return 1
+
+    payloads = []
+    for number, case in enumerate(cases, start=1):
+        steps = demo.replay(case, models, config.installed_devices)
+        text = demo.render_text(case, steps, number, len(cases))
+        if args.pause > 0:
+            # 시점(■) 단위로 끊어 찍는다
+            for block in text.split("\n\n"):
+                print(block + "\n", flush=True)
+                time.sleep(args.pause)
+        else:
+            print(text, flush=True)
+        payloads.append(demo.case_payload(case, steps))
+
+    print()
+    print("※ 위는 과거 실제 관측을 다시 흘려 넣은 시연이다. 현장 판단 이력·서버·현장 화면에는 "
+          "기록하지 않았고 장치도 움직이지 않았다.")
+    if args.export:
+        demo.write_export(Path(args.export), payloads, config.model_dir)
+        print(f"※ 시연 화면 자료: {args.export}  (dashboard/demo.html 에서 본다)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(
@@ -693,8 +1158,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.command == "sensors":
         return run_sensors(args)
+    if args.command == "demo":
+        return run_demo(args)
 
     config = load_config(args)
+
+    if args.command == "serve":
+        # 화면 서버는 모델을 읽지 않는다. 판단이 죽어도 화면은 떠 있어야 한다.
+        from ofdf import server
+
+        directory = Path(args.dashboard_dir) if args.dashboard_dir else (
+            config.dashboard_path.parent if config.dashboard_path else Path("dashboard"))
+        return server.serve(config, directory, host=args.bind, port=args.port)
 
     models = load_models(config.model_dir)
 
@@ -710,7 +1185,10 @@ def main(argv: list[str] | None = None) -> int:
     # models 는 {시계: {위험유형: 모델}} 이라 len() 은 시계 수다. 모델 수를
     # 묻는 자리이므로 실제 개수를 센다.
     LOG.info("ofdf %s · 모델 %d개(시계 %s) · 구간 '%s' · 주기 %d초",
-             __version__, sum(len(b) for b in models.values()),
+             __version__, sum(
+                 sum(len(v[0]) if k.endswith(BINARY_SUFFIX) else len(v) if k.endswith(RISKCV_SUFFIX) else 1
+                     for k, v in b.items() if k != COMPOUND_THRESHOLD_KEY)
+                 for b in models.values()),
              "·".join(f"{h}h" for h in sorted(models)),
              config.zone, config.period)
 
@@ -736,7 +1214,7 @@ def main(argv: list[str] | None = None) -> int:
     if settings is not None:
         LOG.info("화면 설정 동기화: %s (저장 %s)", settings.url, settings.store_path)
     else:
-        LOG.info("화면 설정 동기화 미설정 — 코드 기본값으로 돈다")
+        LOG.info("Farm365 화면 설정 동기화 미설정 — 현장 설정(fusion.yaml·현장 화면)으로 돈다")
 
     if args.command == "once":
         return 0 if run_once(config, models, journal, gate, uploader, settings) else 1

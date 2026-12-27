@@ -1,6 +1,6 @@
 "use client"
 
-// 노지 월간 리포트 `/daumlabs/field/report` — docs/plans/ofdf-m5-m7.md 3장.
+// 노지 월간 리포트 `/farm365/field/report` — docs/plans/ofdf-m5-m7.md 3장.
 //
 // 서버에 **수신된 판단**(field_risk_judgements)을 DB 함수 field_monthly_report 로 한 달치
 // 집계해 보인다. 세는 법은 supabase/migrations/field_report.sql 머리에 있고, 화면의
@@ -89,7 +89,7 @@ function ReportInner() {
       subtitle={r.subtitle}
       actions={
         <Button asChild variant="outline" className="min-h-[44px]">
-          <Link href="/daumlabs/dashboard">
+          <Link href="/farm365/dashboard">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             {of.shared.backToMonitoring}
           </Link>
@@ -104,7 +104,7 @@ function ReportInner() {
     return (
       <div className="space-y-6 animate-fade-in">
         {header}
-        <AgriEmptyState icon={Sprout} title={of.shared.noFieldBedsTitle} description={of.shared.noFieldBedsMsg} ctaLabel={of.shared.backToMonitoring} ctaHref="/daumlabs/dashboard" />
+        <AgriEmptyState icon={Sprout} title={of.shared.noFieldBedsTitle} description={of.shared.noFieldBedsMsg} ctaLabel={of.shared.backToMonitoring} ctaHref="/farm365/dashboard" />
       </div>
     )
   }

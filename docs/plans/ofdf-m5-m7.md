@@ -24,8 +24,8 @@
 
 ## 1. 공통 — 진입점과 라우트
 
-- 새 라우트 3개, 모두 `app/(dashboard)/daumlabs/field/` 아래. 기존 페이지처럼 `page.tsx` 는 뷰 한 줄만 부른다(`app/(dashboard)/daumlabs/dashboard/page.tsx` 와 같은 모양).
-  - `/daumlabs/field/cases` (커밋 A) · `/daumlabs/field/report` (커밋 B) · `/daumlabs/field/settings` (커밋 C)
+- 새 라우트 3개, 모두 `app/(dashboard)/farm365/field/` 아래. 기존 페이지처럼 `page.tsx` 는 뷰 한 줄만 부른다(`app/(dashboard)/daumlabs/dashboard/page.tsx` 와 같은 모양).
+  - `/farm365/field/cases` (커밋 A) · `/farm365/field/report` (커밋 B) · `/farm365/field/settings` (커밋 C)
   - 베드는 `?tank=<id>` 로 받는다. **Next.js 16.2.4 — `page.tsx`·`searchParams`/`useSearchParams`(Suspense 경계 요구 여부) 규약을 `node_modules/next/dist/docs/` 에서 읽고 쓴다. 기억으로 쓰지 않는다.**
 - **사이드바·하단 메뉴는 바꾸지 않는다**(수경재배 농가에게 노지 메뉴가 생기면 회귀). 진입은 모니터링 화면에서만:
   - `components/agri/openfield/field-links.tsx`(신규, 커밋 A) — 링크 줄. `agri-dashboard-view.tsx` 에서 `selectedIsField` 일 때만 `FieldRiskCard` 바로 아래에 렌더. 각 커밋이 자기 링크 한 개를 더한다.
@@ -53,7 +53,7 @@
    - `groupCases(rows, { from, to, now })` → `FieldCase[]`
    - `FieldCase`: `risk, start, end(마지막 위험 판단 시각), durationHours, peakLevel, peakAt(최고 등급 첫 시각), judgedCount(위험 판단 시각 수), confidenceMin, confidenceMean, firstExpectedOnset, evidence(peakAt 판단의 근거 최대 3), environmentAtPeak, executed[], advisory[], rejected[], openStart, ongoing`
    - 조치 세 목록은 사례 구간 안 판단 시각들의 `actions` 를 `장치 명령` 문자열로 중복 제거한 것. **위험유형별로 가르지 않는다**(전제 5 — 서버에 조치별 위험유형이 없다). 화면·CSV 머리에 "그 시각의 전체 조치"라고 적는다.
-3. `components/agri/openfield/field-cases-view.tsx`(신규) + `app/(dashboard)/daumlabs/field/cases/page.tsx`
+3. `components/agri/openfield/field-cases-view.tsx`(신규) + `app/(dashboard)/farm365/field/cases/page.tsx`
    - 머리: `AgriPageHeader` · 베드 선택 · 기간 단추(7일·30일·90일·1년 — `environment-card.tsx` `RangeButtons` 의 모양) · 위험유형 필터 칩 · [CSV 내보내기].
    - 목록: 최신순 카드/표. 한 줄 = 한 사례 — 위험유형(농가 말 `of.risk`) · 최고 등급(색은 `field-risk-card.tsx` 의 등급 색 재사용) · 시작~끝(KST) · 지속 · 판단 수.
    - 펼침: 근거 3개, 신뢰도 최저/평균, 예상 발생시각, 최고 등급 시각의 환경 9항목(`of.env`), 조치 3목록(`field-action-plain.ts` 로 농가 말, 못 바꾸면 원문).
@@ -109,7 +109,7 @@
    - `GRANT EXECUTE … TO authenticated`, `NOTIFY pgrst, 'reload schema'`, 파일 머리에 "무엇을 어떻게 세는가"와 위 한계를 `vision_uptime.sql` 처럼 적는다.
 2. `scripts/fixtures/field-report/` + `scripts/check-field-report-sql.sh` — `scripts/check-vision-uptime-sql.sh` 선례대로 **진짜 PostgreSQL** 에 올려 답을 대조. 최소 사례: 같은 `ts` 10행의 조치가 한 번만 세어지는가, KST 월 경계(10/31 23:00 KST·12/1 00:00 KST), 3시간 전망만 세는가, `mode` 있음/없음/섞임, 빈 달.
 3. `lib/db.ts` — `getFieldMonthlyReport(tankId, month)`(`supabase.rpc`). 함수 없음(마이그레이션 전)은 `null` 로 돌려 화면이 "아직 준비되지 않음(`field_report.sql` 실행 필요)"을 띄운다.
-4. `components/agri/openfield/field-report-view.tsx`(신규) + `app/(dashboard)/daumlabs/field/report/page.tsx`
+4. `components/agri/openfield/field-report-view.tsx`(신규) + `app/(dashboard)/farm365/field/report/page.tsx`
    - 머리: 베드 선택 · 월 선택(기본 = 지난달, 오늘 기준 2026-11) · 자료 출처 한 줄("서버에 수신된 판단 기준") · 수신 범위(`first_ts ~ last_ts`).
    - 타일 5: 판단 건수 · 유효 제어명령 · 상위계층 거부 · 권고모드 비율 · 판단 수신 가동률(`StatCard` 재사용).
    - 표: 위험유형 5 × 등급(주의·경계·긴급) 발생 건수.
@@ -167,7 +167,7 @@
 5. 엣지 `openfield/src/ofdf/action/recommend.py` — `decide(..., force_advisory: bool = False)` 추가. **L2 루프 안의 `advisory = force_advisory or score < confidence_threshold` 한 줄**만. `hardware_actions`·`field_rule_actions`·`BLOCKING_RULES` 는 건드리지 않는다. 기본값이 기존 동작이다.
 6. 엣지 `openfield/src/ofdf/cli.py` — `run_once` 에서 동기화 호출, `decide` 에 두 값 전달. `openfield/src/ofdf/upload.py` — 판단에 `"mode": decision.mode` 추가, `actions_from` 에 `risk_type` 추가. 서버 `app/api/field/_lib/judgements.ts` — `mode`(32자) 받아 저장. 구버전 서버·엣지 조합에서도 깨지지 않는다(서버는 모르는 키를 버리고, `mode` 는 없으면 null).
 7. `openfield/deploy/ofdf.default.example` — `OFDF_SETTINGS_URL` 예시 한 줄. `openfield/README.md` §0·§6 에 화면 설정 절, `docs/plans/openfield-merge.md` 4-2 계약에 `mode` 추가 사실 한 줄(민준이 쓴다).
-8. `components/agri/openfield/field-settings-view.tsx`(신규) + `app/(dashboard)/daumlabs/field/settings/page.tsx`
+8. `components/agri/openfield/field-settings-view.tsx`(신규) + `app/(dashboard)/farm365/field/settings/page.tsx`
    - ① 바꿀 수 있는 것: 신뢰도 기준(슬라이더+숫자, 0.70~0.95) · 운영 모드(2택). 저장 전 확인 창에 "이전값 → 새값".
    - ② 적용 상태: "장비 적용됨(시각)" / "장비가 아직 가져가지 않음(저장 버전 n, 적용 버전 m)" / "장비가 설정 동기화를 쓰지 않음(적용 보고 없음)".
    - ③ 바꿀 수 없는 것(읽기 전용): L0·L1 규칙 목록과 수치, 설치 구동부(엣지 보고값), 판정 기준값·장치 배치는 어디서 바꾸는지 안내.

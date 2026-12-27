@@ -1,6 +1,6 @@
 "use client"
 
-// 위험 사례 조회 `/daumlabs/field/cases` — docs/plans/ofdf-m5-m7.md 2장.
+// 위험 사례 조회 `/farm365/field/cases` — docs/plans/ofdf-m5-m7.md 2장.
 //
 // field_risk_judgements 의 주의 이상 판단을 "베드 × 위험유형"의 사례로 묶어 최신순으로 보인다.
 // 묶는 규칙은 field-cases.ts(OFDF event_ids 를 옮긴 순수 함수)가 쥐고, 여기는 그리기만 한다.
@@ -117,7 +117,7 @@ function CasesInner() {
       subtitle={c.subtitle}
       actions={
         <Button asChild variant="outline" className="min-h-[44px]">
-          <Link href="/daumlabs/dashboard">
+          <Link href="/farm365/dashboard">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             {of.shared.backToMonitoring}
           </Link>
@@ -132,7 +132,7 @@ function CasesInner() {
     return (
       <div className="space-y-6 animate-fade-in">
         {header}
-        <AgriEmptyState icon={Sprout} title={of.shared.noFieldBedsTitle} description={of.shared.noFieldBedsMsg} ctaLabel={of.shared.backToMonitoring} ctaHref="/daumlabs/dashboard" />
+        <AgriEmptyState icon={Sprout} title={of.shared.noFieldBedsTitle} description={of.shared.noFieldBedsMsg} ctaLabel={of.shared.backToMonitoring} ctaHref="/farm365/dashboard" />
       </div>
     )
   }

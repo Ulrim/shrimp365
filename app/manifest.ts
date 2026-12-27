@@ -1,6 +1,25 @@
 import { MetadataRoute } from "next"
 
-export default function manifest(): MetadataRoute.Manifest {
+import { currentBrand } from "@/lib/brand-server"
+
+// 도메인마다 앱 이름·첫 화면·테마색이 다르다(설계서 docs/plans/farm365-domain.md 5장).
+// 아이콘은 Farm365 전용 그림이 나올 때까지 같은 물방울 아이콘을 쓴다.
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const shrimp = shrimpManifest()
+  if ((await currentBrand()) !== "farm365") return shrimp
+  return {
+    ...shrimp,
+    // id 를 따로 두어 두 도메인에서 설치한 앱이 서로 다른 앱으로 잡히게 한다.
+    id: "/farm365/home",
+    name: "Farm365 — 스마트팜 관리",
+    short_name: "Farm365",
+    description: "양액 관리·노지 재해위험 AI·수요 예측을 한 화면에서.",
+    start_url: "/farm365/home",
+    theme_color: "#15803D",
+  }
+}
+
+function shrimpManifest(): MetadataRoute.Manifest {
   return {
     name: "Shrimp365 — AI 새우 양식 관리",
     short_name: "Shrimp365",

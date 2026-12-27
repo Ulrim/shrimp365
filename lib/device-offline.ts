@@ -150,6 +150,26 @@ export interface OfflineDevice {
   last_seen_at: string | null
 }
 
+/**
+ * 연동기(브리지)로 붙은 기기를 뺀다 — 그 기기의 끊김은 **연동 감시 배치**가 맡는다.
+ *
+ * 끊김을 지켜보는 곳이 둘이다. 이 스케줄러(고정 30분)와 연동 감시
+ * (app/api/agri/jobs/integration-watch — 전송 주기에 맞춘 기준, lib/integration-status.ts).
+ * 둘이 같은 기기를 보면 끊김 한 번에 푸시가 두 번 나가고("수신 끊김" + "연동 끊김"),
+ * 10분 주기로 올리는 연동 장비는 연동 감시가 아직 정상으로 보는 30분에 이쪽 알림을 받는다.
+ * 그래서 기기마다 주인을 하나로 둔다: 하트비트를 보낸 적 있는 기기(integration_heartbeats 에
+ * 줄이 있는 기기)는 연동 감시, 그 밖은 이 스케줄러. 알림을 만들 때와 닫을 때 모두 같은 목록으로 거른다.
+ *
+ * @param bridgeDeviceIds integration_heartbeats.device_id 목록
+ */
+export function withoutBridgeDevices<T extends { id: string }>(
+  devices: readonly T[],
+  bridgeDeviceIds: ReadonlySet<string>,
+): T[] {
+  if (bridgeDeviceIds.size === 0) return devices.slice()
+  return devices.filter(d => !bridgeDeviceIds.has(d.id))
+}
+
 /** 이 기기가 "끊김" 상태인가 — 활성이고, 수조에 붙어 있고, 수신한 적이 있고, 그 뒤
  *  OFFLINE_AFTER_MIN 넘게 조용하다. 한 번도 안 보낸 기기는 끊긴 것이 아니다. */
 export function isDeviceOffline(d: OfflineDevice, now: number): boolean {

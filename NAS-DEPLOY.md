@@ -229,3 +229,56 @@ Ollama 를 켜지 않거나(모델 미pull 포함) 중간에 꺼져도 AI 어드
 > NAS의 Ollama를 Vercel에서 쓰려면 Cloudflare Tunnel로 공개 HTTPS URL을 만들어
 > AI_BASE_URL에 넣는 방법도 있으나(Ollama 자체 인증이 없어 Access 보호 필수),
 > 운영 기본은 Groq를 권장.
+
+---
+
+## Farm365 수요 예측 배치 (작업 스케줄러)
+
+Vercel 에서는 `vercel.json` 의 crons 가 돌지만 NAS(Docker)에는 스케줄러가 없다.
+Synology DSM → **제어판 → 작업 스케줄러 → 생성 → 예약된 작업 → 사용자 정의 스크립트**로 두 개를 만든다.
+`CRON_SECRET` 은 `.env.local`(7장)에 넣은 값과 같아야 한다. 자세한 내용은 `docs/plans/agri-forecast.md`.
+
+| 작업 | 일정 | 스크립트 |
+|---|---|---|
+| 외부 자료 수집 | 매일 03:10 | `curl -fsS -H "Authorization: Bearer <CRON_SECRET>" http://localhost:3000/api/agri/jobs/collect-external` |
+| 주간 예측 | 매주 월요일 03:40 | `curl -fsS -H "Authorization: Bearer <CRON_SECRET>" http://localhost:3000/api/agri/jobs/run-forecast` |
+
+포트(3000)는 `docker-compose.yml` 의 공개 포트에 맞춘다. 수집이 실패해도 예측과 화면은 마지막 값으로 돈다.
+
+---
+
+## Farm365 도메인 (도메인 구입 후)
+
+Farm365 는 같은 앱·같은 DB 를 쓰고, 들어온 **도메인(Host)** 으로 Farm365 랜딩·로그인 화면·앱 이름을 보여 준다.
+설계서: `docs/plans/farm365-domain.md`. 값을 비워 두면 Farm365 도메인은 없는 것이고 지금과 똑같이 돈다.
+
+1. **DNS** — `farm365.kr`, `www.farm365.kr` 을 NAS 공인 IP(또는 Vercel 안내값)로.
+2. **리버스 프록시** — DSM 제어판 → 로그인 포털 → 고급 → 역방향 프록시에 두 호스트를 추가하고 대상은
+   기존과 같은 `localhost:3000`. 인증서(Let's Encrypt)도 두 호스트로 발급한다.
+   **원래 Host 헤더를 그대로 넘겨야 한다.** DSM 역방향 프록시는 기본으로 넘기지만, 다른 프록시를 쓰면
+   `proxy_set_header Host $host;` 를 확인한다. Host 가 `localhost:3000` 으로 바뀌면 모든 요청이 Shrimp365 로 보인다.
+3. **빌드 값** — `docker-compose.yml` 의 build args:
+   ```
+   NEXT_PUBLIC_FARM_SITE_URL:     https://www.farm365.kr
+   NEXT_PUBLIC_FARM_HOSTS:        www.farm365.kr,farm365.kr
+   ```
+   `NEXT_PUBLIC_*` 는 빌드 때 굳으므로 `sudo docker compose build --no-cache && sudo docker compose up -d`.
+   Vercel 이면 프로젝트 환경변수에 같은 두 값을 넣고 다시 배포한다(미리보기 도메인을 쓰려면 HOSTS 에 추가).
+4. **Supabase** — Authentication → URL Configuration → Redirect URLs 에 추가:
+   `https://www.farm365.kr/**` (메일 링크에 `?next=` 가 붙으므로 와일드카드로; Site URL 은 그대로 shrimp365).
+   shrimp365 쪽이 어떻게 등록돼 있는지 먼저 보고 같은 꼴로 맞춘다. 메일 템플릿의 "Shrimp365" 문구는 두 제품 공용 표현으로 바꾸는 것을 권한다.
+5. **네이버 개발자센터** — 애플리케이션 → API 설정 → Callback URL 에 `https://www.farm365.kr/auth/naver/callback` 추가,
+   서비스 URL 에 `https://www.farm365.kr` 추가.
+6. **확인**
+   ```
+   curl -sI https://www.farm365.kr/            # 200, Farm365 랜딩
+   curl -sI https://www.farm365.kr/cardnews    # 308 → https://www.shrimp365.kr/cardnews
+   curl -s  https://www.farm365.kr/manifest.webmanifest | grep Farm365
+   ```
+   그다음 Farm365 주소에서 새 계정으로 가입 → 확인 메일 링크가 farm365 주소로 돌아오는지 본다.
+
+`farm365.kr`(www 없음)으로 들어오면 앱이 `www.farm365.kr` 로 넘긴다(308) — 인증 쿠키가 호스트마다 따로라
+한 곳으로 모은다. 그래서 Supabase·네이버에는 www 주소만 등록하면 된다. 미리보기 도메인을 HOSTS 에 넣었다면
+그 주소의 `/auth/callback`·`/auth/naver/callback` 도 Supabase·네이버에 따로 등록해야 그 도메인에서 로그인이 된다.
+
+로그인은 도메인마다 따로다(같은 계정이어도 처음 한 번은 다시 로그인). 장비가 자료를 보내는 주소는 바꾸지 않아도 된다.

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
+import { serverSiteUrl } from "@/lib/brand"
 
 /**
  * Auth callback for email confirmation, magic links, and password recovery.
@@ -14,7 +15,8 @@ import { createServerClient } from "@supabase/ssr"
  * Point emailRedirectTo / redirectTo at: `${SITE_URL}/auth/callback?next=/home`
  */
 export async function GET(req: NextRequest) {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin
+  // Farm365 도메인으로 들어온 요청은 Farm365 정식 주소로 돌아간다(lib/brand.ts). 그 밖은 전과 같다.
+  const siteUrl = serverSiteUrl(req.headers.get("host"), req.nextUrl.origin)
   const { searchParams } = req.nextUrl
 
   const code = searchParams.get("code")

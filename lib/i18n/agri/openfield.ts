@@ -101,7 +101,7 @@ export interface AgriOpenfieldDict {
     noFieldBedsMsg: string
     backToMonitoring: string
   }
-  /** 위험 사례 조회(/daumlabs/field/cases). */
+  /** 위험 사례 조회(/farm365/field/cases). */
   cases: {
     title: string
     subtitle: string
@@ -138,7 +138,7 @@ export interface AgriOpenfieldDict {
     howTitle: string
     how: string[]
   }
-  /** 월간 리포트(/daumlabs/field/report). */
+  /** 월간 리포트(/farm365/field/report). */
   report: {
     title: string
     subtitle: string
@@ -178,7 +178,7 @@ export interface AgriOpenfieldDict {
     howTitle: string
     how: string[]
   }
-  /** 노지 설정(/daumlabs/field/settings). 바꿀 수 있는 값은 신뢰도 기준·운영 모드 둘뿐이다. */
+  /** 노지 설정(/farm365/field/settings). 바꿀 수 있는 값은 신뢰도 기준·운영 모드 둘뿐이다. */
   settings: {
     title: string
     subtitle: string
@@ -212,6 +212,8 @@ export interface AgriOpenfieldDict {
     applyNever: string
     applyNeverHelp: string
     effectiveNow: string
+    /** 장비가 보고한 기준이 저장한 값보다 높을 때 — 현장 화면 설정이 더 높아 그 값으로 돈다. `{{value}}`. */
+    effectiveHigherNote: string
     lastReport: string
     lockedTitle: string
     lockedWhy: string
@@ -373,6 +375,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "달은 한국 시간으로 자릅니다(1일 0시부터 다음 달 1일 0시 전까지).",
         "판단 건수는 판단 시각 기준입니다. 한 판단 시각에는 위험 5종 × 전망 2개의 판단이 있지만 1건으로 셉니다. 장비는 5분마다 돌지만 판단 시각은 정시 단위라 서버에는 한 시간에 한 건이 남습니다 — 장비 안 기록(5분 주기 단위)의 건수와 다를 수 있습니다.",
         "유효 제어명령과 상위계층 거부는 판단 시각마다 그 시각의 조치를 한 번만 셉니다.",
+        "유효 제어명령은 장비 현장 화면 월간 리포트의 '장치 제어명령'(목표 60회)과 다른 숫자입니다. 여기서는 밤새 이어진 명령도 판단 시각(1시간)마다 세고 알림도 넣습니다. 현장 화면은 새로 내린 명령만 한 번 세고 알림은 뺍니다 — 목표 60회는 현장 화면의 숫자로 봅니다.",
         "위험등급 발생은 3시간 전망만 셉니다. 1시간 전망은 세지 않습니다.",
         "권고모드 비율은 권고모드였던 판단 시각 ÷ 판단 건수입니다.",
         "판단 수신 가동률은 판단이 수신된 시간 칸 수 ÷ 그 달의 전체 시간 수입니다. 진행 중인 달은 지금까지의 시간으로 나눕니다.",
@@ -408,6 +411,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       applyNever: "장비가 설정 동기화를 쓰지 않음 (적용 보고 없음)",
       applyNeverHelp: "장비에 설정 동기화가 배포되기 전에는 여기서 저장해도 장비에 적용되지 않습니다. 장비는 기본값(신뢰도 기준 0.70 · 자동)으로 돕니다.",
       effectiveNow: "장비가 지금 쓰는 값",
+      effectiveHigherNote: "장비 현장 화면에서 정한 기준({{value}})이 더 높아 그 값으로 돕니다. 장비는 두 값 중 더 높은 쪽을 씁니다 — 여기서 낮춘 값은 현장 설정을 낮추기 전에는 쓰이지 않습니다.",
       lastReport: "마지막 보고",
       lockedTitle: "여기서 바꿀 수 없는 것",
       lockedWhy: "아래 규칙은 화면 설정으로 끄거나 바꿀 수 없습니다. 권고 고정이어도, 통신이 끊겨도 그대로 작동합니다.",
@@ -582,6 +586,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "Months are cut in Korea time (from 00:00 on the 1st to just before 00:00 on the 1st of the next month).",
         "Judgements are counted by judgement time. One judgement time holds 5 risks × 2 outlooks but counts once. The device runs every 5 minutes, yet judgement times are on the hour, so the server keeps one per hour — this can differ from the device's own log, which counts 5-minute cycles.",
         "Effective control commands and upper-layer rejections count each judgement time's actions once.",
+        "Effective control commands is not the same number as “device control commands” (target 60) in the on-site panel's monthly report. Here a command that stays on overnight is counted at every judgement time (hourly) and notifications are included. The on-site panel counts only newly issued commands once and leaves notifications out — the 60-command target is judged on the on-site figure.",
         "Risk levels raised count the 3 h outlook only, not the 1 h outlook.",
         "Advisory-mode share is advisory judgement times ÷ judgements.",
         "Judgement reception uptime is hours with a judgement ÷ hours in the month. For a month in progress, hours so far.",
@@ -617,6 +622,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       applyNever: "Device is not using settings sync (no report received)",
       applyNeverHelp: "Until settings sync is deployed on the device, saving here does not reach it. The device runs on defaults (threshold 0.70, automatic).",
       effectiveNow: "Values the device is using now",
+      effectiveHigherNote: "The threshold set on the device's on-site panel ({{value}}) is higher, so the device runs on that. It uses the higher of the two — a lower value saved here is not used until the on-site setting is lowered.",
       lastReport: "Last report",
       lockedTitle: "What cannot be changed here",
       lockedWhy: "The rules below cannot be switched off or changed from this screen. They keep working in advisory-only mode and when the link is down.",
@@ -791,6 +797,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "Tháng được cắt theo giờ Hàn Quốc (từ 0 giờ ngày 1 đến trước 0 giờ ngày 1 tháng sau).",
         "Số đánh giá tính theo thời điểm đánh giá. Một thời điểm có 5 loại rủi ro × 2 dự báo nhưng chỉ tính một lần. Thiết bị chạy mỗi 5 phút, nhưng thời điểm đánh giá theo giờ tròn nên máy chủ chỉ giữ một lần mỗi giờ — có thể khác với nhật ký của thiết bị (đếm theo chu kỳ 5 phút).",
         "Lệnh điều khiển hiệu lực và số bị lớp trên từ chối chỉ đếm biện pháp của mỗi thời điểm một lần.",
+        "Lệnh điều khiển hiệu lực khác với “lệnh điều khiển thiết bị” (mục tiêu 60 lần) trong báo cáo tháng trên màn hình tại hiện trường. Ở đây, lệnh kéo dài suốt đêm được đếm ở mỗi thời điểm đánh giá (mỗi giờ) và tính cả thông báo. Màn hình tại hiện trường chỉ đếm một lần cho lệnh mới ban hành và không tính thông báo — mục tiêu 60 lần được xét theo con số tại hiện trường.",
         "Số lần xuất hiện mức rủi ro chỉ tính dự báo 3 giờ, không tính dự báo 1 giờ.",
         "Tỷ lệ chế độ khuyến nghị = số thời điểm ở chế độ khuyến nghị ÷ số đánh giá.",
         "Tỷ lệ nhận đánh giá = số giờ có đánh giá ÷ tổng số giờ của tháng. Tháng đang diễn ra thì chia cho số giờ đến hiện tại.",
@@ -826,6 +833,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       applyNever: "Thiết bị không dùng đồng bộ cài đặt (chưa có báo cáo)",
       applyNeverHelp: "Trước khi triển khai đồng bộ cài đặt lên thiết bị, lưu ở đây sẽ không tới được thiết bị. Thiết bị chạy với mặc định (ngưỡng 0,70, tự động).",
       effectiveNow: "Giá trị thiết bị đang dùng",
+      effectiveHigherNote: "Ngưỡng đặt trên màn hình tại hiện trường của thiết bị ({{value}}) cao hơn nên thiết bị chạy theo giá trị đó. Thiết bị dùng giá trị cao hơn trong hai giá trị — giá trị thấp hơn lưu ở đây chưa được dùng cho đến khi hạ cài đặt tại hiện trường.",
       lastReport: "Báo cáo gần nhất",
       lockedTitle: "Những gì không thể thay đổi ở đây",
       lockedWhy: "Các quy tắc dưới đây không thể tắt hay thay đổi từ màn hình này. Chúng vẫn hoạt động ở chế độ chỉ khuyến nghị và khi mất kết nối.",
@@ -1000,6 +1008,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
         "Bulan dipotong menurut waktu Korea (dari pukul 00.00 tanggal 1 hingga sebelum pukul 00.00 tanggal 1 bulan berikutnya).",
         "Penilaian dihitung per waktu penilaian. Satu waktu berisi 5 risiko × 2 prakiraan tetapi dihitung sekali. Perangkat berjalan tiap 5 menit, namun waktu penilaian tepat per jam sehingga server menyimpan satu per jam — bisa berbeda dari catatan perangkat yang menghitung siklus 5 menit.",
         "Perintah kendali efektif dan penolakan lapisan atas menghitung tindakan tiap waktu penilaian satu kali.",
+        "Perintah kendali efektif berbeda dengan “perintah kendali perangkat” (target 60 kali) pada laporan bulanan di panel lapangan. Di sini, perintah yang berlangsung semalaman dihitung pada setiap waktu penilaian (per jam) dan notifikasi ikut dihitung. Panel lapangan hanya menghitung perintah yang baru dikeluarkan satu kali dan tidak menghitung notifikasi — target 60 kali dinilai dari angka panel lapangan.",
         "Kemunculan tingkat risiko hanya menghitung prakiraan 3 jam, bukan 1 jam.",
         "Porsi mode saran = waktu penilaian dalam mode saran ÷ jumlah penilaian.",
         "Ketersediaan penerimaan penilaian = jam yang memiliki penilaian ÷ jumlah jam dalam bulan. Untuk bulan berjalan, jam hingga saat ini.",
@@ -1035,6 +1044,7 @@ export const agriOpenfield: Record<Locale, AgriOpenfieldDict> = {
       applyNever: "Perangkat tidak memakai sinkronisasi pengaturan (belum ada laporan)",
       applyNeverHelp: "Sebelum sinkronisasi pengaturan dipasang di perangkat, menyimpan di sini tidak sampai ke perangkat. Perangkat berjalan dengan bawaan (ambang 0,70, otomatis).",
       effectiveNow: "Nilai yang dipakai perangkat sekarang",
+      effectiveHigherNote: "Ambang yang diatur di panel lapangan perangkat ({{value}}) lebih tinggi, jadi perangkat memakai nilai itu. Perangkat memakai yang lebih tinggi dari keduanya — nilai lebih rendah yang disimpan di sini tidak dipakai sampai pengaturan lapangan diturunkan.",
       lastReport: "Laporan terakhir",
       lockedTitle: "Yang tidak dapat diubah di sini",
       lockedWhy: "Aturan di bawah ini tidak dapat dimatikan atau diubah dari layar ini. Aturan tetap bekerja dalam mode hanya saran dan saat koneksi putus.",

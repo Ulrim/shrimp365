@@ -1525,6 +1525,7 @@ export const id: Dict = {
     connecting: "Menghubungkan…",
     connect: "Hubungkan",
     connectFailed: "Koneksi gagal",
+    alreadyLinked: "Kode ini sudah terhubung. Periksa perangkat di daftar perangkat.",
   },
   geo: {
     errUnsupported: "Browser ini tidak mendukung fitur lokasi.",

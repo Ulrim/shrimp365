@@ -1,6 +1,6 @@
 // 농업(스마트팜) 사전 — AI 어드바이저·AI 이상감지 섹션. 4개 언어를 한 파일에 둔다.
 //
-// `/daumlabs/ai-advisor` 화면(문구·추천 질문)과 모니터링의 AI 이상감지 카드가 읽는다.
+// `/farm365/ai-advisor` 화면(문구·추천 질문)과 모니터링의 AI 이상감지 카드가 읽는다.
 // 새우 모드의 t.aiAdvisor 는 건드리지 않는다 — 새우 화면은 그대로여야 한다.
 import type { Locale } from "@/lib/i18n"
 

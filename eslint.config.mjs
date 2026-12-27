@@ -26,6 +26,13 @@ const eslintConfig = defineConfig([
       "react-hooks/static-components": "off",
     },
   },
+  {
+    // 아라온실 브리지는 엣지 서버의 Node 에서 그대로 도는 CommonJS 다(번들·변환 없음).
+    files: ["integrations/araon/**/*.js"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

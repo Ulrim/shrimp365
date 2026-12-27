@@ -3,11 +3,13 @@
 import { useState, useEffect } from "react"
 import { X, Cookie } from "lucide-react"
 import { useT } from "@/lib/i18n-context"
+import { useBrand } from "@/lib/brand-context"
 
 const CONSENT_KEY = "shrimp365_cookie_consent"
 
 export function CookieConsent() {
   const { t } = useT()
+  const brand = useBrand()
   const c = t.cookie
   const [visible, setVisible] = useState(false)
 
@@ -51,7 +53,7 @@ export function CookieConsent() {
           </button>
         </div>
         <p className="text-xs text-muted-foreground leading-relaxed">
-          {c.message}{" "}
+          {c.message.replace("Shrimp365", brand.name)}{" "}
           <a href="/privacy" className="text-ocean-500 hover:underline">{c.privacyLink}</a>
         </p>
         <div className="flex gap-2">

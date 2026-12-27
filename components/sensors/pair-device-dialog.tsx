@@ -39,7 +39,7 @@ function locationText(g: GeoLabels, outcome: Exclude<LocationOutcome, "located">
  * 승인 전까지 장비는 아무 데이터도 올릴 수 없다.
  *
  * 버튼은 셸 강조색 토큰(`bg-brand`)을 따른다 — 새우 화면에서는 #1E40AF, 농업
- * 화면(/daumlabs)에서는 녹색. 새우·농업 농장 화면이 함께 쓰는 조각이라서다.
+ * 화면(/farm365)에서는 녹색. 새우·농업 농장 화면이 함께 쓰는 조각이라서다.
  *
  * 여는 버튼(trigger)은 세 가지다.
  *  · `dashed`(기본) — 기기 목록 아래의 조용한 점선 버튼(기기가 이미 있을 때).
@@ -121,6 +121,8 @@ export function PairDeviceDialog({ tank, onSuccess, trigger = "dashed", open: op
         }),
       })
       const json = await res.json()
+      // 이미 승인한 코드를 다시 넣었다 — 실패가 아니므로 보는 언어로 알려 준다.
+      if (!res.ok && json?.code === "already_linked") throw new Error(t.pairDevice.alreadyLinked)
       // 서버가 준 code 로 현재 언어 문구를 고른다. code 가 없으면 서버 문구(error) 그대로.
       if (!res.ok) throw new Error(pairErrorText(t, json, `${t.pairDevice.connectFailed} (${res.status})`))
       setResult({

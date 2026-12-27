@@ -17,6 +17,11 @@
  *  2. 복구 — 미해결 끊김 알림이 있는 수조에 알림이 다루는 끊김(7일 안)이 하나도 없으면 닫는다.
  *     수집 라우트는 이 알림을 닫지 않는다(그쪽은 자기가 판정한 항목만 닫는다) — 닫는 곳은 여기뿐이다.
  *
+ * ★ 연동기(아라온실 브리지)로 붙은 기기는 **여기서 다루지 않는다** — integration_heartbeats 에 줄이
+ *   있는 기기의 끊김은 연동 감시 배치(app/api/agri/jobs/integration-watch)가 전송 주기에 맞춘 기준으로
+ *   알린다. 둘이 같은 기기를 보면 끊김 한 번에 푸시가 두 번 나가고, 10분 주기 장비가 30분에 잘못 울린다
+ *   (lib/device-offline.ts withoutBridgeDevices).
+ *
  * ★ 인증은 세션이 아니라 CRON_SECRET 이다(app/api/mrv/jobs/evaluate-alerts 와 같은 방식).
  *   모든 계정의 기기를 도는 창구라 어떤 사용자 세션으로도 열어서는 안 된다. 비밀값이
  *   설정돼 있지 않으면 열어 두지 않고 503 으로 닫는다.
@@ -33,7 +38,7 @@ import { createAdminClient } from "@/lib/supabase-server"
 import { sendAlertPush } from "@/lib/push-server"
 import {
   OFFLINE_AFTER_MIN, OFFLINE_MAX_AGE_DAYS, OFFLINE_PARAMETER,
-  offlineAlertDecision, offlineAlertMessage, offlineCandidatesByTank, recoveredTanks,
+  offlineAlertDecision, offlineAlertMessage, offlineCandidatesByTank, recoveredTanks, withoutBridgeDevices,
   type OfflineCandidate, type OfflineDevice,
 } from "@/lib/device-offline"
 
@@ -120,6 +125,29 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<PageRe
   return { rows, truncated: true }
 }
 
+/** 연동기 하트비트 표가 아직 없는 DB(araon_service.sql 미실행) — 연동 기기가 없는 것으로 본다. */
+function isMissingHeartbeatTable(err: { code?: string; message?: string }): boolean {
+  return err.code === "42P01" || err.code === "PGRST205"
+    || (/integration_heartbeats/.test(err.message ?? "") && /(does not exist|not find|schema cache)/i.test(err.message ?? ""))
+}
+
+/**
+ * 주어진 기기 중 연동기(브리지)로 붙은 것의 id — integration_heartbeats 에 줄이 있는 기기.
+ * 읽지 못하면 던진다. 부르는 쪽은 그때 거르지 않고 진행한다(알림을 빠뜨리는 것보다 겹치는 편이 낫다).
+ */
+async function bridgeDeviceIds(admin: ReturnType<typeof createAdminClient>, deviceIds: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const ids of chunk(deviceIds, IN_CHUNK)) {
+    const { data, error } = await admin.from("integration_heartbeats").select("device_id").in("device_id", ids)
+    if (error) {
+      if (isMissingHeartbeatTable(error)) return new Set()
+      throw new Error(error.message)
+    }
+    for (const row of data ?? []) out.add(row.device_id as string)
+  }
+  return out
+}
+
 async function run(req: NextRequest): Promise<NextResponse> {
   const denied = authorizeCron(req)
   if (denied) return denied
@@ -134,7 +162,7 @@ async function run(req: NextRequest): Promise<NextResponse> {
   }
   // offline_devices 만 기기 수, 나머지는 **수조** 수다(알림은 수조에 붙는다).
   const counts = {
-    offline_devices: 0, offline_tanks: 0, created: 0,
+    offline_devices: 0, offline_tanks: 0, skipped_bridge_devices: 0, created: 0,
     skipped_existing: 0, skipped_cooldown: 0, skipped_inactive_tank: 0, deferred: 0,
     resolved: 0,
   }
@@ -157,7 +185,7 @@ async function run(req: NextRequest): Promise<NextResponse> {
   try {
     const offlineBefore = new Date(now - OFFLINE_AFTER_MIN * 60_000).toISOString()
     const notOlderThan = new Date(now - OFFLINE_MAX_AGE_DAYS * 86_400_000).toISOString()
-    const { rows: offlineDevices, truncated } = await readAll<OfflineDevice>((from, to) => admin
+    const { rows: scanned, truncated } = await readAll<OfflineDevice>((from, to) => admin
       .from("sensor_devices")
       .select(DEVICE_COLS)
       .eq("active", true)
@@ -168,6 +196,15 @@ async function run(req: NextRequest): Promise<NextResponse> {
       .order("id", { ascending: true })
       .range(from, to), MAX_CANDIDATE_DEVICES)
     if (truncated) note("offline scan", `끊긴 기기가 ${MAX_CANDIDATE_DEVICES}대를 넘어 일부만 읽었습니다`)
+
+    // 연동기로 붙은 기기는 연동 감시 배치의 몫이다(머리말 ★). 목록을 읽지 못하면 거르지 않는다.
+    let offlineDevices = scanned
+    try {
+      offlineDevices = withoutBridgeDevices(scanned, await bridgeDeviceIds(admin, scanned.map(d => d.id)))
+      counts.skipped_bridge_devices = scanned.length - offlineDevices.length
+    } catch (e) {
+      note("bridge lookup", e)
+    }
 
     // DB 가 이미 걸렀지만 같은 규칙을 한 번 더 태운다 — 판정의 기준은 순수 함수 쪽이다.
     const byTank = offlineCandidatesByTank(offlineDevices, now)
@@ -272,7 +309,14 @@ async function run(req: NextRequest): Promise<NextResponse> {
       // 다 못 읽었으면 이 묶음은 닫지 않는다 — 못 본 기기가 끊겨 있을 수 있다.
       if (devices.truncated) { note("recovery", `수조 묶음의 기기가 ${MAX_TANK_DEVICES}대를 넘어 닫기를 건너뜁니다`); continue }
 
-      const recovered = recoveredTanks(ids, devices.rows, now)
+      // 만들 때와 같은 목록으로 거른다 — 연동 기기의 끊김이 이쪽 알림을 붙잡아 두지 않게.
+      let own = devices.rows
+      try {
+        own = withoutBridgeDevices(devices.rows, await bridgeDeviceIds(admin, devices.rows.map(d => d.id)))
+      } catch (e) {
+        note("bridge lookup", e)
+      }
+      const recovered = recoveredTanks(ids, own, now)
       if (recovered.length === 0) continue
       const { data: closed, error: closeError } = await admin
         .from("alerts")

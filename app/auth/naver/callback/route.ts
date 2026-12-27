@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase-server"
+import { serverSiteUrl } from "@/lib/brand"
 
 /**
  * 네이버 로그인 2단계 — 인가 코드를 받아 세션을 발급한다.
@@ -12,7 +13,8 @@ import { createAdminClient } from "@/lib/supabase-server"
  *  5. magiclink 해시 토큰 생성 → 기존 /auth/callback 으로 넘겨 세션 쿠키 설정
  */
 export async function GET(req: NextRequest) {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin
+  // Farm365 도메인으로 들어온 요청은 Farm365 정식 주소로 돌아간다(lib/brand.ts). 그 밖은 전과 같다.
+  const siteUrl = serverSiteUrl(req.headers.get("host"), req.nextUrl.origin)
   const fail = (reason: string) =>
     NextResponse.redirect(new URL(`/login?error=${reason}`, siteUrl))
 

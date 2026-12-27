@@ -5,7 +5,7 @@
 // 사전(`useAgriT().environment.param[key]`)에 있고 여기엔 없다 — agri-params.ts 와 같은 규약.
 //
 // 판정 색(정상/주의/위험)은 없다. 작물·생육 단계마다 적정값이 달라 값만 보여 준다.
-import { Thermometer, Droplets, Sprout, Layers, Wind, Navigation, CloudRain, CloudDrizzle, Sun, SunDim, Gauge } from "lucide-react"
+import { Thermometer, Droplets, Sprout, Layers, Wind, Navigation, CloudRain, CloudDrizzle, Sun, SunDim, Gauge, Lightbulb } from "lucide-react"
 import type { IconComponent } from "@/types"
 import { strictNumber } from "@/lib/strict-number"
 
@@ -13,6 +13,7 @@ export type EnvParamKey =
   | "air_temp" | "canopy_temp" | "humidity" | "soil_moisture" | "soil_temp"
   | "wind_speed" | "wind_gust" | "wind_dir" | "rain_day" | "rain_rate"
   | "solar" | "uv_index" | "pressure"
+  | "ppfd"
 
 export interface EnvParam {
   key: EnvParamKey
@@ -41,13 +42,16 @@ export const ENV_PARAMS: readonly EnvParam[] = [
   { key: "rain_rate",     unit: "mm/h", digits: 1, range: [0, 500], color: "#6366f1", icon: CloudDrizzle },
   { key: "solar",         unit: "W/m²", digits: 0, range: [0, 2000], color: "#eab308", icon: Sun },
   { key: "uv_index",      unit: "",     digits: 1, range: [0, 20], color: "#a855f7", icon: SunDim },
+  // 광합성 유효광량(PPFD) — 실내·수직농장 베드의 LED 광량. 일사(W/m²)와 단위가 달라 바꿔 넣지 않는다.
+  // 아라온실 연동(integrations/araon)·ppfd.sql 에서 생긴 칸.
+  { key: "ppfd",          unit: "μmol/m²/s", digits: 0, range: [0, 3000], color: "#84cc16", icon: Lightbulb },
   { key: "pressure",      unit: "hPa",  digits: 1, range: [800, 1100], color: "#8b5cf6", icon: Gauge },
 ] as const
 
 export const ENV_KEYS: readonly EnvParamKey[] = ENV_PARAMS.map(p => p.key)
 
-/** 따로 마이그레이션(canopy_temp.sql)으로 생기는 칸 — 그 칸이 없는 DB 에서는 이것만 떼고 저장한다. */
-export const ENV_LATER_KEYS: readonly EnvParamKey[] = ["canopy_temp"]
+/** 따로 마이그레이션(canopy_temp.sql·ppfd.sql)으로 생기는 칸 — 그 칸이 없는 DB 에서는 이것만 떼고 저장한다. */
+export const ENV_LATER_KEYS: readonly EnvParamKey[] = ["canopy_temp", "ppfd"]
 
 /** 이슬점(°C) — 마그누스 식. 기온·습도로 계산한다(장비 화면 '기상 상세'와 같은 식).
  *  잎·과실 표면이 이 온도까지 식으면 이슬이 맺힌다 — 병 발생 조건을 볼 때 쓴다. */

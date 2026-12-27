@@ -2,15 +2,15 @@
 
 import { useState, useEffect, useRef, useCallback } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { Search, X, Building2, Droplets, BookOpen, FlaskConical, BarChart3, BrainCircuit, LayoutDashboard, ArrowRight, HelpCircle, ClipboardList } from "lucide-react"
+import { Search, X, Building2, Droplets, BookOpen, FlaskConical, BarChart3, BrainCircuit, LayoutDashboard, ArrowRight, HelpCircle, ClipboardList, ShoppingBasket, TrendingUp, Cable, LifeBuoy } from "lucide-react"
 import { getFarms, getAllTanks } from "@/lib/db"
 import { MOCK_FARMS, MOCK_TANKS, isTestAccount } from "@/lib/mock-data"
 import { useAuth } from "@/lib/auth-context"
-import { useT } from "@/lib/i18n-context"
+import { useT, useAgriT } from "@/lib/i18n-context"
 import { AGRI_PREFIX, AGRI_ROUTES, isAgriPath } from "@/lib/agri-route"
 import type { Farm, Tank, IconComponent } from "@/types"
 
-// 농업 화면(/daumlabs)에 없는 페이지 — 접두사를 붙일 수 없어 누르면 문맥 밖으로
+// 농업 화면(/farm365)에 없는 페이지 — 접두사를 붙일 수 없어 누르면 문맥 밖으로
 // 나가 버린다. sidebar·bottom-nav 와 같은 원칙(설계서 4-3).
 const AGRI_HIDDEN = new Set(["/diagnosis", "/reports"])
 const AGRI_ROUTE_SET: ReadonlySet<string> = new Set(AGRI_ROUTES)
@@ -23,6 +23,7 @@ interface SearchPanelProps {
 export function SearchPanel({ open, onClose }: SearchPanelProps) {
   const { user } = useAuth()
   const { t } = useT()
+  const agri = useAgriT()
   // 농업 화면에서는 농업 쪽 페이지가 있는 주소(AGRI_ROUTES)에만 접두사를 붙인다.
   // /help 처럼 공용인 주소는 그대로 — 붙이면 404 다.
   const isAgri = isAgriPath(usePathname() ?? "")
@@ -48,6 +49,13 @@ export function SearchPanel({ open, onClose }: SearchPanelProps) {
     { href: "/ai-advisor",           label: t.nav.aiAdvisor,            icon: BrainCircuit,    desc: t.search.descAiAdvisor },
     { href: "/reports",              label: t.nav.reports,              icon: BarChart3,       desc: t.search.descReports },
     { href: "/help",                 label: t.search.pageHelp,          icon: HelpCircle,      desc: t.search.descHelp },
+    // 농업 전용 화면 — 새우 쪽에 짝이 없어 농업 화면에서만 보인다(withAgri 가 접두사를 붙인다).
+    ...(isAgri ? [
+      { href: "/forecast",       label: agri.nav.forecast,     icon: TrendingUp,     desc: agri.nav.forecastDesc },
+      { href: "/record/orders",  label: agri.nav.recordOrders, icon: ShoppingBasket, desc: agri.nav.recordOrdersDesc },
+      { href: "/integration",    label: agri.nav.integration,  icon: Cable,          desc: agri.nav.integrationDesc },
+      { href: "/support",        label: agri.nav.support,      icon: LifeBuoy,       desc: agri.nav.supportDesc },
+    ] : []),
   ].filter(p => !isAgri || !AGRI_HIDDEN.has(p.href))
 
   useEffect(() => {

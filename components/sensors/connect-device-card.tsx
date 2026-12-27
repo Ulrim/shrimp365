@@ -37,7 +37,7 @@ export interface ConnectDeviceCardLabels {
 
 export function ConnectDeviceCard({ mode, href, labels, className }: {
   mode: "shrimp" | "agriculture"
-  /** 연결창까지 한 번에 가는 딥링크(/farms?pair=… · /daumlabs/farms?pair=…). */
+  /** 연결창까지 한 번에 가는 딥링크(/farms?pair=… · /farm365/farms?pair=…). */
   href: string
   labels: ConnectDeviceCardLabels
   className?: string

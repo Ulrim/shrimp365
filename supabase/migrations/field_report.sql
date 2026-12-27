@@ -2,7 +2,7 @@
 --
 -- **사람이 Supabase SQL Editor 에서 실행한다.** 재실행 안전하다(여러 번 돌려도 같다).
 -- 먼저 field_risk.sql 이 돌아 있어야 한다(field_risk_judgements 테이블).
--- 이 파일을 돌리기 전에는 /daumlabs/field/report 가 깨지지 않고
+-- 이 파일을 돌리기 전에는 /farm365/field/report 가 깨지지 않고
 -- "field_report.sql 을 실행하라"는 안내를 띄운다.
 --
 -- 하는 일 둘:

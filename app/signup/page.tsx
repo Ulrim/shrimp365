@@ -12,6 +12,7 @@ import { LegalText } from "@/components/auth/legal-text"
 import { LanguageSwitcher } from "@/components/ui/language-switcher"
 import { fillMinLength, isPasswordLongEnough } from "@/lib/password"
 import { OPS_CSS } from "@/components/landing/ops-theme"
+import { useBrand } from "@/lib/brand-context"
 
 const DropMark = ({ size = 15 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -28,6 +29,7 @@ export default function SignupPage() {
   const router = useRouter()
   const { signup, user } = useAuth()
   const { t } = useT()
+  const brand = useBrand()
 
   useEffect(() => { if (user) router.replace("/") }, [user, router])
 
@@ -76,12 +78,12 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="s365">
+    <div className="s365" data-brand={brand.brand}>
       <style>{OPS_CSS}</style>
       <div className="s365-auth-main" style={{ minHeight: "100vh" }}>
         <div className="s365-auth-card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 20 }}>
-            <Link href="/" className="s365-brand"><span className="s365-mark"><DropMark /></span> Shrimp365</Link>
+            <Link href="/" className="s365-brand"><span className="s365-mark"><DropMark /></span> {brand.name}</Link>
             <LanguageSwitcher variant="compact" className={AUTH_LANG_CLASS} />
           </div>
 

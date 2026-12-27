@@ -13,9 +13,9 @@ export function FieldLinks({ tankId }: { tankId: string }) {
   const { openfield: of } = useAgriT()
   const q = `?tank=${encodeURIComponent(tankId)}`
   const items: { href: string; label: string; icon: IconComponent }[] = [
-    { href: `/daumlabs/field/cases${q}`, label: of.links.cases, icon: ListChecks },
-    { href: `/daumlabs/field/report${q}`, label: of.links.report, icon: FileBarChart },
-    { href: `/daumlabs/field/settings${q}`, label: of.links.settings, icon: SlidersHorizontal },
+    { href: `/farm365/field/cases${q}`, label: of.links.cases, icon: ListChecks },
+    { href: `/farm365/field/report${q}`, label: of.links.report, icon: FileBarChart },
+    { href: `/farm365/field/settings${q}`, label: of.links.settings, icon: SlidersHorizontal },
   ]
   return (
     <nav aria-label={of.links.heading} className="flex flex-wrap items-center gap-2">

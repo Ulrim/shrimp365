@@ -1,0 +1,6 @@
+# 엣지 앱 묶음(아라온실 프레임워크 사본이 들어간다)과 장비별 설정·비밀·상태는 저장소에 넣지 않는다.
+edge-app/build/
+edge-app/mapping.json
+keys.json
+storage/keys.json
+araon-state/

@@ -28,6 +28,9 @@ L0(하드웨어 안전)·L1(현장 즉응규칙)은 이 경로로 **바꿀 수 �
 - 요청은 **적용 보고**를 겸한다. 지금 엣지가 실제로 쓰고 있는 값과 설치 구동부를
   본문에 실어 보내면 서버가 화면의 "장비 적용됨(시각)"에 쓴다. 새 값은 받은 그
   주기부터 쓰고, 적용 보고는 다음 주기 요청에 실린다(화면 표시가 한 주기 늦다).
+  신뢰도 기준은 **실제로 판단에 쓰는 값**을 보고한다 — 현장 설정(``ofdf serve`` M6)이
+  Farm365 값보다 높으면 그 값이다(:func:`effective_threshold`). 받은 값을 그대로
+  되돌려 보내면 화면이 "장비가 0.75 를 쓴다"고 하는데 엣지는 0.85 로 돈다.
 """
 
 from __future__ import annotations
@@ -68,6 +71,24 @@ class RemoteSettings:
 
 
 DEFAULTS = RemoteSettings()
+
+
+#: 신뢰도 기준의 출처 이름. 화면 자료(``data.json`` 의 ``applied.thresholdSource``)에 그대로 나간다.
+SOURCE_SITE = "현장 설정"
+SOURCE_REMOTE = "Farm365 화면 설정"
+
+
+def effective_threshold(site_threshold: float | None, remote: RemoteSettings) -> tuple[float, str]:
+    """현장 설정과 Farm365 화면 설정 중 **실제로 쓸** ``(신뢰도 기준, 출처)``.
+
+    둘 중 더 높은(더 조심스러운) 값이다. 판단(``cli.applied_control``)과 적용 보고
+    (:meth:`SettingsSync.sync`)가 이 함수 하나를 쓴다 — 규칙이 두 곳에 있으면 엣지가
+    쓰는 값과 화면에 보고하는 값이 다시 어긋난다. ``site_threshold`` 가 ``None`` 이면
+    현장 설정을 모르는 호출이라 Farm365 값 그대로다.
+    """
+    if site_threshold is None or remote.confidence_threshold > site_threshold:
+        return remote.confidence_threshold, SOURCE_REMOTE
+    return site_threshold, SOURCE_SITE
 
 
 def validate(payload: Any) -> RemoteSettings | None:
@@ -169,30 +190,41 @@ class SettingsSync:
             return None
         return key or None
 
-    def sync(self, installed_devices: Iterable[str] | None = None) -> RemoteSettings:
-        """서버에서 설정을 가져온다. 돌려주는 값이 이번 주기에 쓸 설정이다.
+    def sync(
+        self, installed_devices: Iterable[str] | None = None,
+        site_threshold: float | None = None,
+    ) -> RemoteSettings:
+        """서버에서 설정을 가져온다. 돌려주는 값이 이번 주기에 쓸 Farm365 화면 설정이다.
+
+        ``site_threshold`` 는 현장 설정의 신뢰도 기준이다. 적용 보고에 **실제로 쓰는
+        값**(:func:`effective_threshold`)을 싣는 데만 쓴다 — 돌려주는 값은 바꾸지 않는다.
 
         실패하면(통신·형식·범위) 직전 값을 그대로 돌려준다. 예외를 내지 않는다.
         """
         current = self.load()
         try:
-            return self._sync(current, installed_devices)
+            return self._sync(current, installed_devices, site_threshold)
         except Exception as exc:                            # noqa: BLE001
             self.last_error = exc.__class__.__name__
             LOG.warning("화면 설정 동기화 중 오류 — 기존 값 유지: %s", exc)
             return current
 
-    def _sync(self, current: RemoteSettings, installed_devices: Iterable[str] | None) -> RemoteSettings:
+    def _sync(
+        self, current: RemoteSettings, installed_devices: Iterable[str] | None,
+        site_threshold: float | None = None,
+    ) -> RemoteSettings:
         key = self._read_key()
         if key is None:
             self.last_error = "기기 키 없음"
             return current
 
+        # 직전 주기에 판단에 쓴 값 — Farm365 값이 아니라 현장 설정과 견준 결과다.
+        threshold, _ = effective_threshold(site_threshold, current)
         body = {
             "agent_version": self.agent_version,
             "applied_version": current.version,
             "effective": {
-                "confidence_threshold": current.confidence_threshold,
+                "confidence_threshold": threshold,
                 "advisory_only": current.advisory_only,
                 # None = 구동부가 전부 달린 것으로 본다(설정에 적지 않음). 빈 목록과 다르다.
                 "installed_devices": None if installed_devices is None else sorted(installed_devices),

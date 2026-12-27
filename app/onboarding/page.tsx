@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Building2, Layers, CheckCircle2, Plus, Trash2, ChevronRight, ChevronLeft, AlertCircle, Waves, Sprout, FlaskConical, Link2 } from "lucide-react"
 import { useT, useAgriT } from "@/lib/i18n-context"
+import { useBrand } from "@/lib/brand-context"
 
 type TankType = "노지" | "실내" | "반실내"
 type FarmType = "shrimp" | "agriculture"
@@ -42,8 +43,10 @@ export default function OnboardingPage() {
   const { t } = useT()
   const agri = useAgriT()
   const [step, setStep] = useState<1 | 2 | 3>(1)
-  // 유형 선택 — 기본은 언제나 새우 양식(절대 원칙).
-  const [farmType, setFarmType] = useState<FarmType>("shrimp")
+  // 유형 선택 — 기본은 새우 양식(절대 원칙). 단 Farm365 도메인으로 가입한 사람은
+  // 스마트팜이 먼저 골라져 있다(설계서 farm365-domain.md 4장). 바꾸는 것은 언제나 자유.
+  const brand = useBrand()
+  const [farmType, setFarmType] = useState<FarmType>(brand.brand === "farm365" ? "agriculture" : "shrimp")
   const agriChosen = farmType === "agriculture"
   // 유형에 따라 갈리는 문구만 여기서 고른다. 새우는 기존 t.onboarding 그대로,
   // 농업은 농업 사전(4개 언어 — 설계서 mode-split.md 6장)에서 읽는다. 위치·대표자·
@@ -96,7 +99,7 @@ export default function OnboardingPage() {
 
   // Step 2 — tanks
   const [tanks, setTanks] = useState<TankForm[]>([
-    { id: 1, name: "", tank_type: "노지", volume: "", stocking_density: "", stocking_date: "", target_ec: "", target_ph: "" },
+    { id: 1, name: "", tank_type: brand.brand === "farm365" ? "실내" : "노지", volume: "", stocking_density: "", stocking_date: "", target_ec: "", target_ph: "" },
   ])
   const [nextId, setNextId] = useState(2)
 
@@ -249,7 +252,7 @@ export default function OnboardingPage() {
   }
 
   // 완료 화면에서 나간다. 수경재배로 등록했으면 계정 기본 모드를 스마트팜으로 저장한 뒤 농업
-  // 화면(/daumlabs)으로 착지한다(설계서 mode-split.md 2-2). 저장 실패(마이그레이션 전 DB)는
+  // 화면(/farm365)으로 착지한다(설계서 mode-split.md 2-2). 저장 실패(마이그레이션 전 DB)는
   // updateUiMode 가 삼키므로 이동은 언제나 된다.
   //  · pair=true  — 농장 화면의 기기 연결창으로(`?pair=1`: 수조가 하나면 바로, 여럿이면 고르기).
   //  · pair=false — "나중에 하기": 예전 [시작하기] 와 같은 길(홈).

@@ -1452,6 +1452,7 @@ export interface Dict {
     connecting: string
     connect: string
     connectFailed: string
+    alreadyLinked: string
   }
   /** 휴대폰 위치 — 연결 결과의 위치 기록 여부, 기기 카드의 [위치 기록], 농장 좌표의 "현재 위치로".
    *  사유 코드(lib/geolocate.ts 의 GeoFailure)마다 한 줄씩이다. 농업 사전의 같은 섹션

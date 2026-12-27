@@ -1,6 +1,6 @@
 "use client"
 
-// 노지 설정 `/daumlabs/field/settings` — docs/plans/ofdf-m5-m7.md 4장.
+// 노지 설정 `/farm365/field/settings` — docs/plans/ofdf-m5-m7.md 4장.
 //
 // 바꿀 수 있는 값은 **둘뿐**이다: 신뢰도 기준(0.70 ~ 0.95)과 운영 모드(자동 /
 // 권고 고정). L0·L1 안전규칙, 판정 기준값, 장치 배치, 교정 이력은 여기서 못 바꾼다 — 바뀐 것처럼
@@ -85,7 +85,7 @@ function SettingsInner() {
       subtitle={s.subtitle}
       actions={
         <Button asChild variant="outline" className="min-h-[44px]">
-          <Link href="/daumlabs/dashboard">
+          <Link href="/farm365/dashboard">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             {of.shared.backToMonitoring}
           </Link>
@@ -100,7 +100,7 @@ function SettingsInner() {
     return (
       <div className="space-y-6 animate-fade-in">
         {header}
-        <AgriEmptyState icon={Sprout} title={of.shared.noFieldBedsTitle} description={of.shared.noFieldBedsMsg} ctaLabel={of.shared.backToMonitoring} ctaHref="/daumlabs/dashboard" />
+        <AgriEmptyState icon={Sprout} title={of.shared.noFieldBedsTitle} description={of.shared.noFieldBedsMsg} ctaLabel={of.shared.backToMonitoring} ctaHref="/farm365/dashboard" />
       </div>
     )
   }
@@ -272,6 +272,13 @@ function SettingsInner() {
           <p className="text-xs text-muted-foreground tabular-nums">
             {s.effectiveNow}: {s.confidenceLabel} {Number(eff.confidence_threshold).toFixed(2)} · {modeName(eff.advisory_only === true)}
             {state !== "applied" && data.applied.at && <> · {s.lastReport} {kstMinute(data.applied.at)} KST</>}
+          </p>
+        )}
+        {/* 엣지는 현장 화면(ofdf serve) 설정과 여기 값 중 더 높은 쪽으로 돈다. 적용됐는데도
+            보고된 기준이 저장한 값보다 높으면 그 이유를 적는다 — 낮춘 값이 먹지 않는다. */}
+        {eff && state === "applied" && Number(eff.confidence_threshold) > data.settings.confidence_threshold + 0.0001 && (
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            {s.effectiveHigherNote.replace("{{value}}", Number(eff.confidence_threshold).toFixed(2))}
           </p>
         )}
       </section>

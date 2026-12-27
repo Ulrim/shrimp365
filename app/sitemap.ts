@@ -2,11 +2,13 @@ import { MetadataRoute } from "next"
 import { SHOW_BOARD, SHOW_CARDNEWS, visibleCardNewsLocales } from "@/lib/features"
 import { getAllCardNewsServer } from "@/lib/card-news-server"
 import { hreflangMap, localePrefix, MARKETING_LOCALES } from "@/lib/marketing-locale"
+import { BRANDS } from "@/lib/brand"
+import { currentBrand } from "@/lib/brand-server"
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.shrimp365.kr"
 
-// 카드뉴스가 추가되면 사이트맵도 따라 갱신되어야 하므로 정적 고정하지 않는다.
-export const revalidate = 300
+// 도메인(Host)마다 내용이 달라 요청마다 만든다(currentBrand 가 headers() 를 읽는다).
+// 그래서 예전의 revalidate = 300 은 효과가 없어 뺐다.
 
 // Distinct, server-rendered URL per language (Korean = root). Only languages
 // that are actually rendered are advertised — no false hreflang signals.
@@ -20,6 +22,16 @@ const LANDING_ALTERNATES = {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // Farm365 도메인: 랜딩·가입·로그인만 올린다. 새우 콘텐츠는 Shrimp365 도메인에만 있다.
+  if ((await currentBrand()) === "farm365") {
+    const farm = BRANDS.farm365.origin
+    return [
+      { url: farm, lastModified: new Date("2026-12-12"), changeFrequency: "weekly", priority: 1.0 },
+      { url: `${farm}/signup`, lastModified: new Date("2026-12-12"), changeFrequency: "monthly", priority: 0.8 },
+      { url: `${farm}/login`, lastModified: new Date("2026-12-12"), changeFrequency: "monthly", priority: 0.6 },
+    ]
+  }
+
   // 카드뉴스는 언어별로 독립된 URL을 갖는다(한국어는 루트, 나머지는 /en·/vi·/id).
   // 각 URL을 사이트맵에 올리고, 같은 글의 다른 언어판을 hreflang으로 묶어
   // 검색엔진이 방문자 언어에 맞는 페이지를 고르게 한다.

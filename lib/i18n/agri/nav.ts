@@ -5,22 +5,40 @@
 import type { Locale } from "@/lib/i18n"
 
 export interface AgriNavDict {
-  /** `/daumlabs/home` */
+  /** `/farm365/home` */
   home: string
-  /** `/daumlabs/record` — 기록 허브. 사이드바 "기록" 섹션 제목으로도 쓴다. */
+  /** `/farm365/record` — 기록 허브. 사이드바 "기록" 섹션 제목으로도 쓴다. */
   record: string
-  /** `/daumlabs/record/water-quality` — 측정 기록. */
+  /** `/farm365/record/water-quality` — 측정 기록. */
   recordMeasure: string
-  /** `/daumlabs/record/journal` — 영농 일지 쓰기. */
+  /** `/farm365/record/journal` — 영농 일지 쓰기. */
   recordJournal: string
-  /** `/daumlabs/dashboard` — 모니터링. */
+  /** `/farm365/record/orders` — 발주 입력(수요 예측의 입력). */
+  recordOrders: string
+  /** `/farm365/forecast` — 수요 예측. */
+  forecast: string
+  /** 검색 패널 설명 — 수요 예측. */
+  forecastDesc: string
+  /** 검색 패널 설명 — 발주 입력. */
+  recordOrdersDesc: string
+  /** `/farm365/dashboard` — 모니터링. */
   dashboard: string
-  /** `/daumlabs/water-quality` — 양액 관리. */
+  /** `/farm365/water-quality` — 양액 관리. */
   nutrient: string
-  /** `/daumlabs/journal` — 영농 일지 목록. */
+  /** `/farm365/journal` — 영농 일지 목록. */
   journal: string
-  /** `/daumlabs/farms` — 농장·기기 관리. */
+  /** `/farm365/farms` — 농장·기기 관리. */
   farms: string
+  /** `/farm365/integration` — 연동 상태. */
+  integration: string
+  /** 검색 패널 설명 — 연동 상태. */
+  integrationDesc: string
+  /** `/farm365/support` — A/S 요청. */
+  support: string
+  /** 검색 패널 설명 — A/S 요청. */
+  supportDesc: string
+  /** `/farm365/work/**` — 현장관리(DailyWork 이식). 화면 본문은 한국어 전용이고 메뉴 라벨만 4개 언어다. */
+  work: string
   /** 사이드바 섹션 제목 — 기록. */
   sectionRecord: string
   /** 사이드바 섹션 제목 — 모니터링. */
@@ -39,10 +57,19 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     record: "기록",
     recordMeasure: "측정 기록",
     recordJournal: "영농 일지",
+    recordOrders: "발주 입력",
+    forecast: "수요 예측",
+    forecastDesc: "다음 4주 수요·생산·정식 물량",
+    recordOrdersDesc: "주문 수량 입력·CSV 가져오기",
     dashboard: "모니터링",
     nutrient: "양액 관리",
     journal: "영농 일지",
     farms: "농장·기기 관리",
+    integration: "연동 상태",
+    integrationDesc: "센서 값이 잘 들어오는지 확인",
+    support: "A/S 요청",
+    supportDesc: "문제를 알리고 답변 받기",
+    work: "현장관리",
     sectionRecord: "기록",
     sectionMonitor: "모니터링",
     brandTagline: "SMART FARMING",
@@ -54,10 +81,19 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     record: "Record",
     recordMeasure: "Measurements",
     recordJournal: "Farm journal",
+    recordOrders: "Order entry",
+    forecast: "Demand forecast",
+    forecastDesc: "Next 4 weeks of demand, production & planting",
+    recordOrdersDesc: "Enter order quantities · CSV import",
     dashboard: "Monitoring",
     nutrient: "Nutrient solution",
     journal: "Farm journal",
     farms: "Farms & devices",
+    integration: "Link status",
+    integrationDesc: "Check that sensor data is arriving",
+    support: "Service requests",
+    supportDesc: "Report a problem and get a reply",
+    work: "Site Work",
     sectionRecord: "Record",
     sectionMonitor: "Monitor",
     brandTagline: "SMART FARMING",
@@ -69,10 +105,19 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     record: "Ghi chép",
     recordMeasure: "Ghi số đo",
     recordJournal: "Nhật ký canh tác",
+    recordOrders: "Nhập đơn hàng",
+    forecast: "Dự báo nhu cầu",
+    forecastDesc: "Nhu cầu, sản xuất & lượng trồng 4 tuần tới",
+    recordOrdersDesc: "Nhập số lượng đặt · nhập CSV",
     dashboard: "Giám sát",
     nutrient: "Dung dịch dinh dưỡng",
     journal: "Nhật ký canh tác",
     farms: "Nông trại & thiết bị",
+    integration: "Tình trạng kết nối",
+    integrationDesc: "Kiểm tra số liệu cảm biến có về không",
+    support: "Yêu cầu hỗ trợ",
+    supportDesc: "Báo sự cố và nhận trả lời",
+    work: "Quản lý công trường",
     sectionRecord: "Ghi chép",
     sectionMonitor: "Giám sát",
     brandTagline: "SMART FARMING",
@@ -84,10 +129,19 @@ export const agriNav: Record<Locale, AgriNavDict> = {
     record: "Catat",
     recordMeasure: "Catatan pengukuran",
     recordJournal: "Jurnal tani",
+    recordOrders: "Catat pesanan",
+    forecast: "Prakiraan permintaan",
+    forecastDesc: "Permintaan, produksi & tanam 4 minggu ke depan",
+    recordOrdersDesc: "Isi jumlah pesanan · impor CSV",
     dashboard: "Pemantauan",
     nutrient: "Larutan nutrisi",
     journal: "Jurnal tani",
     farms: "Kebun & perangkat",
+    integration: "Status koneksi",
+    integrationDesc: "Periksa apakah data sensor masuk",
+    support: "Permintaan layanan",
+    supportDesc: "Laporkan masalah dan terima balasan",
+    work: "Manajemen lapangan",
     sectionRecord: "Pencatatan",
     sectionMonitor: "Pemantauan",
     brandTagline: "SMART FARMING",

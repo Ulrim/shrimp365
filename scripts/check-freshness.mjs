@@ -10,7 +10,7 @@
 const {
   STALE_AFTER_MIN, OFFLINE_AFTER_MIN, OFFLINE_MAX_AGE_DAYS, OFFLINE_REALERT_HOURS, OFFLINE_PARAMETER,
   minutesSince, tankFreshness, tankDisplayStatus, isDeviceOffline, isAlertableOffline, isOfflineAlert,
-  offlineCandidatesByTank, offlineAlertDecision, recoveredTanks, offlineAlertMessage,
+  offlineCandidatesByTank, offlineAlertDecision, recoveredTanks, offlineAlertMessage, withoutBridgeDevices,
 } = await import("../lib/device-offline.ts")
 
 let failed = 0
@@ -143,6 +143,20 @@ check("마지막 수신을 읽을 수 없고 알림은 1시간 전 → 간격으
 console.log("10부 — 알림 문구")
 check("이름·분이 들어간다", offlineAlertMessage("1번 수조 센서", 42), "1번 수조 센서 수신이 42분째 끊겼습니다 — 장비 전원과 인터넷을 확인하세요")
 check("이름이 비면 '센서 기기'", offlineAlertMessage("  ", 31), "센서 기기 수신이 31분째 끊겼습니다 — 장비 전원과 인터넷을 확인하세요")
+
+console.log("11부 — 연동기(브리지) 기기는 연동 감시 배치의 몫 — 끊김 한 번에 푸시 두 번을 막는다")
+{
+  const D2 = (id, tank, min) => ({ id, tank_id: tank, name: id, active: true, last_seen_at: ago(min) })
+  const devices = [D2("native", "t1", 45), D2("araon", "t2", 45), D2("araon-slow", "t3", 35)]
+  const bridge = new Set(["araon", "araon-slow"])
+  const own = withoutBridgeDevices(devices, bridge)
+  check("연동 기기를 뺀다", own.map(d => d.id), ["native"])
+  check("  └ 알림 후보는 일반 기기의 수조뿐", Array.from(offlineCandidatesByTank(own, NOW).keys()), ["t1"])
+  check("거르지 않으면 연동 기기도 후보가 된다(겹침의 원인)", Array.from(offlineCandidatesByTank(devices, NOW).keys()), ["t1", "t2", "t3"])
+  check("연동 기기가 없으면 그대로", withoutBridgeDevices(devices, new Set()).length, 3)
+  check("연동 기기만 끊긴 수조의 열린 알림은 닫는다", recoveredTanks(["t2"], withoutBridgeDevices([D2("araon", "t2", 45)], bridge), NOW), ["t2"])
+  check("같은 수조에 일반 기기가 끊겨 있으면 닫지 않는다", recoveredTanks(["t2"], withoutBridgeDevices([D2("araon", "t2", 45), D2("native2", "t2", 45)], bridge), NOW), [])
+}
 
 console.log(`\n${passed} 통과, ${failed} 실패`)
 process.exit(failed ? 1 : 0)

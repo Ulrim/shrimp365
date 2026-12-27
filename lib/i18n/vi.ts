@@ -1525,6 +1525,7 @@ export const vi: Dict = {
     connecting: "Đang kết nối…",
     connect: "Kết nối",
     connectFailed: "Kết nối thất bại",
+    alreadyLinked: "Mã này đã được kết nối rồi. Hãy kiểm tra thiết bị trong danh sách thiết bị.",
   },
   geo: {
     errUnsupported: "Trình duyệt này không hỗ trợ định vị.",

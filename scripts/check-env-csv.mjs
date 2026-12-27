@@ -38,6 +38,9 @@ const {
   columnsAfterMissing, kstSecond, readEnvRows, hasEnvValue, envCsvTable, envCsvText, envCsvFilename,
 } = await import("../lib/env-csv.ts")
 const { ENV_PARAMS, ENV_KEYS, dewPoint } = await import("../lib/env-params.ts")
+// 환경 항목 수는 ENV_PARAMS 에서 읽는다 — 칸이 늘어도(ppfd.sql 의 광량) 자리 계산이 따라간다.
+const N = ENV_PARAMS.length          // 지금 14(기존 13 + 광량 ppfd)
+const DEW = 3 + N                    // 이슬점 칸 자리(시각·베드·기기 다음에 항목 N개)
 
 let failed = 0
 let passed = 0
@@ -51,7 +54,7 @@ const LABELS = {
   param: {
     air_temp: "기온", canopy_temp: "초관부 온도", humidity: "습도", soil_moisture: "토양수분", soil_temp: "지온",
     wind_speed: "풍속", wind_gust: "돌풍", wind_dir: "풍향", rain_day: "일강수",
-    rain_rate: "강우강도", solar: "일사", uv_index: "자외선", pressure: "기압",
+    rain_rate: "강우강도", solar: "일사", uv_index: "자외선", ppfd: "광량", pressure: "기압",
   },
 }
 const NAMES = new Map([["d1", "나주 1호기"], ["d2", "나주 2호기"]])
@@ -64,12 +67,12 @@ const table = (rows, tankName = "노지 1구역") => envCsvTable(rows, { tankNam
 console.log("1부 — 행 → CSV 줄")
 {
   const t = table([row(0, { air_temp: 3.25, humidity: 81.5 })])
-  check("머리 칸 수 = 시각·베드·기기 + 13항목 + 이슬점", t.header.length === 3 + 13 + 1, `${t.header.length}`)
-  check("13항목 순서가 ENV_PARAMS 와 같다", ENV_KEYS.every((k, i) => t.header[3 + i].startsWith(LABELS.param[k])))
+  check("머리 칸 수 = 시각·베드·기기 + 환경 항목 + 이슬점", t.header.length === 3 + N + 1, `${t.header.length}`)
+  check("항목 순서가 ENV_PARAMS 와 같다", ENV_KEYS.every((k, i) => t.header[3 + i].startsWith(LABELS.param[k])))
   check("단위를 머리에 — 기온 (°C)·일사 (W/m²)·기압 (hPa)",
     t.header[3] === "기온 (°C)" && t.header.includes("일사 (W/m²)") && t.header.includes("기압 (hPa)"))
   check("단위 없는 항목(자외선)은 괄호 없이", t.header.includes("자외선"))
-  check("이슬점 머리에 계산값 표시", t.header[16] === "이슬점 (°C · 계산값)", t.header[16])
+  check("이슬점 머리에 계산값 표시", t.header[DEW] === "이슬점 (°C · 계산값)", t.header[DEW])
   check("측정시각은 KST YYYY-MM-DD HH:mm:ss", t.rows[0][0] === "2026-12-01 00:00:00", String(t.rows[0][0]))
   check("초까지 — 같은 분의 두 줄이 다른 시각으로", kstSecond("2026-12-01T03:04:05.900Z") === "2026-12-01 12:04:05" && kstSecond("2026-12-01T03:04:59+00:00") === "2026-12-01 12:04:59")
   check("자정 넘김(UTC 15시 = KST 다음 날 0시)·틀린 시각은 빈칸", kstSecond("2026-12-31T15:00:01Z") === "2027-01-01 00:00:01" && kstSecond("x") === "")
@@ -77,15 +80,15 @@ console.log("1부 — 행 → CSV 줄")
   check("값은 저장된 그대로(반올림 없음)", t.rows[0][3] === 3.25 && t.rows[0][5] === 81.5)
   check("없는 값은 빈칸(null) — 0 이 아니다",
     ENV_KEYS.every((k, i) => (k === "air_temp" || k === "humidity") || t.rows[0][3 + i] === null))
-  check("이슬점 = dewPoint(기온, 습도) 소수 1자리", t.rows[0][16] === Number(dewPoint(3.25, 81.5).toFixed(1)), String(t.rows[0][16]))
+  check("이슬점 = dewPoint(기온, 습도) 소수 1자리", t.rows[0][DEW] === Number(dewPoint(3.25, 81.5).toFixed(1)), String(t.rows[0][DEW]))
 
   const zero = table([row(0, { rain_day: 0, wind_speed: 0, air_temp: 0 })])
   check("실제 0 은 0 으로 남는다(빈칸과 구분)", zero.rows[0][3] === 0 && zero.rows[0][3 + ENV_KEYS.indexOf("rain_day")] === 0)
 
-  check("기온만 있으면 이슬점 빈칸", table([row(0, { air_temp: 10 })]).rows[0][16] === null)
-  check("습도만 있으면 이슬점 빈칸", table([row(0, { humidity: 50 })]).rows[0][16] === null)
-  check("초관부 온도로는 이슬점을 계산하지 않는다", table([row(0, { canopy_temp: 10, humidity: 50 })]).rows[0][16] === null)
-  check("습도 0 이면 이슬점 빈칸(식이 성립하지 않는다)", table([row(0, { air_temp: 10, humidity: 0 })]).rows[0][16] === null)
+  check("기온만 있으면 이슬점 빈칸", table([row(0, { air_temp: 10 })]).rows[0][DEW] === null)
+  check("습도만 있으면 이슬점 빈칸", table([row(0, { humidity: 50 })]).rows[0][DEW] === null)
+  check("초관부 온도로는 이슬점을 계산하지 않는다", table([row(0, { canopy_temp: 10, humidity: 50 })]).rows[0][DEW] === null)
+  check("습도 0 이면 이슬점 빈칸(식이 성립하지 않는다)", table([row(0, { air_temp: 10, humidity: 0 })]).rows[0][DEW] === null)
 
   const mixed = [row(0, { air_temp: 1 }), row(5, {}), row(10, { temperature: 22, ph: 6 }), row(15, { air_temp: null, humidity: null }), row(20, { pressure: 1013 })]
   check("환경 값이 하나도 없는 줄은 뺀다", table(mixed).rows.length === 2, `${table(mixed).rows.length}`)
@@ -106,16 +109,16 @@ console.log("1부 — 행 → CSV 줄")
     row(5, { air_temp: 4, humidity: 71, env_sensors: { air_temp: [{ id: "TH-01", v: 3.5 }, { id: "TH-03", v: 4.5 }] } }),
     row(10, { air_temp: 5 }),
   ])
-  const extra = each.header.slice(17)
+  const extra = each.header.slice(DEW + 1)
   check("센서별 칸 — 항목은 ENV_PARAMS 순, 센서는 이름순",
     extra.join("|") === "기온 [TH-01] (°C)|기온 [TH-02] (°C)|기온 [TH-03] (°C)|습도 [TH-01] (%)|습도 [TH-02] (%)", extra.join("|"))
   check("대표값 칸은 저장된 평균 그대로", each.rows[0][3] === 2.5 && each.rows[1][3] === 4)
-  check("센서별 값이 제 칸에", each.rows[0].slice(17).join() === "2,3,,68,72", each.rows[0].slice(17).join())
-  check("그 줄에 없는 센서는 빈칸", each.rows[1].slice(17).join() === "3.5,,4.5,,", each.rows[1].slice(17).join())
-  check("센서별 값이 없는 줄은 모두 빈칸", each.rows[2].slice(17).every((v) => v === null))
+  check("센서별 값이 제 칸에", each.rows[0].slice(DEW + 1).join() === "2,3,,68,72", each.rows[0].slice(DEW + 1).join())
+  check("그 줄에 없는 센서는 빈칸", each.rows[1].slice(DEW + 1).join() === "3.5,,4.5,,", each.rows[1].slice(DEW + 1).join())
+  check("센서별 값이 없는 줄은 모두 빈칸", each.rows[2].slice(DEW + 1).every((v) => v === null))
   check("모든 줄의 칸 수 = 머리 칸 수", each.rows.every((r) => r.length === each.header.length))
   const bad = table([row(0, { air_temp: 1, env_sensors: { air_temp: [{ id: "=1+1", v: 1 }, { id: "TH-01", v: 999 }], bogus: [{ id: "A", v: 1 }, { id: "B", v: 2 }] } })])
-  check("센서별 값은 검증을 거친다(이름·범위·모르는 칸) — 남는 것이 없으면 칸도 없다", bad.header.length === 17, `${bad.header.length}`)
+  check("센서별 값은 검증을 거친다(이름·범위·모르는 칸) — 남는 것이 없으면 칸도 없다", bad.header.length === DEW + 1, `${bad.header.length}`)
   check("env_sensors 가 글자·배열이어도 죽지 않는다", table([row(0, { air_temp: 1, env_sensors: "x" }), row(1, { air_temp: 1, env_sensors: [1] })]).rows.length === 2)
 }
 
@@ -126,7 +129,7 @@ console.log("2부 — CSV 글")
   check("줄 끝 CRLF, 마지막 줄도", text.endsWith("\r\n") && text.split("\r\n").length === 3)
   const line = text.split("\r\n")[1]
   check("베드 이름이 = 로 시작하면 ' 를 붙인다", line.includes(`"'=HYPERLINK(""x"")"`), line)
-  check("빈칸은 빈 글자 — 0 이 들어가지 않는다", line.endsWith(",1.5,,60,,,,,,,,,,," + Number(dewPoint(1.5, 60).toFixed(1))), line)
+  check("빈칸은 빈 글자 — 0 이 들어가지 않는다", line.endsWith(",1.5,,60," + ",".repeat(N - 3) + Number(dewPoint(1.5, 60).toFixed(1))), line)
   for (const lead of ["+", "-", "@"]) {
     const names = new Map([["d1", `${lead}cmd`]])
     const l = envCsvText(envCsvTable([row(0, { air_temp: 1 })], { tankName: "b", deviceNames: names, labels: LABELS })).split("\r\n")[1]
@@ -321,7 +324,7 @@ console.log("4부 — 없는 칸(마이그레이션 전 DB)")
     const res = await readEnvRows(dbWithout([...ENV_KEYS], many(10), calls))
     check("환경 칸이 아예 없는 DB — 빈 결과(오류 아님)", res.status === "ok" && res.rows.length === 0 && calls.length === 1)
   }
-  check("ENV_PARAMS 13항목", ENV_PARAMS.length === 13 && ENV_CSV_COLUMNS.length === 14)
+  check("ENV_PARAMS 14항목(광량 ppfd 포함) + env_sensors", ENV_PARAMS.length === 14 && ENV_CSV_COLUMNS.length === 15)
 }
 
 console.log(`\n${passed} 통과, ${failed} 실패`)

@@ -15,6 +15,11 @@ import { agriJournal, type AgriJournalDict } from "./journal"
 import { agriFarms, type AgriFarmsDict } from "./farms"
 import { agriOpenfield, type AgriOpenfieldDict } from "./openfield"
 import { agriEnvironment, type AgriEnvironmentDict } from "./environment"
+import { agriForecast, type AgriForecastDict } from "./forecast"
+import { agriSensorImport, type AgriSensorImportDict } from "./sensor-import"
+import { agriDli, type AgriDliDict } from "./dli"
+import { agriIntegration, type AgriIntegrationDict } from "./integration"
+import { agriSupport, type AgriSupportDict } from "./support"
 import { agriAdvisor, type AgriAdvisorDict } from "./advisor"
 import { agriPairGuide, type AgriPairGuideDict } from "./pair-guide"
 import { agriGeo, type AgriGeoDict } from "./geo"
@@ -32,6 +37,16 @@ export interface AgriDict {
   openfield: AgriOpenfieldDict
   /** 환경·기상 카드(지그비 온습도·토양, 기상센서) — lib/env-params.ts */
   environment: AgriEnvironmentDict
+  /** 수요 예측·발주 입력·홈 예측 카드 — lib/agri-forecast */
+  forecast: AgriForecastDict
+  /** 센서 측정 파일 가져오기 — lib/agri-sensor-import.ts */
+  sensorImport: AgriSensorImportDict
+  /** 일적산광량(DLI) 카드 — lib/agri-dli.ts */
+  dli: AgriDliDict
+  /** 연동 상태(온실 장비 → Farm365) — lib/integration-status.ts */
+  integration: AgriIntegrationDict
+  /** A/S 요청 — lib/support.ts */
+  support: AgriSupportDict
   /** AI 어드바이저 화면·AI 이상감지 카드 */
   advisor: AgriAdvisorDict
   /** 가입 직후 기기 연결 안내(등록 완료 화면·빈 홈/모니터링·베드 고르기) */
@@ -52,6 +67,11 @@ export function agriDict(locale: Locale): AgriDict {
     farms: agriFarms[locale],
     openfield: agriOpenfield[locale],
     environment: agriEnvironment[locale],
+    forecast: agriForecast[locale],
+    sensorImport: agriSensorImport[locale],
+    dli: agriDli[locale],
+    integration: agriIntegration[locale],
+    support: agriSupport[locale],
     advisor: agriAdvisor[locale],
     pairGuide: agriPairGuide[locale],
     geo: agriGeo[locale],

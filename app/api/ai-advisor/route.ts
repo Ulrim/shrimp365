@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import OpenAI from "openai"
 import { createServerClient } from "@supabase/ssr"
+import { demandAnswer, isDemandQuestion, withoutForecastBlock } from "@/lib/agri-forecast/advisor"
 
 // Vercel에서 스트리밍 응답이 기본 함수 시간 제한에 잘리지 않게 한다. 셀프호스팅에서는 무해.
 export const maxDuration = 60
@@ -120,7 +121,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "질문이 없습니다." }, { status: 400 })
     }
 
-    // 스마트팜(/daumlabs) 화면만 mode:"agriculture" 를 보낸다. 생략·그 외 값은 새우 — 기존 동작 그대로.
+    // 스마트팜(/farm365) 화면만 mode:"agriculture" 를 보낸다. 생략·그 외 값은 새우 — 기존 동작 그대로.
     const agri = body.mode === "agriculture"
 
     // stream: true — text/plain ReadableStream 으로 토큰 단위 응답 (CPU 추론이 느려 필수)
@@ -163,7 +164,10 @@ const SYSTEM_PROMPT = `당신은 흰다리새우(Litopenaeus vannamei) 양식 �
 - 아질산염: 0.1 mg/L 미만
 - 질산염: 20 mg/L 미만
 - 알칼리도: 100~150 mg/L CaCO₃
-- 탁도: 10 NTU 미만`
+- 탁도: 10 NTU 미만
+
+수요 예측(Farm365): 데이터에 [수요 예측] 블록이 있으면 그 줄의 숫자만 인용해 설명하세요.
+예측 수치를 새로 계산하거나 짐작하지 말고, '데이터 부족'인 품목에는 숫자를 만들어 주지 마세요.`
 
 // 스마트팜(쪽파 NFT 수경재배) 전용 프롬프트. 수치는 lib/thresholds.ts 의 AGRI_THRESHOLDS 와 맞춘다
 // (수온 16~26°C · pH 5.5~6.5 · DO 4 ppm 이상). EC 는 전역 기준이 아니라 베드별 레시피 목표±0.1 mS/cm 이고,
@@ -180,7 +184,10 @@ const AGRI_SYSTEM_PROMPT = `당신은 쪽파 NFT 수경재배(스마트팜) 전�
 - 양액 온도: 16~26°C (12°C 미만 또는 30°C 초과는 위험)
 - 용존산소(DO): 4 ppm 이상 (2 ppm 미만은 위험)
 - 유량 0은 펌프 정지 신호이므로 가장 먼저 확인
-- 차압이 평소보다 계속 오르면 필터·UV 살균기 막힘 의심`
+- 차압이 평소보다 계속 오르면 필터·UV 살균기 막힘 의심
+
+수요 예측(Farm365): 데이터에 [수요 예측] 블록이 있으면 그 줄의 숫자만 인용해 설명하세요.
+예측 수치를 새로 계산하거나 짐작하지 말고, '데이터 부족'인 품목에는 숫자를 만들어 주지 마세요.`
 
 function buildUserMessage(question: string, context: string, agri = false): string {
   const label = agri ? "[현재 베드 데이터]" : "[현재 양식장 데이터]"
@@ -301,6 +308,8 @@ function buildAnswer(question: string, context: string): string {
   const alertCount = alertMatch ? parseInt(alertMatch[1]) : 0
   const q = question.toLowerCase()
 
+  // 수요·발주 질문 — 계산된 예측(컨텍스트의 [수요 예측])만 옮긴다(lib/agri-forecast/advisor.ts).
+  if (isDemandQuestion(question)) return demandAnswer(ctx)
   if (q.includes("수질 이상") || q.includes("요약")) return buildSummaryResponse(ctx, tankCount, alertCount)
   if (q.includes("do") || q.includes("용존산소")) return buildDoResponse()
   if (q.includes("탁도")) return buildTurbidityResponse()
@@ -584,6 +593,8 @@ function buildAgriAnswer(question: string, context: string): string {
   const bedCount = bedMatch ? parseInt(bedMatch[1]) : 0
   const alertCount = alertMatch ? parseInt(alertMatch[1]) : 0
 
+  // 수요·발주 질문 — 계산된 예측(컨텍스트의 [수요 예측])만 옮긴다. 새우용 buildAnswer 와 같은 규칙이다.
+  if (isDemandQuestion(question)) return demandAnswer(context)
   if (q.includes("요약") || q.includes("현황")) return agriSummary(context, bedCount, alertCount)
   if (q.includes("ec") || q.includes("전도도") || q.includes("농도")) return agriEcAnswer()
   if (q.includes("ph")) return agriPhAnswer()
@@ -614,7 +625,8 @@ function agriSummary(ctx: string, bedCount: number, alertCount: number): string 
   const warningMatch = ctx.match(/주의\s*(\d+)개/)
   const danger = dangerMatch ? parseInt(dangerMatch[1]) : 0
   const warning = warningMatch ? parseInt(warningMatch[1]) : 0
-  const beds = ctx.split("베드별 최신 측정:")[1]?.trim() ?? ""
+  // 컨텍스트 맨 뒤의 [수요 예측] 블록은 떼고 읽는다 — 예측 줄이 베드 측정값으로 섞이지 않게.
+  const beds = withoutForecastBlock(ctx).split("베드별 최신 측정:")[1]?.trim() ?? ""
 
   const lines: string[] = []
   if (bedCount > 0) {

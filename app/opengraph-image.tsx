@@ -1,11 +1,16 @@
 import { ImageResponse } from "next/og"
+import { headers } from "next/headers"
+
+import { BRANDS, brandFromHost } from "@/lib/brand"
 
 export const runtime = "edge"
 export const alt = "Shrimp365 — AI 새우 양식 관리 플랫폼"
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 
-export default function Image() {
+export default async function Image() {
+  // Farm365 도메인에서 공유된 링크는 Farm365 그림으로(설계서 5장).
+  if (brandFromHost((await headers()).get("host")) === "farm365") return farmImage()
   return new ImageResponse(
     <div
       style={{
@@ -86,5 +91,50 @@ export default function Image() {
         www.shrimp365.kr
       </div>
     </div>
+  )
+}
+
+function farmImage() {
+  const host = BRANDS.farm365.origin.replace(/^https?:\/\//, "")
+  return new ImageResponse(
+    <div
+      style={{
+        width: 1200,
+        height: 630,
+        background: "linear-gradient(135deg, #052e16 0%, #14532d 55%, #052e16 100%)",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        fontFamily: "sans-serif",
+        position: "relative",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "baseline", marginBottom: 16 }}>
+        <span style={{ fontSize: 80, fontWeight: 800, color: "white", letterSpacing: -3 }}>Farm</span>
+        <span style={{ fontSize: 80, fontWeight: 800, color: "#4ade80", letterSpacing: -3 }}>365</span>
+      </div>
+      <div style={{ fontSize: 30, color: "#bbf7d0", marginBottom: 48, letterSpacing: -0.5 }}>스마트팜 관리 플랫폼</div>
+      <div style={{ display: "flex", gap: 14 }}>
+        {["양액 관리", "노지 재해위험 AI", "수요 예측"].map((f) => (
+          <div
+            key={f}
+            style={{
+              padding: "12px 26px",
+              borderRadius: 100,
+              background: "rgba(255,255,255,0.08)",
+              border: "1px solid rgba(255,255,255,0.16)",
+              color: "#dcfce7",
+              fontSize: 22,
+              display: "flex",
+            }}
+          >
+            {f}
+          </div>
+        ))}
+      </div>
+      <div style={{ position: "absolute", bottom: 36, color: "#86efac", fontSize: 18, letterSpacing: 1 }}>{host}</div>
+    </div>,
+    { ...size },
   )
 }

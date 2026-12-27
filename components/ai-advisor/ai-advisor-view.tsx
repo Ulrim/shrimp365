@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { AlertCircle, BrainCircuit, Loader2, Send } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
+import { forecastContextBlock, type ForecastSummaryItem } from "@/lib/agri-forecast/advisor"
 import { useT, useAgriT } from "@/lib/i18n-context"
 import { getAlerts, getAllTanks, getFarms, getLatestWaterQuality } from "@/lib/db"
 import { agriFormat } from "@/lib/agri-params"
@@ -230,7 +231,7 @@ function AssistantShell({ children }: { children: React.ReactNode }) {
 
 /* ── 화면 본체 ───────────────────────────────────────────── */
 
-/** mode="agriculture" 는 `/daumlabs/ai-advisor`(스마트팜)에서만 쓴다 — 문구·추천 질문·현황 데이터를
+/** mode="agriculture" 는 `/farm365/ai-advisor`(스마트팜)에서만 쓴다 — 문구·추천 질문·현황 데이터를
  *  수경재배 기준으로 바꾸고 서버에 `mode` 를 알린다. 생략하면 기존 새우 화면 그대로다. */
 export function AIAdvisorView({ mode = "shrimp" }: { mode?: "shrimp" | "agriculture" } = {}) {
   const { user } = useAuth()
@@ -267,7 +268,21 @@ export function AIAdvisorView({ mode = "shrimp" }: { mode?: "shrimp" | "agricult
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`
   }, [input])
 
-  /** 서버 폴백 파서가 정규식으로 읽는 고정 한국어 형식 — 문구·순서를 바꾸면 안 된다. */
+  /** 계산된 수요 예측 블록('[수요 예측]'). 품목이 없거나 조회에 실패하면 빈 문자열 —
+   *  예측이 없어도 질문은 보낸다. 새우 화면·스마트팜 화면이 같은 블록을 붙인다. */
+  async function forecastBlock(): Promise<string> {
+    try {
+      const res = await fetch("/api/agri/forecast", { cache: "no-store" })
+      if (!res.ok) return ""
+      const body = (await res.json()) as { products?: ForecastSummaryItem[] }
+      return forecastContextBlock(body.products ?? [])
+    } catch {
+      return ""
+    }
+  }
+
+  /** 서버 폴백 파서가 정규식으로 읽는 고정 한국어 형식 — 문구·순서를 바꾸면 안 된다.
+   *  수요 예측 블록은 **맨 뒤에** 붙인다(서버가 withoutForecastBlock 으로 떼고 베드 줄을 읽는다). */
   async function buildAgriContext(): Promise<string | undefined> {
     try {
       // 테스트 계정 목데이터는 전부 새우라 농업 화면에서는 현황 없이 보낸다.
@@ -291,6 +306,11 @@ export function AIAdvisorView({ mode = "shrimp" }: { mode?: "shrimp" | "agricult
           return `- ${tk.name}: EC ${agriFormat("conductivity", r.conductivity)} mS/cm, pH ${agriFormat("ph", r.ph)}, 양액 온도 ${agriFormat("temperature", r.temperature)}°C`
         }),
       ]
+      // Farm365 농장이 있으면 계산된 수요 예측을 붙인다 — 스마트팜 메뉴의 어드바이저가 이 화면이다.
+      if (farms.length > 0) {
+        const block = await forecastBlock()
+        if (block) lines.push("", block)
+      }
       return lines.join("\n")
     } catch {
       return undefined
@@ -318,6 +338,11 @@ export function AIAdvisorView({ mode = "shrimp" }: { mode?: "shrimp" | "agricult
         `활성 알림 ${alerts.length}건:`,
         ...alerts.slice(0, 3).map(a => `- ${a.message}`),
       ]
+      // Farm365 농장이 있으면 계산된 수요 예측을 붙인다. 실패하면 조용히 뺀다.
+      if (!mock && farms.some(f => f.farm_type === "agriculture")) {
+        const block = await forecastBlock()
+        if (block) lines.push("", block)
+      }
       return lines.join("\n")
     } catch {
       return undefined // 현황 조회 실패는 조용히 무시하고 컨텍스트 없이 전송

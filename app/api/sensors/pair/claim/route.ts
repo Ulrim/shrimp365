@@ -11,6 +11,8 @@ import { createAdminClient } from "@/lib/supabase-server"
 const CLAIM_WINDOW_MS = 10 * 60_000
 const CLAIM_MAX_ATTEMPTS = 10   // 사용자당 10분에 10회
 const CLAIM_GLOBAL_MAX = 60     // 전체 합산 10분에 60회 — 정상 사용엔 넉넉, 병렬 대입엔 벽
+// 이미 승인한 코드를 다시 넣었을 때 "이미 연결됨"으로 답해 주는 기간.
+const ALREADY_LINKED_WINDOW_MS = 24 * 60 * 60_000
 const attempts = new Map<string, { count: number; windowStart: number }>()
 let globalWindow = { count: 0, windowStart: 0 }
 
@@ -90,6 +92,30 @@ export async function POST(req: NextRequest) {
     .maybeSingle()
 
   if (!pairing) {
+    // 방금 내가 승인한 코드를 다시 넣었다(연결을 두 번 눌렀다) — "찾을 수 없다"고 하면 실패한 줄 안다.
+    // 내가 승인한 코드에만 답한다(남의 코드가 있는지는 알려 주지 않는다). 번호는 재사용되므로 하루 안의 것만.
+    const { data: mine } = await admin
+      .from("sensor_pairings")
+      .select("id, device_id, claimed_at")
+      .eq("code", code)
+      .eq("claimed_by", user.id)
+      .gt("claimed_at", new Date(Date.now() - ALREADY_LINKED_WINDOW_MS).toISOString())
+      .order("claimed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (mine) {
+      const { data: linked } = mine.device_id
+        ? await admin.from("sensor_devices")
+          .select("name, tanks!sensor_devices_tank_id_fkey(name)").eq("id", mine.device_id).maybeSingle()
+        : { data: null }
+      const linkedTank = (Array.isArray(linked?.tanks) ? linked?.tanks[0] : linked?.tanks) as { name?: string } | undefined
+      return NextResponse.json({
+        error: "이미 연결된 코드입니다. 기기 목록에서 연결된 기기를 확인하세요.",
+        code: "already_linked",
+        device_name: linked?.name ?? null,
+        tank_name: linkedTank?.name ?? null,
+      }, { status: 409 })
+    }
     return NextResponse.json({ error: "코드를 찾을 수 없습니다. 기기 화면의 코드를 다시 확인하세요.", code: "code_not_found" }, { status: 404 })
   }
   if (new Date(pairing.expires_at).getTime() < Date.now()) {
@@ -103,7 +129,36 @@ export async function POST(req: NextRequest) {
   const lng = typeof body.longitude === "number" && body.longitude >= -180 && body.longitude <= 180
     ? body.longitude : null
 
-  // 4. 기기를 만들거나 — 같은 기기의 재연결이면 기존 행을 재사용한다.
+  // 4. 먼저 페어링 줄을 차지한다 — 기기 키는 그다음에 바꾼다.
+  //
+  //    예전에는 키를 먼저 바꾸고 줄을 차지했다. 그 사이에 장비가 코드를 취소(DELETE)하면 줄은 사라졌는데
+  //    키는 이미 바뀌어, 장비는 "취소됐다"고 믿은 채 잘 쓰던 키가 거절됐다. 그래서 순서를 뒤집는다.
+  //    claimed_at 이 비어 있는 줄만 갱신하므로 두 사람이 같은 코드를 넣어도, 취소와 겹쳐도 한쪽만 이긴다.
+  //    device_id 는 아직 비워 둔다 — "승인됐지만 기기 연결 중"이라는 표시다. 그동안 장비의 GET 은 pending,
+  //    DELETE 는 이 승인이 끝나기를 기다린다(../route.ts). 기기가 지워지면 줄도 함께 지워지므로(on delete
+  //    cascade) 평소에는 승인된 줄의 device_id 가 비어 있을 일이 없다.
+  const { data: claimed, error: claimError } = await admin
+    .from("sensor_pairings")
+    .update({ claimed_by: user.id, claimed_at: new Date().toISOString() })
+    .eq("id", pairing.id)
+    .is("claimed_at", null)
+    .select("id")
+    .maybeSingle()
+
+  if (claimError || !claimed) {
+    // 졌다(다른 사람이 승인했거나 장비가 취소했다) — 아직 아무것도 바꾸지 않았으니 되돌릴 것도 없다.
+    return NextResponse.json({ error: "이미 처리된 코드입니다.", code: "code_used" }, { status: 409 })
+  }
+
+  // 차지한 줄을 도로 내놓는다(기기 쪽 작업이 실패했을 때) — 코드는 다시 승인할 수 있고, 장비는 계속 pending 이다.
+  // 그 사이 같은 번호가 새로 발급돼 되돌릴 수 없으면 줄을 지운다(장비는 not_found 를 보고 새 코드를 받는다).
+  const releaseClaim = async () => {
+    const { error } = await admin.from("sensor_pairings")
+      .update({ claimed_by: null, claimed_at: null }).eq("id", pairing.id).is("device_id", null)
+    if (error) await admin.from("sensor_pairings").delete().eq("id", pairing.id).is("device_id", null)
+  }
+
+  // 5. 기기를 만들거나 — 같은 기기의 재연결이면 기존 행을 재사용한다.
   //
   //    기기는 하드웨어 고유번호(라즈베리파이 CPU 시리얼)를 보고한다. 같은
   //    시리얼의 기기가 이미 이 사용자 소유로 등록돼 있으면 새로 만들지 않고
@@ -112,13 +167,14 @@ export async function POST(req: NextRequest) {
   //    수질 이력도 그대로 이어진다.
   let device: { id: string; name: string } | null = null
   let deviceError: { message?: string } | null = null
-  let reusedExisting = false   // 재사용이면 경합 패배 시 지우면 안 된다(이력 보존)
+  // 재사용이면 실패해도 지우면 안 된다(이력 보존) — 대신 바꾸기 전 값으로 되돌린다.
+  let before: { api_key: unknown; tank_id: unknown; name: unknown; active: unknown } | null = null
   let located = false          // 이번 연결에서 좌표를 실제로 저장했는가(응답으로 알려 준다)
 
   if (pairing.serial) {
     const { data: existing } = await admin
       .from("sensor_devices")
-      .select("id, name, tanks!sensor_devices_tank_id_fkey(farms!tanks_farm_id_fkey(user_id))")
+      .select("id, name, api_key, tank_id, active, tanks!sensor_devices_tank_id_fkey(farms!tanks_farm_id_fkey(user_id))")
       .eq("serial", pairing.serial)
       .order("created_at", { ascending: false })
       .limit(1)
@@ -147,6 +203,7 @@ export async function POST(req: NextRequest) {
         ? { ...basePatch, latitude: lat, longitude: lng, located_at: new Date().toISOString() }
         : basePatch
 
+      const prior = { api_key: existing.api_key, tank_id: existing.tank_id, name: existing.name, active: existing.active }
       let res = await admin.from("sensor_devices").update(patch).eq("id", existing.id).select("id, name").single()
       located = patch !== basePatch
       if (res.error && patch !== basePatch
@@ -156,7 +213,7 @@ export async function POST(req: NextRequest) {
       }
       device = res.data
       deviceError = res.error
-      reusedExisting = !!res.data
+      if (res.data) before = prior
     }
   }
 
@@ -187,30 +244,32 @@ export async function POST(req: NextRequest) {
   }
 
   if (deviceError || !device) {
-    console.error("[sensors/pair/claim] device insert", deviceError)
+    // 키는 바뀌지 않았다 — 차지한 줄만 내놓으면 처음 상태다.
+    console.error("[sensors/pair/claim] device insert", deviceError?.message)
+    await releaseClaim()
     return NextResponse.json({ error: "기기 등록에 실패했습니다.", code: "register_failed" }, { status: 500 })
   }
 
-  // 5. 페어링을 승인 처리한다.
-  //    claimed_at 이 비어 있는 행만 갱신해, 두 사람이 동시에 같은 코드를
-  //    입력해도 한 명만 성공하게 한다.
-  const { data: claimed, error: claimError } = await admin
+  // 6. 승인을 마무리한다 — 줄에 기기를 적는 순간부터 장비가 GET 으로 키를 받아 간다.
+  const deviceId = device.id
+  const finish = () => admin
     .from("sensor_pairings")
-    .update({
-      device_id: device.id,
-      claimed_by: user.id,
-      claimed_at: new Date().toISOString(),
-    })
+    .update({ device_id: deviceId })
     .eq("id", pairing.id)
-    .is("claimed_at", null)
+    .eq("claimed_by", user.id)
     .select("id")
     .maybeSingle()
+  let done = await finish()
+  if (done.error) done = await finish()   // 잠깐의 통신 오류로 키만 바뀐 채 남지 않게 한 번 더 한다
 
-  if (claimError || !claimed) {
-    // 경합에서 졌다면 방금 만든 기기를 되돌린다.
-    // 단, 기존 기기를 재사용한 경우에는 지우면 안 된다 — 이력이 있는 행이다.
-    if (!reusedExisting) await admin.from("sensor_devices").delete().eq("id", device.id)
-    return NextResponse.json({ error: "이미 처리된 코드입니다.", code: "code_used" }, { status: 409 })
+  if (done.error || !done.data) {
+    // 마무리하지 못했다 — 장비가 새 키를 받아 갈 길이 없으니 기기를 바꾸기 전으로 돌린다
+    // (재사용한 기기는 예전 키·수조·이름으로, 새로 만든 기기는 삭제). 그다음 줄을 내놓는다.
+    console.error("[sensors/pair/claim] finish", done.error?.message)
+    if (before) await admin.from("sensor_devices").update(before).eq("id", deviceId)
+    else await admin.from("sensor_devices").delete().eq("id", deviceId)
+    await releaseClaim()
+    return NextResponse.json({ error: "기기 등록에 실패했습니다.", code: "register_failed" }, { status: 500 })
   }
 
   return NextResponse.json({
